@@ -1,7 +1,7 @@
 """Ananta clipboard. Only the opt-in Wayland reader sees data-control.
 
 The UI receives text and small, metadata-free thumbnails. Original images
-stay in this process until deletion, lock or exit. Pausing tears down the
+stay in memory until deletion, screen lock or logout. Pausing tears down the
 reader without losing the items the user explicitly chose to keep.
 """
 from __future__ import annotations
@@ -23,6 +23,7 @@ _HERE = str(Path(__file__).resolve().parent)
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import binaries
+import clip_session
 from convert_image import tipo_do_cabecalho
 from screenshot import _tool, dimensions
 
@@ -99,9 +100,95 @@ def decode(tool, blob, demuxer, output, codec=None):
 
 class Originals:
     """Ordered by last copy. Both total bytes and entry count are bounded."""
-    def __init__(self):
+    def __init__(self, channel=None):
         self.items = OrderedDict()
         self.pins = set()
+        self.channel = channel
+        self.serial = 0
+        self.pending = OrderedDict()
+        self.saved = {}
+
+    def close(self):
+        for fd in self.saved.values():
+            os.close(fd)
+        self.saved.clear()
+        self.pending.clear()
+        if self.channel:
+            self.channel.close()
+            self.channel = None
+
+    def offer(self, row):
+        self.serial += 1
+        if self.channel:
+            self.pending[self.serial] = row
+            while len(self.pending) > clip_session.MAX_ROWS:
+                self.pending.popitem(last=False)
+        return self.serial
+
+    def commit(self, rows, paused, age=0, keep_pins=False, seen=0):
+        """QML acknowledges only accepted items, never sends their content back."""
+        if not self.channel:
+            return
+        if not isinstance(rows, list) or len(rows)>clip_session.MAX_ROWS or type(paused) is not bool:
+            raise ValueError("metadata")
+        live = {}
+        for serial, stamp, pinned in rows:
+            if (type(serial) is not int or type(stamp) is not int or stamp < 0
+                    or type(pinned) is not bool or serial in live):
+                raise ValueError("metadata")
+            if serial not in self.saved:
+                row = self.pending.pop(serial, None)
+                if not row:
+                    continue
+                key = row.get("key")
+                if key and key not in self.items:
+                    continue
+                blob = self.items[key][1] if key else b""
+                fd = clip_session.seal(row, blob)
+                self.saved[serial] = fd
+                # Map the shared pages instead of holding a second image copy.
+                if key:
+                    self.items[key] = (row["mime"], clip_session.image(fd, len(blob)))
+            live[serial] = (self.saved[serial], stamp, pinned)
+        for serial in self.saved.keys() - live.keys():
+            os.close(self.saved.pop(serial))
+        # A full set of pins may reject a new copy. Discard that pending
+        # payload as soon as the UI has processed its token.
+        while self.pending and next(iter(self.pending)) <= seen:
+            self.pending.popitem(last=False)
+        self.channel.write(list(live.values()), paused, age, keep_pins)
+
+    def resume(self, images):
+        paused = False
+        if self.channel:
+            rows, paused = self.channel.read()
+            if rows is None:
+                emit("locked")
+                return
+            accepted = []
+            for fd, stamp, pinned, until in rows:
+                try:
+                    row, blob = clip_session.unpack(fd, MAX_IMAGE if images else 0)
+                    if row.get("event") == "image" and blob is not None:
+                        if (len(self.items) >= MAX_IMAGES or sum(len(r[1]) for r in self.items.values())+len(blob)>MAX_TOTAL
+                                or row["mime"] not in FORMATS or hashlib.sha256(blob).hexdigest()!=row["key"]):
+                            raise ValueError("image")
+                        self.items[row["key"]] = (row["mime"],blob)
+                        self.pin(row["key"],pinned)
+                    elif row.get("event")!="text" or not isinstance(row.get("text"),str) or blob is not None:
+                        raise ValueError("text")
+                except (OSError, ValueError, KeyError, TypeError):
+                    os.close(fd)
+                    continue
+                self.serial += 1
+                self.saved[self.serial] = fd
+                accepted.append((fd,stamp,pinned,until))
+                emit(row.pop("event"),**row,token=self.serial,saved=True,time=stamp,pinned=pinned)
+            # The UI lists the newest copies first. Evict the oldest unpinned image first.
+            self.items = OrderedDict(reversed(self.items.items()))
+            if len(accepted)!=len(rows):
+                self.channel.replace(accepted,paused)
+        emit("resumed",paused=paused,volatile=bool(self.channel))
 
     def pin(self,key,value):
         if key in self.items and value:
@@ -153,7 +240,7 @@ async def accept(stream, cache, epoch, images):
     if event == "ready":
         emit("ready", epoch=epoch, images=images)
     elif event == "text":
-        emit("text", epoch=epoch, text=data["text"])
+        emit("text", epoch=epoch, text=data["text"], token=cache.offer(data))
     elif event == "too-large" and images:
         emit("too-large", epoch=epoch)
     elif event == "image" and images and 0 < data["size"] <= MAX_IMAGE:
@@ -166,7 +253,9 @@ async def accept(stream, cache, epoch, images):
         except (OSError, ValueError, subprocess.SubprocessError):
             emit("invalid", epoch=epoch)
         else:
-            emit("image", epoch=epoch, **cache.remember(mime, blob, preview))
+            row = cache.remember(mime, blob, preview)
+            dropped = row.pop("dropped")
+            emit("image", epoch=epoch, **row, dropped=dropped, token=cache.offer(dict(event="image",**row)))
     else:
         raise ValueError("unexpected frame")
 
@@ -196,22 +285,36 @@ async def stop(task):
             await task
 
 
-async def run(binary):
-    control = asyncio.StreamReader(limit=4096)
+async def run(binary, channel=None):
+    control = asyncio.StreamReader(limit=8192)
     pipe, _ = await asyncio.get_running_loop().connect_read_pipe(
         lambda: asyncio.StreamReaderProtocol(control), sys.stdin.buffer)
-    cache = Originals()
+    cache = Originals(channel)
+    if channel:
+        # Only a lock transition warrants automatic reconnection. A second
+        # shell taking ownership must not start a pair of competing agents.
+        loop, task = asyncio.get_running_loop(), asyncio.current_task()
+        def revoked():
+            loop.remove_reader(channel.sock)
+            task.cancel()
+        loop.add_reader(channel.sock, revoked)
     images = sys.argv[1:] == ["--images"] and supported(os.environ)
     reader = None
     try:
         async for command in control:
             op, _, value = command.decode("ascii").strip().partition(" ")
-            if op in ("listen", "pause", "clear"):
+            if op == "resume":
+                cache.resume(images)
+            elif op == "keep":
+                cache.commit(*json.loads(value))
+            elif op in ("listen", "pause", "clear"):
                 await stop(reader)
                 reader = None
+                cache.pending.clear()
                 if op == "clear":
                     cache.items.clear()
                     cache.pins.clear()
+                    cache.commit([], value == "paused")
                 if op == "listen":
                     reader = asyncio.create_task(watch(binary, cache, int(value), images))
             elif op == "remove":
@@ -221,9 +324,16 @@ async def run(binary):
             elif op == "copy":
                 ok = await asyncio.to_thread(cache.copy, value, os.environ)
                 emit("copied", key=value, ok=ok)
+    except asyncio.CancelledError:
+        if channel and channel.sock.recv(8) == b"reset":
+            raise clip_session.LockChanged() from None
+        raise ConnectionResetError("clipboard reader replaced") from None
     finally:
+        if channel:
+            asyncio.get_running_loop().remove_reader(channel.sock)
         await stop(reader)
         cache.items.clear()
+        cache.close()
         pipe.close()
 
 
@@ -231,7 +341,7 @@ def reader_path(env):
     if "WAYLAND_SOCKET" in env:
         return ""
     if env.get("ANANTA_SESSION_BACKEND")=="hyprland":
-        # Only build the reader once the user has opted in for this session.
+        # Only build the reader after the user has opted in on this device.
         if ("MAFU_NESTED" in env or env.get("ANANTA_SESSION_ROLE")!="attached" or
                 env.get("ANANTA_DESKTOP")!="1" or env.get("JAY_SHELL_SESSION")):
             return ""
@@ -255,12 +365,19 @@ def reader_path(env):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--clear-session"]:
+        info = clip_session.endpoint(os.environ)
+        if info:
+            clip_session.forget(info[0])
+        raise SystemExit(0)
     path = reader_path(os.environ)
     if not os.path.isabs(path):
         raise SystemExit(2)
     if ctypes.CDLL(None).prctl(4, 0, 0, 0, 0):  # PR_SET_DUMPABLE
         raise SystemExit(2)
     try:
-        asyncio.run(run(path))
+        asyncio.run(run(path, clip_session.attach(os.environ)))
+    except clip_session.LockChanged:
+        raise SystemExit(75) from None
     except (OSError, ValueError):
         raise SystemExit(1) from None

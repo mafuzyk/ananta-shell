@@ -4,52 +4,63 @@ import Quickshell
 import Quickshell.Io
 import "ClipRules.js" as Rules
 
-// Consent and data live in this session only. No clipboard contents in
-// portable styles, profiles, diagnostics, IPC state or notification bodies.
+// Only the opt-in mode is a device preference. The contents stay in volatile
+// memory for this compositor, never in a profile, preset or notification.
 Scope {
     id: history
     required property var tools
     readonly property string binary: Quickshell.env("ANANTA_CLIPBOARD_HELPER") || ""
     readonly property var setup:tools.prefs.setup
-    readonly property bool attached:tools.services.desktop && tools.host.compositor.hyprlandDesktop &&
+    readonly property bool hyprland: tools.host.compositor.hyprlandDesktop === true
+    readonly property bool attached:tools.services.desktop && hyprland &&
         tools.host.compositor.role==="attached" && !!setup.clipHyprland
     readonly property bool available: attached || (tools.host.jayServices && binary.startsWith("/"))
-    readonly property bool suspended: tools.host.guard.locked || tools.host.guard.secure || tools.page === "lock-preview"
+    readonly property bool locked: tools.host.guard.locked || tools.host.guard.secure
+    readonly property bool suspended: locked || tools.page === "lock-preview"
     readonly property string focusedApp: tools.active?.appId ||
         tools.host.compositor.snapshot?.windows?.find(w=>w.active)?.appId || ""
     readonly property bool excluded: Rules.ignore(focusedApp, tools.prefs.listOption("clipApps"))
     readonly property string retention: [setup.clipAge,setup.clipLimit,setup.clipKeepPins].join("/")
-    onAvailableChanged:if (!available && optedIn) enable(false,false)
-    onRetentionChanged:if (entries?.length) retain(null,[])
+    onRetentionChanged: if (entries?.length) {
+        retain(null,[])
+        checkpoint()
+    }
     Timer {
         interval:15000;repeat:true
         running:history.active && history.entries.length>0 && history.setup.clipAge>0
         onTriggered:history.retain(null,[])
     }
     property string lastFilter:""
-    property bool optedIn: false
-    property bool manuallyStopped: false
-    property bool paused: false
     readonly property string autoStartMode: String(setup?.clipAutoStart || "off")
-    readonly property bool wantsAutoStart: available && !suspended && !manuallyStopped &&
-        (autoStartMode === "text" || autoStartMode === "images")
-    onWantsAutoStartChanged: {
-        if (wantsAutoStart && !optedIn) enable(true, autoStartMode === "images")
-    }
+    property bool optedIn: available && ["text","images"].includes(autoStartMode)
+    property bool paused: false
+    property bool restored: false
+    property bool sessionMemory: false
+    property bool erasing: false
+    property var restoring: []
+    readonly property bool requestImages: autoStartMode==="images" && canIncludeImages
     onAutoStartModeChanged: {
-        if (autoStartMode !== "off") manuallyStopped = false
-        if (wantsAutoStart && !optedIn) enable(true, autoStartMode === "images")
+        failed = false
+        if (autoStartMode==="off" && tools.prefs.ready) forget()
     }
+    onRequestImagesChanged: {
+        if (agent.running) disconnectReader()
+        if (active) reconcile.restart()
+    }
+    onLockedChanged: if (locked && autoStartMode !== "off") forget()
+    readonly property bool hyprlandOff: hyprland && !setup.clipHyprland
+    onHyprlandOffChanged: if (hyprlandOff && tools.prefs.ready && autoStartMode !== "off") forget()
     property bool ready: false
     property bool failed: false
     property bool stopping: false
     property bool connected: false
     readonly property bool canIncludeImages: available && Quickshell.env("ANANTA_CLIP_IMAGES") === "1"
     property bool images: false
-    readonly property bool active: available && optedIn && !suspended && !failed
+    readonly property bool active: available && optedIn && !suspended && !failed && !erasing
     readonly property bool listening: active && !paused && !excluded
     property var entries: []
     property int serial: 0
+    property int lastToken: 0
     property int epoch: 0
     property string copying: ""
     property string issue: ""
@@ -61,7 +72,7 @@ Scope {
         entries = []
         copying = issue = ""
         if (!active) return
-        send("clear")
+        send(paused ? "clear paused" : "clear")
         // Invalidate partial transfers, including pending thumbnails.
         if (listening) sync()
     }
@@ -103,17 +114,56 @@ Scope {
             if (old.key && !entries.some(r=>r.key===old.key)) send("remove "+old.key)
     }
     function enable(value: bool, includeImages: bool): void {
-        if (value && (!optedIn || failed)) images = includeImages && canIncludeImages
-        manuallyStopped = !value && available
-        optedIn = value && available
-        if (!optedIn) {lastFilter="";clear()}
+        if (value && !available) return
+        const mode = !value ? "off" : includeImages && canIncludeImages ? "images" : "text"
+        tools.prefs.setTune("clipAutoStart",mode)
+    }
+    function checkpoint(): void {
+        if (!active || !restored || !sessionMemory || stopping) return
+        const rows=entries.map(r=>[r.token,r.time,!!r.pinned])
+        send("keep " + JSON.stringify([rows,paused,60000*setup.clipAge,!!setup.clipKeepPins,lastToken]))
+    }
+    onEntriesChanged: checkpoint()
+    function forget(): void {
+        lastFilter = ""
+        erasing = true
         paused = false
         failed = false
+        if (!stopping && !eraser.running) eraser.running = true
+    }
+    function disconnectReader(): void {
+        ready = restored = sessionMemory = false
+        reconcile.stop()
+        startup.stop()
+        entries = []
+        restoring = []
+        lastToken = 0
+        copying = issue = ""
+        if (agent.running && !stopping) {
+            stopping = true
+            agent.running = false
+        }
     }
     function receive(line: string): void {
         if (!active || stopping) return
         let result
         try { result = JSON.parse(line) } catch (_) { return }
+        if (result.event === "locked") {
+            startup.stop()
+            return
+        }
+        if (result.event === "resumed" && !restored) {
+            startup.stop()
+            sessionMemory = result.volatile === true
+            paused = result.paused === true
+            entries = restoring
+            restoring = []
+            retain(null, [])
+            restored = true
+            checkpoint()
+            sync()
+            return
+        }
         if (result.event === "copied") {
             if (!copying || result.key !== copying) return
             copying = ""
@@ -121,7 +171,8 @@ Scope {
             else if (tools.page === "clipboard") tools.dismiss()
             return
         }
-        if (!listening || result.epoch !== epoch) return
+        const saved = !restored && result.saved===true
+        if (!saved && (!restored || !listening || result.epoch !== epoch)) return
         if (result.event === "failed") { failed = true; return }
         if (result.event === "ready") {
             images = result.images
@@ -129,7 +180,7 @@ Scope {
             ready = true
             return
         }
-        if (!ready) return
+        if (!ready && !saved) return
         if (result.event === "too-large" || result.event === "invalid") { issue = result.event; return }
         let item
         if (result.event === "image" && images && /^[a-f0-9]{64}$/.test(result.key) &&
@@ -142,6 +193,13 @@ Scope {
             if (typeof text !== "string" || text.length > 65536 || !text.trim() || text.includes("\u0000")) return
             item = {id: ++serial, text: text, time: Date.now()}
         } else return
+        lastToken = item.token = result.token
+        if (saved) {
+            item.time = result.time
+            item.pinned = !!result.pinned
+            restoring.push(item)
+            return
+        }
         issue = ""
         retain(item,Array.isArray(result.dropped)?result.dropped:[])
     }
@@ -160,6 +218,7 @@ Scope {
         tools.dismiss()
     }
     function sync(): void {
+        if (!restored) return
         epoch++
         ready = false
         startup.stop()
@@ -170,21 +229,18 @@ Scope {
             startup.restart()
         }
     }
-    onPausedChanged: sync()
+    onPausedChanged: { checkpoint(); sync() }
     onExcludedChanged: if (active) sync()
     onActiveChanged: {
-        if (active) {
-            reconcile.restart()
-        } else {
-            ready = false
-            reconcile.stop()
-            startup.stop()
-            entries = []
-            copying = issue = ""
-            if (agent.running && !stopping) {
-                stopping = true
-                agent.running = false
-            }
+        if (active) reconcile.restart()
+        else disconnectReader()
+    }
+    Process {
+        id: eraser
+        command: [(Quickshell.env("ANANTA_PYTHON") || "python3"), "-B", Quickshell.shellPath("clipboard.py"), "--clear-session"]
+        onExited: code => {
+            history.failed = code !== 0
+            history.erasing = false
         }
     }
     Timer {
@@ -192,6 +248,7 @@ Scope {
         interval: 10
         onTriggered: {
             if (history.active && !history.stopping && !agent.running) {
+                history.images = history.requestImages
                 agent.running = true
                 startup.restart()
             }
@@ -200,7 +257,7 @@ Scope {
     Timer {
         id: startup
         interval: 5000
-        onTriggered: if (history.listening && !history.ready) history.failed = true
+        onTriggered: if (history.active && (!history.restored || (history.listening && !history.ready))) history.failed = true
     }
     Process {
         id: agent
@@ -208,15 +265,19 @@ Scope {
         stdinEnabled: true
         onStarted: {
             history.connected = true
-            history.sync()
+            history.send("resume")
         }
         stdout: SplitParser { onRead: line => history.receive(line) }
-        onExited: {
+        onExited: code => {
             startup.stop()
             history.ready = history.connected = false
             if (history.stopping) {
                 history.stopping = false
-                if (history.active) reconcile.restart()
+                if (history.erasing) eraser.running = true
+                else if (history.active) reconcile.restart()
+            } else if (history.active && code===75) {
+                history.disconnectReader()
+                reconcile.restart()
             } else if (history.active) history.failed = true
         }
     }

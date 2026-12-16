@@ -185,6 +185,16 @@ def run():
             assert not (app / "shell_update.py").exists()
             shutil.copyfile(LAB / "tests" / "shell_update_fixture.py", app / "shell_update.py")
             probes = [("ShellUpdateProbe", 0), ("UpdatesProbe", 0)]
+        elif os.environ.get("ANANTA_CLIP_TEST")=="1":
+            for name in ("clip_session.py","convert_image.py"):
+                shutil.copyfile(LAB / name, app / name)
+            shutil.copyfile(LAB/"clipboard.py", app/"clip_worker.py")
+            shutil.copyfile(LAB/"tests/clip_fixture.py", app/"clipboard.py")
+            profile = root/"state/jay-preview/shell.json"
+            profile.parent.mkdir(mode=0o700, exist_ok=True)
+            profile.write_text(json.dumps({"version":1,"reduceMotion":True,"deviceOptions":{"clipHyprland":True}}))
+            env.update(ANANTA_CLIP_IMAGES="1",ANANTA_TEST_PARENT=str(os.getpid()))
+            probes=[("ClipProbe",i) for i in range(6)]
         elif os.environ.get("ANANTA_SEARCH_TEST") == "1":
             probes = [("SurfaceProbe", 1), ("SurfaceProbe", 5)]
         elif os.environ.get("ANANTA_LAUNCHER_TEST") == "1":
@@ -252,7 +262,7 @@ def run():
                 profile.parent.mkdir(mode=0o700, exist_ok=True)
                 profile.write_text(json.dumps({"version":1,"notes":["Original","B"],"reduceMotion":True,
                                                "deviceOptions":{"noteAutosave":False}}))
-            if probe=="IconProbe":
+            if probe in ("IconProbe","ClipProbe"):
                 # Reuse the tuning harness's synthetic palette/profile and recursive lookup.
                 reference=(LAB/"tests"/"TuningProbe.qml").read_text()
                 code=code.replace("// TUNING_PROFILE",reference[
@@ -260,6 +270,7 @@ def run():
                 ].replace('    function fileUrl(path:string):string {return path ? "file://"+path : ""}',""))
                 code=code.replace("// FIND_AND_FAIL",reference[
                     reference.index("    function find("):reference.index("    function shot(")])
+            if probe=="IconProbe":
                 shell=(LAB/"shell.qml").read_text()
                 for token,start,end in (
                     ("// ICON_ROUTING","    function appIconUrl(","    readonly property var appIcons:"),
@@ -292,6 +303,14 @@ def run():
                             shutil.copyfile(p, dest / p.name)
                 raise RuntimeError((exc.output or b"").decode(errors="replace")[-3000:]) from exc
             log = result.stdout.decode(errors="replace")
+            if probe == "ClipProbe" and "PANELS_OK" in log:
+                mode=json.loads(profile.read_text()).get("deviceOptions",{}).get("clipAutoStart","off")
+                assert mode==["images","images","text","text","off","off"][index],mode
+                assert "second line" not in profile.read_text() and "base64" not in profile.read_text()
+                if index==1:
+                    assert (root/"runtime/copied-original").exists()
+                if index>=4:
+                    assert not (root/"runtime/clipboard.sock").exists()
             if probe == "PresetProbe" and "PANELS_OK" in log:
                 saved = json.loads(profile.read_text())
                 if index == 5:
@@ -352,7 +371,8 @@ def run():
             assert len((app / "shell-update-requests").read_text().splitlines()) == 12
             assert (app/"count").read_text()=="44"  # four per panel, one late worker, three edge cases
             return
-        if short or os.environ.get("ANANTA_WIDGET_TEST")=="1" or env.get("ANANTA_LAUNCHER_TEST")=="1" or os.environ.get("ANANTA_WRITES_TEST")=="1" or os.environ.get("ANANTA_WALLPAPER_TEST")=="1":
+        if short or any(os.environ.get(f"ANANTA_{mode}_TEST")=="1"
+                        for mode in ("WIDGET","LAUNCHER","WRITES","WALLPAPER","CLIP")):
             return
         state = json.loads((root / "state/jay-preview/shell.json").read_text())
         assert state["deviceOptions"].get("searchFolder1")==str(folder)

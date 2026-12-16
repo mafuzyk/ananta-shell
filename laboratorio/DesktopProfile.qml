@@ -784,7 +784,7 @@ Scope {
                 prefs.welcomeSeen = false
                 if (prefs.host.dailyRequested) {
                     // First use only. Collection remains off until the user
-                    // opts in from the clipboard panel, for this session.
+                    // opts in from the clipboard panel or device settings.
                     prefs.deviceOptions = {trayEnabled:true, captureHyprland:true, clipHyprland:true}
                     prefs.bars = prefs.initialBars.map(zones => {
                         const next=Looks.copy(zones)

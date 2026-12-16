@@ -1,5 +1,6 @@
 """Exercise a reversible named QS switch on the isolated stock compositor."""
 from __future__ import annotations
+from contextlib import ExitStack, contextmanager
 import json
 import math
 import os
@@ -70,10 +71,12 @@ def clipboard_roundtrip(g,env,output):
     # The synthetic login in this namespace has its own Wayland selection.
     daily=isolated()
     session=daily.desktop_env(env)
-    pending=bytearray()
-    with sp.Popen(["python3","-B",str(LAB/"clipboard.py"),"--images"],env=session,
-                  stdin=sp.PIPE,stdout=sp.PIPE,bufsize=0) as helper:
-        def read(event):
+    @contextmanager
+    def reader(expected_exit=0):
+        pending=bytearray()
+        helper=sp.Popen(["python3","-B",str(LAB/"clipboard.py"),"--images"],env=session,
+                        stdin=sp.PIPE,stdout=sp.PIPE,bufsize=0)
+        def read(event, *, exact=False):
             deadline=time.monotonic()+8
             while time.monotonic()<deadline:
                 if b"\n" not in pending:
@@ -86,39 +89,96 @@ def clipboard_roundtrip(g,env,output):
                 pending[:]=tail
                 result=json.loads(row)
                 if result["event"]==event: return result
+                g.require(not exact,"Item inesperado após bloquear a tela.")
                 g.require(result["event"] not in ("failed","invalid","too-large"),
                           "Leitor da seleção falhou: "+result["event"])
             raise RuntimeError("Leitor sem resposta: "+event)
-        def text():
-            sp.run(["wl-copy","--type","text/plain;charset=utf-8"],input="Ananta • çã".encode(),
-                   stdout=sp.DEVNULL,stderr=sp.DEVNULL,check=True,env=session,timeout=3)
-            g.require(read("text")["text"]=="Ananta • çã","Texto divergente.")
-        def png():
-            return sp.check_output(["wl-paste","--no-newline","--type","image/png"],env=session,timeout=3)
         try:
-            helper.stdin.write(b"listen 1\n")
-            g.require(read("ready")["images"],"Prévia de imagem não habilitada no ensaio.")
-            text()
-            pic=sp.run(["python3","-B",str(LAB/"screenshot.py"),output,"--destination","copy",
-                        "--region","20","84","320","176"],env=session,timeout=14,stdout=sp.PIPE)
-            result=json.loads(pic.stdout)
-            g.require(not pic.returncode and result["copied"] and not result["path"],
-                      "Captura sem confirmação: "+result["reason"])
-            image=read("image")
-            original=png()
-            g.require((image["width"],image["height"])==(320,176) and
-                      image["preview"].startswith("data:image/webp;base64,") and
-                      image["key"]==hashlib.sha256(original).hexdigest(),"Miniatura ou PNG incorreto.")
-            text()
-            helper.stdin.write(("copy "+image["key"]+"\n").encode())
-            g.require(read("copied")["ok"] and png()==original,"A imagem perdeu dados na restauração.")
-            helper.stdin.write(b"clear\n")
+            helper.stdin.write(b"resume\n")
+            yield helper.stdin.write, read, helper
         finally:
             helper.stdin.close()
             try: helper.wait(timeout=4)
-            except sp.TimeoutExpired: helper.kill()
-        g.require(helper.returncode==0,"O leitor não encerrou normalmente.")
-    print("[ok] Recorte de 320×176, texto acentuado, miniatura WebP e reposição do PNG original.")
+            except sp.TimeoutExpired: helper.kill();helper.wait()
+            helper.stdout.close()
+        g.require(helper.returncode==expected_exit,f"Saída inesperada do leitor: {helper.returncode}.")
+    with reader() as (send,read,_):
+        g.require(read("resumed")["volatile"],"A memória da sessão não foi aberta.")
+        def text():
+            sp.run(["wl-copy","--type","text/plain;charset=utf-8"],input="Ananta • çã".encode(),
+                   stdout=sp.DEVNULL,stderr=sp.DEVNULL,check=True,env=session,timeout=3)
+            result=read("text")
+            g.require(result["text"]=="Ananta • çã","Texto divergente.")
+            return result["token"]
+        def png():
+            return sp.check_output(["wl-paste","--no-newline","--type","image/png"],env=session,timeout=3)
+        send(b"listen 1\n")
+        g.require(read("ready")["images"],"Prévia de imagem não habilitada no ensaio.")
+        text()
+        pic=sp.run(["python3","-B",str(LAB/"screenshot.py"),output,"--destination","copy",
+                    "--region","20","84","320","176"],env=session,timeout=14,stdout=sp.PIPE)
+        result=json.loads(pic.stdout)
+        g.require(not pic.returncode and result["copied"] and not result["path"],
+                  "Captura sem confirmação: "+result["reason"])
+        image=read("image")
+        original=png()
+        g.require((image["width"],image["height"])==(320,176) and
+                  image["preview"].startswith("data:image/webp;base64,") and
+                  image["key"]==hashlib.sha256(original).hexdigest(),"Miniatura ou PNG incorreto.")
+        token=text()
+        send(("copy "+image["key"]+"\n").encode())
+        g.require(read("copied")["ok"] and png()==original,"A imagem perdeu dados na restauração.")
+        now=int(time.time()*1000)
+        send(("keep "+json.dumps([[[token,now,True],[image["token"],now,False]],True])+"\n").encode())
+    with reader() as (send,read,_):
+        line=read("text")
+        restored=read("image")
+        g.require(line["saved"] and line["pinned"] and line["text"]=="Ananta • çã" and
+                  restored["key"]==image["key"] and read("resumed")["paused"],"Histórico perdido ao reiniciar.")
+        send(("copy "+image["key"]+"\n").encode())
+        g.require(read("copied")["ok"] and png()==original,"O PNG restaurado mudou.")
+    print("[ok] Texto, favorito, pausa e imagem PNG original após reiniciar o leitor.")
+    # No shell or reader needs to be present to revoke history on Hyprland.
+    peer=daily.Connection(session)
+    @contextmanager
+    def locked():
+        with sp.Popen(["qs","-n","-p",str(BASE/"TestLock.qml")],env=dict(session,MAFU_NESTED="1",ANANTA_GUEST="1"),
+                      stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.DEVNULL) as locker:
+            g.until("bloqueio externo",locker,lambda:peer.query("locked").get("locked") is True)
+            yield
+            g.require(locker.wait(timeout=8)==0,"Falha ao desbloquear o monitor virtual.")
+    with locked():
+        pass
+    with reader(75) as (send,read,active):
+        state=read("resumed",exact=True)
+        g.require(not state["paused"] and state["volatile"],"O bloqueio externo não limpou o histórico.")
+        print("[ok] Bloqueio externo do Hyprland com o leitor desligado apagou o histórico.")
+        send(b"listen 2\n")
+        read("ready")
+        token=text()
+        send(("keep "+json.dumps([[[token,int(time.time()*1000),True]],False])+"\n").encode())
+        # A second lock must revoke the running reader, deny access to a
+        # replacement and only let the shell start listening after unlock.
+        with ExitStack() as reader_during_lock:
+            with locked():
+                g.require(active.wait(timeout=1.5)==75,"O leitor ativo não parou no bloqueio.")
+                _,locked_read,waiting=reader_during_lock.enter_context(reader(75))
+                locked_read("locked",exact=True)
+                g.require(peer.query("locked").get("locked") is True,"Leitura tardia do bloqueio.")
+            g.require(waiting.wait(timeout=3)==75,"O leitor não foi liberado após desbloquear.")
+    with reader() as (send,read,_):
+        g.require(read("resumed",exact=True)["volatile"],"O favorito sobreviveu ao segundo bloqueio.")
+        send(b"listen 3\n")
+        read("ready")
+        text()
+    with reader(1) as (_,read,previous):
+        read("resumed")
+        with reader() as (_,read,_):
+            read("resumed")
+            g.require(previous.wait(timeout=3)==1,"O leitor substituído reiniciaria em ciclo.")
+    sp.run(["python3","-B",str(LAB/"clipboard.py"),"--clear-session"],env=session,check=True,timeout=4)
+    print("[ok] Bloqueio com leitor ativo, recusa durante o bloqueio, favoritos apagados e nova cópia após desbloquear.")
+
 
 def check_thumbnail(g, pixels, left=503):
     """The default 1080p settings panel has a 221×136 tile at (503,443)."""

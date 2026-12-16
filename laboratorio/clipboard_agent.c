@@ -164,9 +164,40 @@ static void stopped(void *data, struct ext_data_control_device_v1 *device) {
 static const struct ext_data_control_device_v1_listener selections = {
     .data_offer = offer, .selection = select_item, .finished = stopped, .primary_selection = discard,
 };
+/* The holder can outlive the shell while updating. Its separate connection
+ * subscribes only to hyprland-lock-notify-v1, never to data control. */
+static bool watch_lock, locked;
+static struct wl_proxy *notify;
+static const struct wl_message events[] = {{"locked", "", NULL}, {"unlocked", "", NULL}};
+static const struct wl_interface notification = {
+    "hyprland_lock_notification_v1", 1, 0, NULL, 2, events
+};
+static const struct wl_interface *notification_args[] = {&notification};
+static const struct wl_message requests[] = {
+    {"destroy", "", NULL}, {"get_lock_notification", "n", notification_args}
+};
+static const struct wl_interface notifier = {
+    "hyprland_lock_notifier_v1", 1, 2, requests, 0, NULL
+};
+static int lock_event(const void *impl, void *object, uint32_t opcode,
+                      const struct wl_message *message, union wl_argument *args) {
+    (void)impl; (void)object; (void)message; (void)args;
+    locked = opcode == 0;
+    if (ready && write(STDOUT_FILENO, locked ? "L" : "U", 1) != 1) finished = true;
+    return 0;
+}
 static void global(void *data, struct wl_registry *registry, uint32_t name,
                    const char *interface, uint32_t version) {
     (void)data; (void)version;
+    if (watch_lock) {
+        if (!notify && !strcmp(interface, notifier.name)) {
+            struct wl_proxy *source = wl_registry_bind(registry, name, &notifier, 1);
+            notify = wl_proxy_marshal_flags(source, 1, &notification, 1, 0, NULL);
+            wl_proxy_add_dispatcher(notify, lock_event, NULL, NULL);
+            wl_proxy_marshal_flags(source, 0, NULL, 1, WL_MARSHAL_FLAG_DESTROY);
+        }
+        return;
+    }
     if (!seat && !strcmp(interface, wl_seat_interface.name))
         seat = wl_registry_bind(registry, name, &wl_seat_interface, 1);
     if (!manager && !strcmp(interface, ext_data_control_manager_v1_interface.name))
@@ -202,7 +233,8 @@ static bool permitted(void) {
 
 int main(int argc, char **argv) {
     images = argc == 2 && !strcmp(argv[1], "--images");
-    if (argc != 1 && !images) return 2;
+    watch_lock = argc == 2 && !strcmp(argv[1], "--watch-lock") && matches("ANANTA_SESSION_BACKEND", "hyprland");
+    if (argc != 1 && !images && !watch_lock) return 2;
     if (!permitted() || !setlocale(LC_CTYPE, "C.UTF-8")) return 2;
     if (prctl(PR_SET_PDEATHSIG, SIGTERM) || getppid() == 1) return 2;
     struct wl_display *display = wl_display_connect(NULL);
@@ -215,7 +247,16 @@ int main(int argc, char **argv) {
     }
     struct wl_registry *registry = wl_display_get_registry(display);
     wl_registry_add_listener(registry, &registry_events, NULL);
-    if (wl_display_roundtrip(display) < 0 || !seat || !manager) return 1;
+    if (wl_display_roundtrip(display) < 0) return 1;
+    if (watch_lock) {
+        if (!notify) return write(STDOUT_FILENO, "N", 1) == 1 ? 0 : 1;
+        if (wl_display_roundtrip(display) < 0) return 1;
+        ready = true;
+        if (write(STDOUT_FILENO, locked ? "L" : "U", 1) != 1) return 1;
+        while (!finished && wl_display_dispatch(display) >= 0) {}
+        return 0;
+    }
+    if (!seat || !manager) return 1;
     /* Jay resolves /proc/<pid>/exe at connect time to grant the exact
      * tag+binary rule. Restrict dumps after identity verification and
      * before creating a device or receiving any contents. */

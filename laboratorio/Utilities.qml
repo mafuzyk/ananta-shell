@@ -109,6 +109,7 @@ Item {
     readonly property var preview: previewKey ? rows.find(r => r.key === previewKey) ?? null : null
     readonly property bool imageSelected: !!rows[current]?.key
     readonly property string warning: history.excluded ? I18n.t("Histórico pausado pelo app em foco") :
+        history.restored && !history.sessionMemory ? I18n.t("Reiniciar a Ananta limpará o histórico.") :
         history.issue==="full" ? I18n.t("Histórico cheio. Libere um favorito.") :
         history.issue === "copy" ? I18n.t("Não foi possível copiar a imagem.") :
         history.issue === "too-large" ? I18n.t("Limite por imagem de 16 MiB e 24 MP.") :
@@ -524,15 +525,15 @@ Item {
                 Label {
                     width: parent.width; y: 108
                     horizontalAlignment: Text.AlignHCenter; font.pixelSize: 20; font.weight: 630
-                    text: ui.history.canIncludeImages ? I18n.t("O que guardar nesta sessão?") :
+                    text: ui.history.canIncludeImages ? I18n.t("O que a Ananta deve guardar?") :
                         ui.history.available ? I18n.t("Volte ao que copiou") : I18n.t("Histórico indisponível")
                 }
                 Label {
                     width: parent.width-24; x: 12; y: 143; wrapMode: Text.WordWrap; maximumLineCount: 4
                     horizontalAlignment: Text.AlignHCenter; font.pixelSize: 14; lineHeight: 1.18; color: ui.secondary
                     text: !ui.history.available ? I18n.t("O histórico requer suporte a ext-data-control.") :
-                        ui.history.canIncludeImages ? I18n.t("Até %1 itens na memória, incluindo até 8 imagens. Bloquear a tela ou sair limpa tudo. Pause antes de copiar dados privados.",[ui.tools.prefs.setup.clipLimit]) :
-                        I18n.t("Até %1 textos na memória até bloquear a tela ou sair. Pause antes de copiar dados privados.",[ui.tools.prefs.setup.clipLimit])
+                        ui.history.canIncludeImages ? I18n.t("A Ananta lembra sua escolha. Até %1 itens, incluindo 8 imagens, ficam na memória até bloquear a tela ou sair. Pause antes de copiar dados privados.",[ui.tools.prefs.setup.clipLimit]) :
+                        I18n.t("A Ananta lembra sua escolha. Até %1 textos ficam na memória até bloquear a tela ou sair. Pause antes de copiar dados privados.",[ui.tools.prefs.setup.clipLimit])
                 }
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -548,7 +549,7 @@ Item {
                         id: activate; objectName: "utility-enable"
                         filled: true
                         text: ui.history.canIncludeImages ? I18n.t("Texto e imagens") :
-                            ui.history.available ? I18n.t("Ativar nesta sessão") : I18n.t("Fechar")
+                            ui.history.available ? I18n.t("Ativar histórico") : I18n.t("Fechar")
                         onClicked: {
                             if (!ui.history.available) { ui.tools.dismiss(); return }
                             ui.history.enable(true, ui.history.canIncludeImages)
@@ -709,7 +710,7 @@ Item {
                                 ui.history.images ? I18n.t("Copie um texto ou uma imagem para ver aqui.") : I18n.t("Copie um texto para ele aparecer aqui.")
                         }
                         Command { visible: ui.history.failed; text: I18n.t("Tentar de novo"); anchors.horizontalCenter: parent.horizontalCenter
-                            onClicked: ui.history.enable(true, ui.history.images) }
+                            onClicked: ui.history.failed = false }
                     }
                 }
                 RowLayout {
@@ -717,7 +718,7 @@ Item {
                     Label { Layout.fillWidth: true; color: ui.secondary; font.pixelSize: ui.normal-2
                         text: ui.warning || (ui.history.paused ? I18n.t("Histórico pausado") :
                             ui.imageSelected ? (field.text ? I18n.t("Ctrl+Espaço amplia  ·  Enter copia") : I18n.t("Espaço amplia  ·  Enter copia")) :
-                            ui.history.entries.length ? I18n.t("Enter recopia  ·  Delete remove") : I18n.t("Só nesta sessão")) }
+                            ui.history.entries.length ? I18n.t("Enter recopia  ·  Delete remove") : I18n.t("Até bloquear a tela ou sair")) }
                     Command {
                         objectName:"utility-clear"; symbol: "delete"; text: I18n.t("Limpar tudo"); enabled: ui.history.entries.length > 0
                         onClicked:ui.askRemoval(null)

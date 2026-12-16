@@ -127,6 +127,8 @@ When `enable` adds bindings to `hyprland.conf`, it skips combinations it finds a
 | Super + Shift + S | Freeze the screen and select a region |
 | Super + Alt + R | Open screen recording |
 
+The first time you press **Super + V**, choose **Text only** or **Text and images**. Ananta remembers your choice on this computer. History stays in memory across shell restarts and updates within the same login. Locking the screen, logging out or choosing **Turn off and clear** removes all items, including pinned ones. Pause history before copying private information.
+
 ## Updates and recovery
 
 Open **Settings → Updates** and choose **Check for updates**. Ananta uses Git to compare the installed files with the `main` branch on GitHub. You can review the version and commit before choosing **Install update → Download and install**. If you started from a checkout, choose **Install for this account** to create a local installation.

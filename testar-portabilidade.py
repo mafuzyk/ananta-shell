@@ -19,7 +19,8 @@ MODES={"icons":(224,48),"updates":(224,48),"editor":(640,128),"jay":(960,128),"h
 MODES["lancador"]=(224,48)
 MODES["gravacao"]=(160,48)
 MODES["wallpaper"]=(224,48)
-UI=("icons","updates","interface","mesa","busca","lancador","widgets","gravacao","wallpaper")
+MODES["clipboard"]=(224,48)
+UI=("icons","updates","interface","mesa","busca","lancador","widgets","gravacao","wallpaper","clipboard")
 MODES["hyprland-ux"]=(768,128)
 MODES["jay-tray"]=(512,96)
 JAY={"jay":"--atalhos","editor":"--editor","jay-tray":"--bandeja"}
@@ -49,7 +50,7 @@ def commands(mode):
     if mode=="contrato":
         yield [PY,"-B","-m","unittest","test_session_identity","test_hyprland_lab","test_hyprland_settings","test_hyprland_fields","test_keyboard_state","test_hyprland_workspace","test_hyprland_focus","test_hyprland_services","test_visual_undo","test_shell_profile",
                "test_jay_config","test_session","test_bindings","test_validar_jay","test_login",
-               "test_ui_release","test_rolling","test_utilities","test_capture_edit","test_clipboard","test_calendar_events","test_screen_record","test_launcher_files","test_session_sound","test_power_actions","test_screenshot_formats","test_palette_export","test_share_code","test_updates","test_shell_update","test_icon_themes","test_forge_activity","test_local_video",
+               "test_ui_release","test_rolling","test_utilities","test_capture_edit","test_clipboard","test_clip_session","test_calendar_events","test_screen_record","test_launcher_files","test_session_sound","test_power_actions","test_screenshot_formats","test_palette_export","test_share_code","test_updates","test_shell_update","test_icon_themes","test_forge_activity","test_local_video",
                "test_screenshot_freeze","test_daily_session","test_daily_install","test_display_light","test_binaries","test_hypr_guest_binaries","test_portable_fixture",
                "test_end4_presets","test_gallery","test_dependencies","test_user_install","test_installer","test_installer_terminal","test_export_preview","test_kde_theme_sync"]
         yield ["/usr/bin/node","--jitless","--max-old-space-size=48","--test","--test-concurrency=1",
@@ -66,7 +67,7 @@ def commands(mode):
         yield ["/usr/bin/node","--jitless","--max-old-space-size=48","--test","--test-isolation=none",
                "--test-concurrency=1","tests/test_update_rows.mjs"]
         yield [PY,"-B","tests/validar_paineis.py"]
-    elif mode in ("mesa","busca","lancador","widgets","gravacao","wallpaper"):
+    elif mode in ("mesa","busca","lancador","widgets","gravacao","wallpaper","clipboard"):
         yield [PY,"-B","tests/validar_paineis.py"]
     elif mode=="interface":
         yield [PY,"-B","tests/validar_paineis.py"]
@@ -136,6 +137,7 @@ def worker(mode,jay,render,shots):
             if mode=="lancador": env["ANANTA_LAUNCHER_TEST"]="1"
             if mode=="gravacao": env["ANANTA_WRITES_TEST"]="1"
             if mode=="widgets": env["ANANTA_WIDGET_TEST"]="1"
+            if mode=="clipboard": env["ANANTA_CLIP_TEST"]="1"
             if mode=="wallpaper": env["ANANTA_WALLPAPER_TEST"]="1"
         if mode in STOCK:
             env["ANANTA_TEST_RENDER"]=render

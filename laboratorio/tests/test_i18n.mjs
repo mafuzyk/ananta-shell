@@ -173,6 +173,17 @@ test("QML literal coverage and no raw Portuguese captions",()=>{
     }
 })
 
+test("shell updates are searchable in both languages and use a bundled symbol",()=>{
+    for (const skin of skins) for (const tr of [s=>s,t]) {
+        const updates = settings.nav(skin,tr,false).find(row=>row.id==="shellUpdates")
+        assert.equal(updates.label,tr("Atualizações"))
+        assert.equal(updates.glyph,"sync")
+        const entries=settings.indexOfSettings(skin,settings.pages(skin,false),[],tr,false)
+        for (const query of ["update","atualizar","rollback","github"])
+            assert.ok(settings.filter(entries,query).some(item=>item.page==="shellUpdates"))
+    }
+})
+
 test("all four sidebars and search expose the read-only session, hiding Jay-only destinations",()=>{
     for(const skin of skins) for (const tr of [s=>s,t]) {
         const nav = settings.nav(skin,tr,false)

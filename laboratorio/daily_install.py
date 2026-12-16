@@ -283,7 +283,7 @@ def _standalone_present(env):
 def enable(env,source,expected,hardware=False):
     with operation(env) as (base,current,old):
         require(not _standalone_present(env),
-                "Há um início automático independente da Ananta. Use ananta-hyprland desfazer antes de fixar o modo legado.")
+                "Há um início automático independente da Ananta. Use ananta-hyprland disable antes de fixar o modo legado.")
         release=stage(source,base,expected)
         original=current[2].replace(old,ORIGINAL,1)
         backup=base/("execs-"+hashlib.sha256(original).hexdigest()+".lua")
@@ -703,13 +703,65 @@ def hyprland_conf_target(env: dict[str, str]) -> HyprlandConfTarget:
     return HyprlandConfTarget(env)
 
 
+def login_pin(env, *, replace=None) -> str:
+    """Inspect an existing pin. A writer must already hold the storage lock.
+
+    Never enable a disabled target, migrate startup modes or regenerate binds.
+    Only an exact managed entry can be moved to a verified installed release.
+    """
+    error = "A configuração de início automático mudou. Confira a sessão."
+    home = Path(env["HOME"])
+    root = Path(env.get("XDG_CONFIG_HOME") or home / ".config")
+    if not root.exists():
+        require(replace is None, error)
+        return ""
+    unit = systemd_unit_target(env)
+    conf = hyprland_conf_target(env)
+    block = False
+    if os.path.lexists(conf.path):
+        data = conf.read()[2]
+        bounds = locate_hyprland_block(data)
+        if bounds:
+            block = True
+            require(b"systemctl --user start " + SYSTEMD_UNIT_NAME.encode() in data[slice(*bounds)], error)
+    before = unit._check_existing()
+    linked = unit._has_activation()
+    legacy = legacy_managed(env)
+    if legacy:
+        require(not (block or linked or before), error)
+        current = startup(env)
+        line = locate(current[2])
+        match = MANAGED.fullmatch(line)
+        require(match, error)
+        pin = match[1].decode()
+    elif not (block or linked):
+        pin = ""
+    else:
+        require(before, error)
+        releases = home / ".local/share/ananta/hyprland/releases"
+        match = re.search(rb"/releases/([a-f0-9]{64})/ananta-hyprland\" _session( --brilho)?\n", before[1])
+        require(match, error)
+        pin = match[1].decode()
+        hardware = bool(match[2])
+        require(before[1] == unit.render(releases / pin, hardware=hardware), error)
+    if replace is not None:
+        expected, new = replace
+        require(pin and pin == expected and re.fullmatch("[a-f0-9]{64}", new), error)
+        if legacy:
+            replace_line(env, current, line, line.replace(pin.encode(), new.encode(), 1))
+        elif pin != new:
+            unit._write(before, unit.render(releases / new, hardware=hardware), stat.S_IMODE(before[0].st_mode))
+        return new
+    return pin
+
+
 def enable_standalone(env, source: Path, expected: str, hardware=False) -> bool:
     """Use exec-once when possible. Otherwise hook the systemd graphical session."""
     unit = systemd_unit_target(env)
     conf = hyprland_conf_target(env)
     with _storage_lock(env) as base:
         require(not legacy_managed(env),
-                "Há um início automático legado da Ananta em execs.lua. Use ananta-hyprland desfazer antes de fixar o modo independente.")
+                "Há um início automático legado da Ananta em execs.lua. Use ananta-hyprland disable antes de fixar o modo independente.")
         use_conf = os.path.lexists(conf.path)
         if use_conf:
             locate_hyprland_block(conf.read()[2])

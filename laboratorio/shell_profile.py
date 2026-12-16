@@ -661,7 +661,7 @@ def _install_asset_to_cache(asset: dict, prefix: str) -> None:
 def _format_toml(doc_data: dict) -> str:
     doc = tomlkit.document()
     doc.add(tomlkit.comment("Perfil declarativo da shell Jay · Quickshell"))
-    doc.add(tomlkit.comment("Reproduzível pela GUI ou via: ./abrir.sh --aplicar <arquivo>"))
+    doc.add(tomlkit.comment("Apply in Settings or run ./open.sh --apply <file>"))
     doc["format"] = PROFILE_FORMAT
     doc["version"] = PROFILE_VERSION
 

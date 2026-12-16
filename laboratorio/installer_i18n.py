@@ -41,7 +41,7 @@ def parser_message(message):
     if detail.startswith("ignored explicit argument "):
         return f"A opção {option} não aceita valor."
     if detail.startswith("invalid choice: "):
-        return "Use instalar ou atualizar."
+        return "Use install ou update."
     return f"{option}: {detail}"
 
 
@@ -91,39 +91,39 @@ EN = {
     "Disponibilize os pacotes indicados e tente de novo. Nenhum pacote será instalado.":
         "Make the listed packages available and try again. No packages will be installed.",
     "O gerenciador vai pedir confirmação": "Your package manager will ask for confirmation",
-    "Use ./instalar --nix para gerar o módulo. Aplique-o antes de continuar.":
-        "Run ./instalar --nix to generate the module. Apply it before continuing.",
+    "Use ./install --nix para gerar o módulo. Aplique-o antes de continuar.":
+        "Run ./install --nix to generate the module. Apply it before continuing.",
     "Nenhum pacote para baixar.": "No packages to download.",
-    "Sem gerenciador compatível. Confira as dependências com ./ananta-hyprland diagnostico.":
-        "No supported package manager found. Check dependencies with ./ananta-hyprland diagnostico.",
+    "Sem gerenciador compatível. Confira as dependências com ./ananta-hyprland doctor.":
+        "No supported package manager found. Check dependencies with ./ananta-hyprland doctor.",
     "Amplie para 42 × 13.": "Resize to at least 42 × 13.",
     "Esc para sair.": "Press Esc to exit.",
     "Rolar": "Scroll",
     "←  Voltar    Esc  Sair": "←  Back    Esc  Exit",
     "↓  Ver todo o plano    ←  Voltar    Esc": "↓  Read full plan    ←  Back    Esc",
     "Dependências do sistema": "System packages",
-    "No NixOS, gere e aplique o módulo com ./instalar --nix antes de continuar.":
-        "On NixOS, generate the module with ./instalar --nix and apply it first.",
+    "No NixOS, gere e aplique o módulo com ./install --nix antes de continuar.":
+        "On NixOS, generate the module with ./install --nix and apply it first.",
     "Conferindo a instalação": "Checking dependencies",
     "Preparando os atalhos e a versão local": "Creating shortcuts and installing Ananta",
     "Recursos selecionados ainda sem ferramenta detectada": "Tools still missing for the selected features",
     "Recursos sem pacote disponível nesta distribuição": "Packages unavailable on this distribution",
-    "Para começar no Hyprland sem outra shell, execute ~/.local/bin/ananta-hyprland servir":
-        "To start Ananta on Hyprland with no other shell running, run ~/.local/bin/ananta-hyprland servir",
-    "Se você já usa end4-pC, comece por ~/.local/bin/ananta-hyprland verificar":
-        "If you use end4-pC, start with ~/.local/bin/ananta-hyprland verificar",
+    "Para começar no Hyprland sem outra shell, execute ~/.local/bin/ananta-hyprland start":
+        "To start Ananta on Hyprland with no other shell running, run ~/.local/bin/ananta-hyprland start",
+    "Se você já usa end4-pC, comece por ~/.local/bin/ananta-hyprland check":
+        "If you use end4-pC, start with ~/.local/bin/ananta-hyprland check",
     "Instalação cancelada. Nenhuma alteração.": "Installation canceled. No changes made.",
     "Instalação interrompida.": "Installation interrupted.",
     "Abra o instalador na sua conta, sem sudo.": "Run the installer as your own user without sudo.",
-    "Abra ./instalar em um terminal ou use --plano para ver os pacotes.":
-        "Run ./instalar in a terminal or use --plan to see the packages.",
+    "Abra ./install em um terminal ou use --plan para ver os pacotes.":
+        "Run ./install in a terminal or use --plan to see the packages.",
     "Faltam no catálogo local {packages}.": "Missing from the local package catalog: {packages}.",
     "Para instalar os pacotes, disponibilize sudo e {manager}.":
         "You need sudo and {manager} to install packages.",
     "O gerenciador saiu com código {code}. Confira a mensagem acima.":
         "The package manager exited with code {code}. Check the message above.",
     "Ainda falta {tools}. Consulte o diagnóstico.":
-        "Still missing: {tools}. Run ./ananta-hyprland diagnostico for details.",
+        "Still missing: {tools}. Run ./ananta-hyprland doctor for details.",
 
     # Errors shared with the release manager. Translate at the CLI boundary.
     "A pasta de instalação precisa ser direta.": "The installation directory cannot be a symbolic link.",
@@ -137,10 +137,10 @@ EN = {
     "O registro da instalação não confere. Nenhum arquivo foi removido.":
         "The installation record is invalid. No files were removed.",
     "Use o mesmo XDG_DATA_HOME da instalação original.": "Use the same XDG_DATA_HOME as the original installation.",
-    "Remova primeiro o início automático com ananta-hyprland desfazer.":
-        "Disable autostart first with ananta-hyprland desfazer.",
-    "Encerre a Ananta com ananta-hyprland voltar antes de remover.":
-        "Stop Ananta with ananta-hyprland voltar before uninstalling.",
+    "Remova primeiro o início automático com ananta-hyprland disable.":
+        "Disable autostart first with ananta-hyprland disable.",
+    "Encerre a Ananta com ananta-hyprland stop antes de remover.":
+        "Stop Ananta with ananta-hyprland stop before uninstalling.",
     "A cópia em {folder} mudou e foi preservada.": "The copy in {folder} has changed and was kept.",
     "Há arquivos adicionais em {folder}. A pasta foi preservada.": "Extra files found in {folder}. The folder was kept.",
     "Feche a prévia e o editor da Ananta antes de remover.": "Close the Ananta preview and editor before uninstalling.",
@@ -150,7 +150,7 @@ EN = {
     "Uma alteração externa em {path} impede a recuperação.": "Another program changed {path}. Recovery stopped.",
     "Use a sua conta, sem sudo.": "Use your own account without sudo.",
     "A Ananta já está desinstalada nesta conta.": "Ananta is already uninstalled for this account.",
-    "Já existe uma instalação. Use atualizar.": "Ananta is already installed. Use atualizar to update it.",
+    "Já existe uma instalação. Use update.": "Ananta is already installed. Run ananta-hyprland update.",
     "Instale a Ananta antes de usar esse comando.": "Install Ananta before using this command.",
     "Há um arquivo diferente em {path}. Ele foi preservado.": "A different file exists at {path}. It was kept.",
     "Ananta removida. O perfil, os dados e as cópias de recuperação foram mantidos.":
@@ -159,7 +159,7 @@ EN = {
     "A versão anterior mudou. A instalação foi mantida.": "The previous version changed. Your installation was kept.",
     "Ananta {version} em {launcher}. A sessão atual e o início automático continuam como estavam.":
         "Ananta {version} installed at {launcher}. Your current session and autostart settings are unchanged.",
-    "Consulte ananta-hyprland ajuda.": "Run ananta-hyprland ajuda for help.",
+    "Consulte ananta-hyprland help.": "Run ananta-hyprland help for help.",
     "Caminho da versão inválido.": "Invalid release directory.",
     "Metadados indiretos na versão.": "Release metadata cannot be a symbolic link.",
     "Arquivo indireto ou inesperado na versão.": "The release contains a link or an unexpected file.",
@@ -182,6 +182,8 @@ EN = {
     "opções": "options",
     "Instala a Ananta para a sua conta.": "Install Ananta for your account.",
     "Troque o idioma com F2 sem perder a seleção.": "Press F2 to switch languages without losing your selection.",
+    "Comandos: install | update (aliases: instalar | atualizar). Exemplo: ./install --plan":
+        "Commands: install | update (Portuguese aliases: instalar | atualizar). Example: ./install --plan",
     "mostra esta ajuda e sai": "show this help and exit",
     "idioma do instalador (padrão: sistema)": "installer language (default: system)",
     "mostra as mudanças sem instalar": "show the plan without installing anything",

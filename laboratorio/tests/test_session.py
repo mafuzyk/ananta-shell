@@ -19,6 +19,22 @@ from jay_config import tomlkit
 
 
 class SessionPolicy(unittest.TestCase):
+    def test_open_flags_match_the_legacy_profile_and_preview_commands(self):
+        for english, portuguese in [
+            (["--window", "--thumbnails"], ["--janela", "--miniaturas"]),
+            (["--session"], ["--sessao"]),
+            (["--doctor"], ["--diagnostico"]),
+            (["--prepare"], ["--preparar"]),
+            (["--export", "layout", "--file", "a b", "--with-jay", "--no-images"],
+             ["--exportar", "layout", "--arquivo", "a b", "--com-jay", "--sem-imagens"]),
+            (["--inspect", "a b", "--with-personal-images"], ["--inspecionar", "a b", "--com-imagens-pessoais"]),
+            (["--apply", "a b", "--keep-background", "--skip-jay"], ["--aplicar", "a b", "--sem-fundo", "--sem-jay"]),
+            (["--undo-profile"], ["--desfazer-perfil"]),
+            (["--list-profiles"], ["--listar-perfis"]),
+        ]:
+            self.assertEqual(session.options(english), session.options(portuguese))
+
+
     def test_editor_clears_desktop_intent_even_when_inherited(self):
         inherited = dict(JAY_SHELL_SESSION="1", ANANTA_DESKTOP="1", ANANTA_SESSION_BACKEND="hyprland",
                          ANANTA_SESSION_ROLE="lab", ANANTA_COMPOSITOR_EXE="/usr/bin/Hyprland",
@@ -131,7 +147,8 @@ class SessionPolicy(unittest.TestCase):
         file.write_text(tomlkit.dumps(doc), encoding="utf-8")
 
     def test_main_never_prepares_the_active_profile_for_a_window(self):
-        for flags, opt_in in ((["--janela"], False), (["--janela", "--miniaturas"], True)):
+        for flags, opt_in in ((["--janela"], False), (["--janela", "--miniaturas"], True),
+                              (["--window"], False), (["--window", "--thumbnails"], True)):
             with self.subTest(flags=flags), patch.object(sys, "argv", ["session.py", *flags]), \
                  patch.object(session.shutil, "which", return_value="/test/qs"), \
                  patch.object(session, "compositor", return_value="/test/jay"), \

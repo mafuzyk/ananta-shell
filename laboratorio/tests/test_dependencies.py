@@ -27,7 +27,7 @@ OPTIONAL_BINARIES = (
     "grim", "wl-copy", "magick", "wf-recorder", "ffmpeg", "ffprobe", "pw-play",
     "cc", "pkg-config", "wayland-scanner", "ddcutil", "brightnessctl", "xdg-open",
     "matugen", "curl", "timedatectl", "busctl", "loginctl", "qrencode", "systemd-run",
-    "pacman",
+    "pacman", "git",
 )
 UNKNOWN_IDS = (
     "qt-quick", "quickshell-core", "libcairo", "ffmpeg-libwebp", "qt-multimedia",
@@ -138,6 +138,15 @@ class DependenciesTests(unittest.TestCase):
         self.assertFalse(items["grim"]["essential"])
         self.assertEqual(items["tomlkit"]["status"], "ok")
         self.assertEqual(items["python"]["status"], "ok")
+
+    def test_git_is_optional_and_separate_from_system_updates(self):
+        self.install(HYPRLAND_ESSENTIAL + ("pacman",))
+        report = self.check()
+        self.assertTrue(report["ok"])
+        items = self.by_id(report)
+        self.assertEqual(items["git"]["status"], "missing")
+        self.assertFalse(items["git"]["essential"])
+        self.assertEqual(items["update-manager"]["status"], "ok")
 
     def test_magick_entry_accepts_trusted_convert_fallback(self):
         self.install(HYPRLAND_ESSENTIAL)

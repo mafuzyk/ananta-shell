@@ -239,10 +239,10 @@ class InstallerLanguageTests(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
-    def output(self, *argv):
+    def output(self, *argv, command="instalar"):
         out = io.StringIO()
         with redirect_stdout(out):
-            self.assertEqual(ui.main(["instalar", *argv]), 0)
+            self.assertEqual(ui.main([command, *argv]), 0)
         return out.getvalue()
 
     def test_locale_precedence_and_explicit_overrides(self):
@@ -273,16 +273,35 @@ class InstallerLanguageTests(unittest.TestCase):
             save.assert_not_called()
 
     def test_help_in_both_languages_even_after_help_flag(self):
-        for code, title, flag in (("en", "Install Ananta", "--plan"), ("pt", "Instala a Ananta", "--plano")):
-            out = io.StringIO()
-            with self.assertRaises(SystemExit) as result, redirect_stdout(out):
-                ui.main(["instalar", "--help", "--lang", code])
-            self.assertEqual(result.exception.code, 0)
-            self.assertIn(title, out.getvalue())
-            self.assertIn(flag, out.getvalue())
-            self.assertIn("F2", out.getvalue())
-            self.assertIn("options:" if code == "en" else "opções:", out.getvalue())
-            self.assertTrue(out.getvalue().startswith("usage:" if code == "en" else "uso:"))
+        for command in ("instalar", "install"):
+            for code, title, flag in (("en", "Install Ananta", "--plan"), ("pt", "Instala a Ananta", "--plano")):
+                out = io.StringIO()
+                with self.assertRaises(SystemExit) as result, redirect_stdout(out):
+                    ui.main([command, "--help", "--lang", code])
+                self.assertEqual(result.exception.code, 0)
+                self.assertIn(title, out.getvalue())
+                self.assertIn(flag, out.getvalue())
+                self.assertIn("--plan", out.getvalue())
+                self.assertIn("./install", out.getvalue())
+                self.assertIn("update", out.getvalue())
+                self.assertIn("F2", out.getvalue())
+                self.assertIn("options:" if code == "en" else "opções:", out.getvalue())
+                self.assertTrue(out.getvalue().startswith("usage:" if code == "en" else "uso:"))
+
+    def test_english_commands_match_portuguese_aliases(self):
+        with patch.object(pkgs, "run_packages") as run, patch.object(ui.user_install, "install") as save:
+            for output in ("--json", "--nix"):
+                en = self.output("--lang=en", "--minimal", "--with-jay", "--no-color", output,
+                                 command="install")
+                pt = self.output("--idioma", "pt", "--minimo", "--com-jay", "--sem-cor", output,
+                                 command="instalar")
+                self.assertEqual(en, pt)
+                if output == "--json":
+                    self.assertEqual(json.loads(en)["features"], ["base", "jay"])
+            self.assertEqual(self.output("--lang=en", "--nix", command="update"),
+                             self.output("--idioma", "pt", "--nix", command="atualizar"))
+            run.assert_not_called()
+            save.assert_not_called()
 
     def test_invalid_language_stops_before_any_changes(self):
         previous = ui.i18n.language
@@ -321,7 +340,7 @@ class InstallerLanguageTests(unittest.TestCase):
                         self.assertEqual(result.exception.code, 2)
                         self.assertTrue(err.getvalue().startswith(usage), err.getvalue())
                         line = err.getvalue().splitlines()[-1]
-                        self.assertTrue(line.startswith("./instalar: " + prefix), line)
+                        self.assertTrue(line.startswith("./install: " + prefix), line)
                         self.assertIn(pt if prefix == "erro:" else en, line)
                         for flag in flags:
                             self.assertIn(flag, line)
@@ -347,7 +366,7 @@ class InstallerLanguageTests(unittest.TestCase):
         packages.assert_called_once_with(self.inventory.plan(pkgs.DEFAULT))
         self.assertEqual(install.call_args.kwargs["source"], Path(self.empty.name))
         for part in ("System packages", "Checking dependencies", "Creating shortcuts",
-                     "grim", "ananta-hyprland servir", "ananta-hyprland verificar"):
+                     "grim", "ananta-hyprland start", "ananta-hyprland check"):
             self.assertIn(part, out)
         self.assertNotIn("instalação", out)
 
@@ -359,8 +378,9 @@ class InstallerLanguageTests(unittest.TestCase):
             with self.assertRaisesRegex(pkgs.InstallError, "Missing from the local package catalog: quickshell"), \
                  redirect_stdout(io.StringIO()):
                 ui.main(["instalar", "--yes", "--lang=en"])
-        with patch.object(sys.stdin, "isatty", return_value=False), self.assertRaisesRegex(pkgs.InstallError, "--plan "):
-            ui.main(["instalar", "--lang=en"])
+        with patch.object(sys.stdin, "isatty", return_value=False), \
+             self.assertRaisesRegex(pkgs.InstallError, r"Run \./install in a terminal or use --plan "):
+            ui.main(["install", "--lang=en"])
 
     def test_interruption_uses_selected_language_and_resets_it(self):
         previous = ui.i18n.language

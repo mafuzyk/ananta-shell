@@ -20,6 +20,7 @@ _HERE = str(Path(__file__).resolve().parent)
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import binaries
+from installer_i18n import detect
 import jay_config as config
 import shell_profile as profiles
 import session_tools
@@ -240,32 +241,47 @@ def recovery_preview(env):
                 return preview_child(editor)
 
 
-def main() -> int:
-    parser=argparse.ArgumentParser(description="Ananta Shell para Jay e Hyprland. Sem argumentos, abre o editor em janela.")
-    mode=parser.add_mutually_exclusive_group()
-    mode.add_argument("--hyprland",action="store_true",help="Abre a Ananta no Hyprland atual, com os ajustes desse compositor.")
-    mode.add_argument("--janela",action="store_true",help="Inicia uma prévia descartável na sessão Wayland atual.")
-    mode.add_argument("--sessao",action="store_true",help="Inicia o compositor diretamente a partir de um TTY.")
-    mode.add_argument("--diagnostico", action="store_true", help="Verifica as ferramentas sem iniciar a sessão ou alterar o perfil.")
-    mode.add_argument("--preparar",action="store_true",help="Cria o perfil de sessão sem abrir interface.")
-    mode.add_argument("--exportar",metavar="NOME",help="Exporta o perfil declarativo atual da shell em TOML.")
-    mode.add_argument("--inspecionar",metavar="ARQUIVO",help="Inspeciona um perfil declarativo (.toml ou .json).")
-    mode.add_argument("--aplicar",metavar="ARQUIVO",help="Aplica um perfil declarativo preservando dados pessoais.")
-    mode.add_argument("--desfazer-perfil",action="store_true",help="Desfaz o último perfil declarativo aplicado.")
-    mode.add_argument("--listar-perfis",action="store_true",help="Lista os perfis declarativos salvos.")
-    parser.add_argument("--arquivo",default="",help="Caminho de saída para --exportar.")
+def options(argv=None):
+    pt = detect() == "pt"
+    parser = argparse.ArgumentParser(
+        prog="./open.sh", allow_abbrev=False,
+        description=("Ananta Shell para Jay e Hyprland. Sem argumentos, abre o editor em janela." if pt else
+                     "Ananta Shell for Jay and Hyprland. Run without arguments to open Settings."))
+    mode = parser.add_mutually_exclusive_group()
     images = parser.add_mutually_exclusive_group()
-    images.add_argument("--sem-imagens",action="store_true",help="Exportar sem copiar imagens.")
-    images.add_argument("--com-imagens-pessoais", action="store_true",
-                        help="Incluir também o avatar e a ilustração ao exportar.")
-    parser.add_argument("--com-jay",action="store_true",help="Incluir ajustes do Jay ao exportar.")
-    parser.add_argument("--sem-fundo",action="store_true",help="Manter fundo e paleta atuais ao aplicar.")
-    parser.add_argument("--sem-jay",action="store_true",help="Ignorar ajustes do Jay ao aplicar.")
-    parser.add_argument("--miniaturas", action="store_true",
-                        help="Com --janela, ativa miniaturas no Alt+Tab e na Visão geral.")
-    args=parser.parse_args()
+
+    def flag(group, name, legacy, en, br, value=None):
+        # Keep the original namespace for internal launchers and old shortcuts.
+        params = dict(metavar=value, default="") if value else dict(action="store_true")
+        names = ["--" + name] if name == legacy else ["--" + name, "--" + legacy]
+        group.add_argument(*names, dest=legacy.replace("-", "_"), help=br if pt else en, **params)
+
+    file = "ARQUIVO" if pt else "FILE"
+    flag(mode, "hyprland", "hyprland", "Open on the current Hyprland desktop.", "Abre no Hyprland atual.")
+    flag(mode, "window", "janela", "Try Jay in a disposable Wayland window.", "Abre o Jay em uma janela descartável.")
+    flag(mode, "session", "sessao", "Start Jay from a TTY.", "Inicia o Jay em um TTY.")
+    flag(mode, "doctor", "diagnostico", "Check tools without starting a session.", "Verifica as ferramentas sem iniciar a sessão.")
+    flag(mode, "prepare", "preparar", "Prepare the session profile.", "Prepara o perfil da sessão.")
+    flag(mode, "export", "exportar", "Export the current profile as TOML.", "Exporta o perfil atual em TOML.", "NOME" if pt else "NAME")
+    flag(mode, "inspect", "inspecionar", "Inspect a TOML or JSON profile.", "Inspeciona um perfil TOML ou JSON.", file)
+    flag(mode, "apply", "aplicar", "Apply a profile and keep personal data.", "Aplica um perfil e preserva os dados pessoais.", file)
+    flag(mode, "undo-profile", "desfazer-perfil", "Undo the last profile change.", "Desfaz o último perfil aplicado.")
+    flag(mode, "list-profiles", "listar-perfis", "List saved profiles.", "Lista os perfis salvos.")
+    flag(parser, "file", "arquivo", "Set the output file for --export.", "Escolhe o destino de --export.", file)
+    flag(images, "no-images", "sem-imagens", "Skip images on export.", "Exporta sem copiar imagens.")
+    flag(images, "with-personal-images", "com-imagens-pessoais", "Include the avatar and artwork.", "Inclui o avatar e a ilustração.")
+    flag(parser, "with-jay", "com-jay", "Export Jay settings too.", "Inclui ajustes do Jay na exportação.")
+    flag(parser, "keep-background", "sem-fundo", "Keep your wallpaper and palette.", "Mantém o fundo e a paleta atuais.")
+    flag(parser, "skip-jay", "sem-jay", "Skip Jay settings when applying.", "Ignora ajustes do Jay ao aplicar.")
+    flag(parser, "thumbnails", "miniaturas", "Enable window thumbnails with --window.", "Ativa miniaturas com --window.")
+    args = parser.parse_args(argv)
     if args.miniaturas and not args.janela:
-        parser.error("--miniaturas exige --janela (somente um Jay aninhado descartável)")
+        parser.error("--thumbnails exige --window" if pt else "--thumbnails requires --window")
+    return args
+
+
+def main() -> int:
+    args = options()
     if args.diagnostico:
         try:
             binary = compositor()
@@ -332,7 +348,7 @@ def main() -> int:
         return 0
     binary=compositor()
     if args.sessao and (env.get("WAYLAND_DISPLAY") or env.get("DISPLAY")):
-        raise config.JayError("Abra a sessão completa em um TTY. No desktop atual, use --janela.")
+        raise config.JayError("Abra a sessão completa em um TTY. No desktop atual, use --window.")
     # Keep tree queries on the selected compositor even for a renamed binary.
     env["MAFU_JAY"]=binary
     env["PATH"]=str(Path(binary).parent)+os.pathsep+env.get("PATH",os.defpath)

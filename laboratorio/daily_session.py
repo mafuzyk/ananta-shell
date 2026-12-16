@@ -1130,7 +1130,7 @@ def main(argv):
     brilho_cmds = ("testar","servir","_watch","_login","_session")
     if not argv or argv[0] not in allowed_cmds or (
             argv[1:] and (argv[1:]!=["--brilho"] or argv[0] not in brilho_cmds)):
-        print("Uso: ananta-hyprland verificar | testar [--brilho] | servir [--brilho] | estado | voltar | fixar | desfazer")
+        print("Uso: ananta-hyprland check | try [--brightness] | start [--brightness] | status | stop | enable | disable")
         return 2
     command=argv[0]
     hw="--brilho" in argv
@@ -1170,12 +1170,12 @@ def main(argv):
                     print("Início da Ananta configurado em hyprland.conf.")
                 else:
                     print("Serviço habilitado para sessões Hyprland que iniciam graphical-session.target. "
-                          "Sem esse alvo, inicie ananta-hyprland servir com o compositor.")
-                print("Para remover o início automático, use ananta-hyprland desfazer.")
+                          "Sem esse alvo, inicie ananta-hyprland start com o compositor.")
+                print("Para remover o início automático, use ananta-hyprland disable.")
                 return 0
             require(len(reply)==65 and reply[-1] in "01","A versão em teste não foi confirmada.")
             daily_install.enable(env,HERE.parent,reply[:64],reply[-1]=="1")
-            print("Ananta definida para o próximo login. Para desfazer, use ./ananta-hyprland desfazer")
+            print("Ananta definida para o próximo login. Para desfazer, use ananta-hyprland disable")
             return 0
         if reply=="revisar":
             raise Refused("O end4 voltou. Confira as alterações do Hyprland que não puderam ser restauradas.")
@@ -1185,10 +1185,10 @@ def main(argv):
                "parada":"Ananta encerrada."}[reply])
     elif command=="testar":
         detached(os.environ,hw,subcommand="_watch")
-        print("Ananta ativa. Para voltar, use ./ananta-hyprland voltar")
+        print("Ananta ativa. Para voltar, use ananta-hyprland stop")
     elif command=="servir":
         detached(os.environ,hw,subcommand="_session")
-        print("Ananta ativa em modo independente. Para encerrar, use ./ananta-hyprland voltar")
+        print("Ananta ativa em modo independente. Para encerrar, use ananta-hyprland stop")
     elif command=="_session":
         task=StandaloneSession(os.environ,hardware=hw)
         task.watch()

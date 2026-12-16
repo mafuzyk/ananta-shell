@@ -8,6 +8,7 @@ ShellRoot {
     id:test
     __MODULES__
     readonly property var profile:prefs
+    readonly property var shellUpdates: ({available:false, busy:false, info:null})
     readonly property bool launcherTest: Quickshell.env("ANANTA_LAUNCHER_TEST") === "1"
     property string actionName: ""
     property string activatedResult: ""
@@ -373,10 +374,19 @@ ShellRoot {
                 test.shot("bar-gaps")
                 break
             }
+            case 12:
+                settings.go("shellUpdates","")
+                break
+            case 13:
+                if (!test.find(settings,"shell-updates") || test.find(settings,"shell-update-check"))
+                    return test.fail("update page in nested editor")
+                settings.travel(true)
+                if (settings.current!=="bar") return test.fail("back from updates")
+                break
             default:
                 if (prefs.saving) return
                 tick.stop()
-                console.info("PANELS_OK", test.skin, "drag, 6 favorites, search, icon, back, bar gaps")
+                console.info("PANELS_OK", test.skin, "drag, 6 favorites, search, icon, back, bar gaps, shell updates")
                 Qt.quit()
                 return
             }

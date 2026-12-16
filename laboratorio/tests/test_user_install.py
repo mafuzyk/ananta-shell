@@ -254,15 +254,32 @@ class UserInstallTests(unittest.TestCase):
             self.assertEqual(self.bin.resolve(), original)
             scan.assert_not_called()
 
+    def test_local_install_and_update_with_english_commands(self):
+        import installer
+        import io
+        out = io.StringIO()
+        with patch.dict(os.environ, self.env, clear=True), patch("sys.stdout", out), \
+             patch.object(installer.packages.Inventory, "scan") as scan:
+            self.assertEqual(installer.main(["install", "--lang=en", "--local", "--source", str(self.src)]), 0)
+            self.assertIn(f"installed at {self.bin}", out.getvalue())
+            original = self.bin.resolve()
+            out.seek(0)
+            out.truncate()
+            self.assertEqual(installer.main(["update", "--idioma=pt", "--local", "--origem", str(self.src)]), 0)
+            self.assertIn(f"em {self.bin}", out.getvalue())
+            self.assertEqual(self.bin.resolve(), original)
+            scan.assert_not_called()
+
     def test_installer_atualizar_without_install_aborts_before_packages(self):
         import installer
         with patch.dict(os.environ, self.env, clear=False), \
              patch.object(installer.packages.Inventory, "scan") as scan_mock, \
              patch.object(installer.packages, "run_packages") as run_mock:
-            with self.assertRaisesRegex(Conflict, "Instale a Ananta"):
-                installer.main(["atualizar", "--sim", "--lang", "pt"])
-            with self.assertRaisesRegex(Conflict, "Install Ananta"):
-                installer.main(["atualizar", "--yes", "--lang", "en"])
+            for command in ("atualizar", "update"):
+                with self.assertRaisesRegex(Conflict, "Instale a Ananta"):
+                    installer.main([command, "--sim", "--lang", "pt"])
+                with self.assertRaisesRegex(Conflict, "Install Ananta"):
+                    installer.main([command, "--yes", "--lang", "en"])
         scan_mock.assert_not_called()
         run_mock.assert_not_called()
 
@@ -280,7 +297,9 @@ class UserInstallTests(unittest.TestCase):
              patch.object(installer.user_install, "install", return_value="ok"), \
              patch("sys.stdout", buf):
             installer.perform(inv, {"base"}, "instalar")
-        self.assertIn("./instalar --nix", buf.getvalue())
+        self.assertIn("./install --nix", buf.getvalue())
+        self.assertIn("ananta-hyprland start", buf.getvalue())
+        self.assertIn("ananta-hyprland check", buf.getvalue())
 
 
 class LauncherScriptTests(unittest.TestCase):
@@ -291,7 +310,10 @@ class LauncherScriptTests(unittest.TestCase):
             capture_output=True, text=True, check=False,
         )
         self.assertEqual(help_res.returncode, 0, help_res.stderr)
-        self.assertIn("atualizar [--source D]", help_res.stdout)
+        self.assertIn("update [--source D]", help_res.stdout)
+        self.assertIn("start [--brightness]", help_res.stdout)
+        self.assertIn("./install --lang en", help_res.stdout)
+        self.assertIn("./instalar", help_res.stdout)
 
         script = launcher.read_text(encoding="utf-8")
         fn_start = script.index("_ubuntu_python_supported()")
@@ -327,6 +349,28 @@ class LauncherScriptTests(unittest.TestCase):
                 self.assertIn(expected, result.stdout)
                 self.assertIn(flag, result.stdout)
                 self.assertIn("atualizar", result.stdout)
+                self.assertIn("update [--source D]", result.stdout)
+                self.assertIn("start [--brightness]", result.stdout)
+                self.assertIn("./install", result.stdout)
+
+    def test_help_lists_all_canonical_commands_in_both_languages_without_python(self):
+        canonical = ("help", "doctor", "install", "update", "rollback", "uninstall", "version",
+                     "settings", "preview", "start", "check", "try", "status", "stop",
+                     "enable", "disable", "--brightness", "./install")
+        for lang, title in (("C.UTF-8", "Ananta Shell for Hyprland"),
+                            ("pt_BR.UTF-8", "Ananta Shell para Hyprland")):
+            for args in (["--help"], ["help"]):
+                with self.subTest(lang=lang, args=args):
+                    result = subprocess.run(
+                        ["/usr/bin/env", "-i", "PATH=/usr/bin:/bin", f"LANG={lang}",
+                         "bash", str(ui.ROOT / "ananta-hyprland"), *args],
+                        capture_output=True, text=True, check=False, timeout=5,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.splitlines()[0], title)
+                    for name in canonical:
+                        self.assertIn(name, result.stdout)
+                    self.assertNotIn("Python", result.stderr)
 
     def test_launcher_help_honors_language_flags_without_python(self):
         for lang, args, expected in (
@@ -334,17 +378,21 @@ class LauncherScriptTests(unittest.TestCase):
             ("C.UTF-8", ["ajuda", "--idioma", "pt"], "Ananta Shell para Hyprland"),
             ("C.UTF-8", ["-h", "--lang=pt-BR"], "Ananta Shell para Hyprland"),
             ("pt_BR.UTF-8", ["--help", "--idioma=en", "--lang=auto"], "Ananta Shell para Hyprland"),
+            ("C.UTF-8", ["help", "--lang", "pt"], "Ananta Shell para Hyprland"),
+            ("pt_BR.UTF-8", ["help", "--idioma", "en"], "Ananta Shell for Hyprland"),
         ):
             with self.subTest(args=args):
                 code, out = self.launcher(args, lang=lang)
                 self.assertEqual(code, 0)
                 self.assertEqual(out.splitlines()[0], expected)
+                self.assertIn("./install", out)
+                self.assertIn("doctor", out)
                 self.assertNotIn("mock sudo", out)
 
     def launcher(self, args, *, lang="C.UTF-8", answer=None, distro="arch", python=False):
         """Run the entry point with a disposable os-release, no real Python or sudo."""
         source = (ui.ROOT / "ananta-hyprland").read_text()
-        marker = '\ncase "${1:-}" in\n    --help|-h|ajuda|"")'
+        marker = '\ncase "${1:-}" in\n    --help|-h|ajuda|help|"")'
         self.assertIn(marker, source)
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
@@ -381,54 +429,65 @@ _ubuntu_python_supported() { return 1; }
                 os.close(slave)
 
     def test_missing_python_language_and_precedence(self):
-        for lang, args, expected in (
-            ("pt_BR.UTF-8", ["--plan", "--lang", "en"], "Install Python"),
-            ("pt", ["--idioma=en_US.UTF-8"], "Install Python"),
-            ("C.UTF-8", ["--lang=pt-BR"], "Instale o Python"),
-            ("C.UTF-8", ["--lang=pt", "--lang=auto"], "Install Python"),
-            ("pt_BR.UTF-8", ["--lang", "en", "--idioma", "auto"], "Instale o Python"),
-        ):
-            with self.subTest(lang=lang, args=args):
-                code, out = self.launcher(["instalar", *args], lang=lang)
+        for command in ("instalar", "install"):
+            for lang, args, expected in (
+                ("pt_BR.UTF-8", ["--plan", "--lang", "en"], "Install Python"),
+                ("pt", ["--idioma=en_US.UTF-8"], "Install Python"),
+                ("C.UTF-8", ["--lang=pt-BR"], "Instale o Python"),
+                ("C.UTF-8", ["--lang=pt", "--lang=auto"], "Install Python"),
+                ("pt_BR.UTF-8", ["--lang", "en", "--idioma", "auto"], "Instale o Python"),
+            ):
+                with self.subTest(command=command, lang=lang, args=args):
+                    code, out = self.launcher([command, *args], lang=lang)
+                    self.assertEqual(code, 1)
+                    self.assertIn(expected, out)
+                    self.assertNotIn("mock sudo", out)
+        for lang, msg in (("pt", "anterior a 3.11"), ("en", "older than 3.11")):
+            for command in ("instalar", "install"):
+                code, out = self.launcher([command, "--lang", lang], distro="ubuntu")
+                self.assertEqual(code, 1)
+                self.assertIn(msg, out)
+                self.assertNotIn("mock sudo", out)
+        for command in ("atualizar", "update"):
+            for lang, expected in (("pt_BR.UTF-8", "Instale o Python"), ("C.UTF-8", "Install Python")):
+                code, out = self.launcher([command, "--plan", "--lang", "en" if "C." in lang else "pt"], lang=lang)
                 self.assertEqual(code, 1)
                 self.assertIn(expected, out)
                 self.assertNotIn("mock sudo", out)
-        for lang, msg in (("pt", "anterior a 3.11"), ("en", "older than 3.11")):
-            code, out = self.launcher(["instalar", "--lang", lang], distro="ubuntu")
-            self.assertEqual(code, 1)
-            self.assertIn(msg, out)
-            self.assertNotIn("mock sudo", out)
 
     def test_prompt_accepts_only_localized_confirmation(self):
-        for lang, prompt, answer, accepted in (
-            ("en", "[y/N]", "Y", True), ("pt_BR.UTF-8", "[s/N]", "s", True),
-            ("en", "[y/N]", "s", False), ("pt", "[s/N]", "y", False),
-            ("en", "[y/N]", "", False), ("pt", "[s/N]", "n", False),
-        ):
-            code, out = self.launcher(["instalar", "--lang", lang], answer=answer)
-            with self.subTest(lang=lang, answer=answer):
-                self.assertIn(prompt, out)
-                self.assertEqual("mock sudo -- pacman -S --needed python" in out, accepted)
-                self.assertEqual(code, 1)  # The fake Python is still absent.
+        for command in ("instalar", "install"):
+            for lang, prompt, answer, accepted in (
+                ("en", "[y/N]", "Y", True), ("pt_BR.UTF-8", "[s/N]", "s", True),
+                ("en", "[y/N]", "s", False), ("pt", "[s/N]", "y", False),
+                ("en", "[y/N]", "", False), ("pt", "[s/N]", "n", False),
+            ):
+                code, out = self.launcher([command, "--lang", lang], answer=answer)
+                with self.subTest(command=command, lang=lang, answer=answer):
+                    self.assertIn(prompt, out)
+                    self.assertEqual("mock sudo -- pacman -S --needed python" in out, accepted)
+                    self.assertEqual(code, 1)  # The fake Python is still absent.
 
     def test_dry_run_and_bad_flags_never_prompt_or_install_python(self):
-        for args in (["--lang", "pt", "--plan"], ["--plano"], ["--help"], ["--json"], ["--nix"],
-                     ["--yes"], ["--local"], ["--source", "/tmp/test"], ["--lang"],
-                     ["--lang=fr"], ["--idioma="], ["--lang=en-garbage"], ["--lang=pt-"],
-                     ["--lang", "pt", "--unknown"]):
-            code, out = self.launcher(["instalar", *args], answer="y")
-            with self.subTest(args=args):
-                self.assertEqual(code, 1)
-                self.assertNotIn("mock sudo", out)
-                self.assertNotIn("/N]", out)
-        for args in (["atualizar", "--lang", "pt"], ["instalar", "--lang=pt-çé"]):
+        for command in ("instalar", "install"):
+            for args in (["--lang", "pt", "--plan"], ["--plano"], ["--help"], ["--json"], ["--nix"],
+                         ["--yes"], ["--local"], ["--source", "/tmp/test"], ["--lang"],
+                         ["--lang=fr"], ["--idioma="], ["--lang=en-garbage"], ["--lang=pt-"],
+                         ["--lang", "pt", "--unknown"]):
+                code, out = self.launcher([command, *args], answer="y")
+                with self.subTest(command=command, args=args):
+                    self.assertEqual(code, 1)
+                    self.assertNotIn("mock sudo", out)
+                    self.assertNotIn("/N]", out)
+        for args in (["atualizar", "--lang", "pt"], ["update", "--lang", "pt"],
+                     ["instalar", "--lang=pt-çé"], ["install", "--lang=pt-çé"]):
             code, out = self.launcher(args, answer="s", lang="pt_BR.UTF-8")
             self.assertEqual(code, 1)
             self.assertNotIn("mock sudo", out)
             self.assertNotIn("/N]", out)
 
     def test_installer_arguments_reach_python_intact(self):
-        for command in ("instalar", "atualizar"):
+        for command in ("instalar", "atualizar", "install", "update"):
             args = [command, "--idioma=en-US", "--source", "/tmp/source with spaces", "--plan"]
             code, out = self.launcher(args, python=True)
             self.assertEqual(code, 0)
@@ -436,3 +495,99 @@ _ubuntu_python_supported() { return 1; }
             self.assertEqual(flags, "-ISB")
             self.assertTrue(script.endswith("/laboratorio/installer.py"))
             self.assertEqual(forwarded, args)
+
+    def test_canonical_commands_map_to_their_modules_and_flags_are_preserved(self):
+        cases = [
+            (["doctor", "--json"], "dependencies.py", ["--json"]),
+            (["diagnostico", "--json"], "dependencies.py", ["--json"]),
+            (["install", "--source", "/tmp/source with spaces", "--plan"],
+             "installer.py", ["install", "--source", "/tmp/source with spaces", "--plan"]),
+            (["update", "--source", "/tmp/source with spaces", "--plan"],
+             "installer.py", ["update", "--source", "/tmp/source with spaces", "--plan"]),
+            (["rollback"], "user_install.py", ["reverter"]),
+            (["uninstall", "--extra", "a b"], "user_install.py", ["remover", "--extra", "a b"]),
+            (["version"], "user_install.py", ["versao"]),
+            (["reverter"], "user_install.py", ["reverter"]),
+            (["remover"], "user_install.py", ["remover"]),
+            (["versao"], "user_install.py", ["versao"]),
+            (["settings"], "session.py", []),
+            (["preview"], "session.py", ["--janela"]),
+            (["personalizar"], "session.py", []),
+            (["previa"], "session.py", ["--janela"]),
+            (["start"], "daily_session.py", ["servir"]),
+            (["start", "--brightness"], "daily_session.py", ["servir", "--brilho"]),
+            (["servir", "--brightness"], "daily_session.py", ["servir", "--brilho"]),
+            (["try", "--brightness"], "daily_session.py", ["testar", "--brilho"]),
+            (["testar", "--brightness"], "daily_session.py", ["testar", "--brilho"]),
+            (["check"], "daily_session.py", ["verificar"]),
+            (["verificar"], "daily_session.py", ["verificar"]),
+            (["status"], "daily_session.py", ["estado"]),
+            (["estado"], "daily_session.py", ["estado"]),
+            (["stop"], "daily_session.py", ["voltar"]),
+            (["voltar"], "daily_session.py", ["voltar"]),
+            (["enable"], "daily_session.py", ["fixar"]),
+            (["fixar"], "daily_session.py", ["fixar"]),
+            (["disable"], "daily_session.py", ["desfazer"]),
+            (["desfazer"], "daily_session.py", ["desfazer"]),
+            (["_session", "--brilho"], "daily_session.py", ["_session", "--brilho"]),
+            (["_login", "--brilho"], "daily_session.py", ["_login", "--brilho"]),
+            (["_watch", "--brilho"], "daily_session.py", ["_watch", "--brilho"]),
+        ]
+        for args, script_name, forwarded in cases:
+            with self.subTest(args=args):
+                code, out = self.launcher(args, python=True)
+                self.assertEqual(code, 0, out)
+                flags, script, *rest = out.splitlines()
+                self.assertEqual(flags, "-ISB")
+                self.assertTrue(script.endswith("/laboratorio/" + script_name), script)
+                self.assertEqual(rest, forwarded)
+
+    def test_editor_preview_commands_reject_extra_arguments(self):
+        for command in ("settings", "preview", "personalizar", "previa"):
+            with self.subTest(command=command):
+                code, out = self.launcher([command, "--extra"], python=True)
+                self.assertEqual(code, 2)
+                self.assertEqual(out, "")
+
+    def test_root_install_scripts_delegate_without_python_or_sudo(self):
+        for script, expected in (("install", "install"), ("instalar", "instalar")):
+            with self.subTest(script=script), tempfile.TemporaryDirectory() as tmp:
+                directory = Path(tmp)
+                entry = directory / script
+                shutil.copy2(ui.ROOT / script, entry)
+                self.assertTrue(os.access(ui.ROOT / script, os.X_OK))
+                fake = directory / "ananta-hyprland"
+                fake.write_text('#!/bin/sh\nfor arg in "$@"; do printf "[%s]\\n" "$arg"; done\n')
+                fake.chmod(0o755)
+                result = subprocess.run(
+                    [str(entry), "--plan", "--source", "/tmp/source with spaces"],
+                    capture_output=True, text=True, check=False, timeout=5,
+                    env={"PATH": "/usr/bin:/bin"},
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.splitlines(), [
+                    f"[{expected}]", "[--plan]", "[--source]", "[/tmp/source with spaces]"])
+
+    def test_open_script_preserves_arguments_for_session_parser(self):
+        self.assertTrue(os.access(ui.ROOT / "open.sh", os.X_OK))
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "laboratorio").mkdir()
+            shutil.copy2(ui.ROOT / "open.sh", directory / "open.sh")
+            (directory / "laboratorio/session.py").write_text(
+                "import sys\nsys.stdout.write(chr(10).join(sys.argv[1:]))\n", encoding="utf-8")
+            for args, expected in (
+                ([], []),
+                (["--window", "--thumbnails", "--other", "a b"],
+                 ["--window", "--thumbnails", "--other", "a b"]),
+                (["--session"], ["--session"]),
+                (["--janela", "--miniaturas"], ["--janela", "--miniaturas"]),
+            ):
+                with self.subTest(args=args):
+                    result = subprocess.run(
+                        [str(directory / "open.sh"), *args],
+                        capture_output=True, text=True, check=False, timeout=5,
+                        env={"PATH": "/usr/bin:/bin"},
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.splitlines(), expected)

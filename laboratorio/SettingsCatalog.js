@@ -2,6 +2,7 @@
 // either a shell page, an action, or a group from the active compositor.
 const entries = {
     session: ["Sessão","desktop_windows","#317ddd","display"],
+    shellUpdates: ["Atualizações","sync","#298369","software-update"],
     colors: ["Aparência","palette","#317ddd","theme-global"],
     looks: ["Temas","style","#6f52cf","theme"],
     wallpaper: ["Papel de parede","wallpaper","#248ab4","wallpaper"],
@@ -61,7 +62,7 @@ function jayOnly(id) {
 }
 function nav(skin, t = s => s, hasJay = true, hyprGroups = null) {
     const ids = (sidebar[skin] || sidebar.fluent).slice()
-    ids.splice(skin==="breeze" ? ids.indexOf("input") : 1, 0, "session")
+    ids.splice(skin==="breeze" ? ids.indexOf("input") : 1, 0, "session", "shellUpdates")
     ids.splice(ids.indexOf("colors")+1,0,"tuning")
     ids.splice(ids.indexOf("bar")+1,0,"modules")
     ids.splice(ids.indexOf("menu")+1,0,"launcherIcon")
@@ -217,6 +218,7 @@ function indexOfSettings(skin,sections,groups,t = s => s,hasJay = true,hyprGroup
     for(const id of Object.keys(entries)) {
         if (!hasJay && jayOnly(id)) continue
         if (id==="session") add(id,entry(id,skin).label,["Monitores","Janelas","Espaços"].map(t).join(" "))
+        else if (id==="shellUpdates") add(id,entry(id,skin).label,"ananta shell update upgrade version rollback github atualizar versão reverter")
         else if (id==="menu") add(id,entry(id,skin).label,"personalizar personalização customização lançador menu radial customize customization personalization launcher")
         else if(id!=="overview" || skin==="fluent") add(id,entry(id,skin).label,id==="looks"?"sistemas temas end4 presets":"")
     }

@@ -226,11 +226,11 @@ def summary(plan, action):
     elif plan["command"]:
         rows.extend([("", "ink"), (tr("O gerenciador vai pedir confirmação"), "green"), (command_text(plan), "ink")])
     elif plan["distribution"] == "NixOS":
-        rows.append((tr("Use ./instalar --nix para gerar o módulo. Aplique-o antes de continuar."), "warn"))
+        rows.append((tr("Use ./install --nix para gerar o módulo. Aplique-o antes de continuar."), "warn"))
     elif plan["packages"] and not plan["unavailable"]:
         rows.append((tr("Nenhum pacote para baixar."), "green"))
     elif not plan["packages"]:
-        rows.append((tr("Sem gerenciador compatível. Confira as dependências com ./ananta-hyprland diagnostico."), "warn"))
+        rows.append((tr("Sem gerenciador compatível. Confira as dependências com ./ananta-hyprland doctor."), "warn"))
     return rows
 
 
@@ -365,7 +365,7 @@ def perform(inv, groups, command, source=user_install.ROOT):
     plan = inv.plan(groups)
     print("  1/3  " + tr("Dependências do sistema"), flush=True)
     if inv.os_id == "nixos":
-        print("       " + tr("No NixOS, gere e aplique o módulo com ./instalar --nix antes de continuar."), flush=True)
+        print("       " + tr("No NixOS, gere e aplique o módulo com ./install --nix antes de continuar."), flush=True)
     elif plan["command"] and not plan["blockers"]:
         print("       " + command_text(plan), flush=True)
     packages.run_packages(plan)
@@ -377,8 +377,8 @@ def perform(inv, groups, command, source=user_install.ROOT):
         print(tr("Recursos selecionados ainda sem ferramenta detectada") + ": " + ", ".join(warnings))
     if plan["unavailable"]:
         print(tr("Recursos sem pacote disponível nesta distribuição") + ": " + ", ".join(plan["unavailable"]))
-    print("\n" + tr("Para começar no Hyprland sem outra shell, execute ~/.local/bin/ananta-hyprland servir"))
-    print(tr("Se você já usa end4-pC, comece por ~/.local/bin/ananta-hyprland verificar"))
+    print("\n" + tr("Para começar no Hyprland sem outra shell, execute ~/.local/bin/ananta-hyprland start"))
+    print(tr("Se você já usa end4-pC, comece por ~/.local/bin/ananta-hyprland check"))
 
 
 def language_option(value):
@@ -396,7 +396,7 @@ class InstallerHelp(argparse.HelpFormatter):
 
 class InstallerParser(argparse.ArgumentParser):
     def __init__(self, **kwargs):
-        super().__init__(prog="./instalar", allow_abbrev=False, add_help=False,
+        super().__init__(prog="./install", allow_abbrev=False, add_help=False,
                          formatter_class=InstallerHelp, **kwargs)
 
     def error(self, message):
@@ -415,12 +415,15 @@ def _parser(argv):
     lang.parse_known_args(argv)
 
     def flags(pt, en):
-        return (en, pt) if i18n.language == "en" else (pt, en)
+        # Canonical English names come first in both languages; PT aliases stay accepted.
+        return (en, pt)
 
     parser = InstallerParser(description=tr("Instala a Ananta para a sua conta."),
-                             epilog=tr("Troque o idioma com F2 sem perder a seleção."))
-    parser.add_argument("command", choices=("instalar", "atualizar"), nargs="?", default="instalar",
-                        help=argparse.SUPPRESS)
+                             epilog=tr("Troque o idioma com F2 sem perder a seleção.") + "\n"
+                                    + tr("Comandos: install | update (aliases: instalar | atualizar). "
+                                         "Exemplo: ./install --plan"))
+    parser.add_argument("command", choices=("install", "update", "instalar", "atualizar"),
+                        nargs="?", default="install", help=argparse.SUPPRESS)
     options = parser.add_argument_group(tr("opções"))
     options.add_argument("-h", "--help", action="help", help=tr("mostra esta ajuda e sai"))
     options.add_argument(*flags("--idioma", "--lang"), metavar="{en,pt,auto}", type=language_option,
@@ -470,7 +473,8 @@ def _run(argv):
         return 0
 
     source = Path(args.origem) if args.origem else user_install.ROOT
-    command = args.command
+    # Keep internal commands in Portuguese for user_install and the TUI labels.
+    command = "atualizar" if args.command in ("update", "atualizar") else "instalar"
     installed_now = user_install.has_installation(os.environ)
     if command == "atualizar" and not installed_now:
         raise user_install.Conflict("Instale a Ananta antes de usar esse comando.")
@@ -498,7 +502,7 @@ def _run(argv):
         raise InstallError(tr("Abra o instalador na sua conta, sem sudo."))
     if not args.sim:
         if not sys.stdin.isatty() or not sys.stdout.isatty() or os.environ.get("TERM") == "dumb":
-            raise InstallError(tr("Abra ./instalar em um terminal ou use --plano para ver os pacotes."))
+            raise InstallError(tr("Abra ./install em um terminal ou use --plan para ver os pacotes."))
         groups = choose(inv, groups, label, not (args.sem_cor or "NO_COLOR" in os.environ))
         if groups is None:
             print(tr("Instalação cancelada. Nenhuma alteração."))

@@ -25,7 +25,7 @@ DEFAULT = frozenset(FEATURES) - {"jay"}
 # Native package names, not executable names. Libraries are often split differently.
 BUNDLES = {
     "aerynos": (
-        "python quickshell hyprland hyprlock systemd dbus qt6-declarative qt6-wayland qt6-svg qt6-imageformats xdg-utils",
+        "python quickshell hyprland hyprlock git systemd dbus qt6-declarative qt6-wayland qt6-svg qt6-imageformats xdg-utils",
         "ffmpeg qt6-multimedia pipewire wireplumber",
         "grim wf-recorder wl-clipboard-rs imagemagick cairo",
         "ddcutil brightnessctl clang glibc-devel pkgconf wayland-devel wayland-protocols-devel wl-clipboard-rs",
@@ -33,7 +33,7 @@ BUNDLES = {
         "jay libpng-devel clang glibc-devel pkgconf wayland-devel wayland-protocols-devel",
     ),
     "arch": (
-        "python quickshell hyprland hyprlock systemd dbus qt6-declarative qt6-wayland qt6-svg qt6-imageformats xdg-utils",
+        "python quickshell hyprland hyprlock git systemd dbus qt6-declarative qt6-wayland qt6-svg qt6-imageformats xdg-utils",
         "ffmpeg qt6-multimedia pipewire pipewire-audio wireplumber",
         "grim wf-recorder wl-clipboard imagemagick cairo",
         "ddcutil brightnessctl gcc pkgconf wayland wayland-protocols wl-clipboard",
@@ -41,7 +41,7 @@ BUNDLES = {
         "jay libpng gcc pkgconf wayland wayland-protocols",
     ),
     "fedora": (
-        "python3 quickshell hyprland hyprlock systemd dbus-daemon qt6-qtdeclarative qt6-qtwayland qt6-qtsvg qt6-qtimageformats xdg-utils",
+        "python3 quickshell hyprland hyprlock git systemd dbus-daemon qt6-qtdeclarative qt6-qtwayland qt6-qtsvg qt6-qtimageformats xdg-utils",
         "ffmpeg-free qt6-qtmultimedia pipewire pipewire-utils wireplumber",
         "grim wf-recorder wl-clipboard ImageMagick cairo",
         "ddcutil brightnessctl gcc glibc-devel pkgconf-pkg-config wayland-devel wayland-protocols-devel wl-clipboard",
@@ -49,7 +49,7 @@ BUNDLES = {
         "jay libpng-devel gcc glibc-devel pkgconf-pkg-config wayland-devel wayland-protocols-devel",
     ),
     "ubuntu": (
-        "python3 quickshell hyprland hyprlock systemd dbus-daemon dbus-user-session libpam-systemd qt6-wayland "
+        "python3 quickshell hyprland hyprlock git systemd dbus-daemon dbus-user-session libpam-systemd qt6-wayland "
         "libqt6svg6 qt6-image-formats-plugins qml6-module-qtqml qml6-module-qtqml-models qml6-module-qtquick "
         "qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-effects qml6-module-qtquick-layouts "
         "qml6-module-qtquick-shapes qml6-module-qtquick-window qml6-module-qt-labs-folderlistmodel xdg-utils",
@@ -60,7 +60,7 @@ BUNDLES = {
         "jay libpng-dev gcc libc6-dev pkgconf libwayland-bin libwayland-dev wayland-protocols",
     ),
     "nixos": (
-        "python3 quickshell hyprland hyprlock systemd dbus qt6.qtdeclarative qt6.qtwayland qt6.qtsvg qt6.qtimageformats xdg-utils",
+        "python3 quickshell hyprland hyprlock git systemd dbus qt6.qtdeclarative qt6.qtwayland qt6.qtsvg qt6.qtimageformats xdg-utils",
         "ffmpeg-full qt6.qtmultimedia pipewire wireplumber",
         "grim wf-recorder wl-clipboard imagemagick cairo",
         "ddcutil brightnessctl gcc pkg-config wayland wayland.dev wayland-protocols wl-clipboard",
@@ -208,6 +208,7 @@ def run_packages(plan):
 
 
 _OPTIONAL_RUNTIME = {
+    "base": ("git",),
     "media": ("ffmpeg", "ffprobe", "pw-play"),
     "capture": ("magick", "grim", "wl-copy", "wf-recorder"),
     "display": ("ddcutil", "brightnessctl"),

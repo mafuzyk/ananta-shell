@@ -182,7 +182,9 @@ def run():
             # Never stage the real helper in this fixture.
             assert not (app/"updates.py").exists()
             shutil.copyfile(LAB/"tests"/"update_fixture.py", app/"updates.py")
-            probes = [("UpdatesProbe", 0)]
+            assert not (app / "shell_update.py").exists()
+            shutil.copyfile(LAB / "tests" / "shell_update_fixture.py", app / "shell_update.py")
+            probes = [("ShellUpdateProbe", 0), ("UpdatesProbe", 0)]
         elif os.environ.get("ANANTA_SEARCH_TEST") == "1":
             probes = [("SurfaceProbe", 1), ("SurfaceProbe", 5)]
         elif os.environ.get("ANANTA_LAUNCHER_TEST") == "1":
@@ -317,6 +319,7 @@ def run():
             assert "appIconTheme" not in state.get("tuning",{})
             return
         if os.environ.get("ANANTA_UPDATES_TEST")=="1":
+            assert len((app / "shell-update-requests").read_text().splitlines()) == 12
             assert (app/"count").read_text()=="44"  # four per panel, one late worker, three edge cases
             return
         if short or os.environ.get("ANANTA_WIDGET_TEST")=="1" or env.get("ANANTA_LAUNCHER_TEST")=="1" or os.environ.get("ANANTA_WRITES_TEST")=="1" or os.environ.get("ANANTA_WALLPAPER_TEST")=="1":

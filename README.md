@@ -28,11 +28,11 @@ You’ll need Git and Python 3.11 or newer. Run these commands as your own user.
 ```sh
 git clone https://github.com/mafuzyk/ananta-shell.git
 cd ananta-shell
-./instalar --plan
-./instalar
+./install --plan
+./install
 ```
 
-The installer defaults to Brazilian Portuguese on Portuguese-language systems and English elsewhere. Press **F2** to switch languages without losing your selections. To choose a language at startup, run `./instalar --lang en` or `./instalar --lang pt`. Both `--lang` and `--idioma` accept `auto` to follow your system language.
+The installer defaults to Brazilian Portuguese on Portuguese-language systems and English elsewhere. Press **F2** to switch languages without losing your selections. To choose a language at startup, run `./install --lang en` or `./install --lang pt`. Use `--lang auto` to follow your system language.
 
 Use **↑ ↓** to move, **Space** to toggle a feature and **Enter** to review the plan. Scroll to the end and press **I** to install, or **Esc** to cancel. Only the system package manager needs elevated privileges.
 
@@ -43,15 +43,15 @@ Ananta installs to `~/.local/bin/ananta-hyprland` and adds three application sho
 
 <img src=".github/assets/installer.png" width="860" alt="The terminal installer on aerynOS showing six feature groups and the two packages missing on this machine">
 
-The installer has package lists for aerynOS, Arch Linux, Fedora and Ubuntu. Availability varies by distribution and enabled repositories. If an essential package is missing from the local catalog, the installer stops before the transaction. On NixOS, run `./instalar --nix` and apply the generated module first.
+The installer has package lists for aerynOS, Arch Linux, Fedora and Ubuntu. Availability varies by distribution and enabled repositories. If an essential package is missing from the local catalog, the installer stops before the transaction. On NixOS, run `./install --nix` and apply the generated module first.
 
 | From the checkout | What it does |
 | --- | --- |
-| `./instalar --minimal` | Start with just the Hyprland essentials selected. |
-| `./instalar --with-jay` | Include Jay for the windowed preview. |
-| `./instalar --local` | Install only the shell and shortcuts if you already have the dependencies. |
-| `./instalar --yes` | Skip the menu. The package manager still asks for confirmation. |
-| `./ananta-hyprland diagnostico` | Check essential and optional tools without starting a session. |
+| `./install --minimal` | Start with just the Hyprland essentials selected. |
+| `./install --with-jay` | Include Jay for the windowed preview. |
+| `./install --local` | Install only the shell and shortcuts if you already have the dependencies. |
+| `./install --yes` | Skip the menu. The package manager still asks for confirmation. |
+| `./ananta-hyprland doctor` | Check essential and optional tools without starting a session. |
 
 Quickshell and Qt run the interface. Matugen extracts wallpaper colors. Video wallpapers use Qt Multimedia, FFmpeg and ffprobe. Screenshots use grim, Cairo and wl-copy, plus ImageMagick for JPEG and WebP. Screen recording uses wf-recorder.
 
@@ -62,22 +62,22 @@ Quickshell and Qt run the interface. Matugen extracts wallpaper colors. Video wa
 With Jay and `dbus-run-session` installed, run this from a Wayland desktop.
 
 ```sh
-~/.local/bin/ananta-hyprland previa
+~/.local/bin/ananta-hyprland preview
 ```
 
 The window has its own profile and clipboard. Closing it discards the changes and screenshots saved inside it. If your compositor catches a shortcut first, use the buttons on the bar.
 
-For experimental window thumbnails, run `./abrir.sh --janela --miniaturas` from the checkout. To start a dedicated Jay session, run `./abrir.sh --sessao` from a TTY.
+For experimental window thumbnails, run `./open.sh --window --thumbnails` from the checkout. To start a dedicated Jay session, run `./open.sh --session` from a TTY.
 
 ## Start on Hyprland
 
 With **no other desktop shell running**, start Ananta from a terminal inside Hyprland.
 
 ```sh
-~/.local/bin/ananta-hyprland servir
+~/.local/bin/ananta-hyprland start
 ```
 
-Add `--brilho` to enable brightness, gamma and night light controls on supported hardware. You can stop Ananta with `~/.local/bin/ananta-hyprland voltar`.
+Add `--brightness` to enable brightness, gamma and night light controls on supported hardware. You can stop Ananta with `~/.local/bin/ananta-hyprland stop`.
 
 <details>
 <summary>Already running end4-pC?</summary>
@@ -85,14 +85,14 @@ Add `--brilho` to enable brightness, gamma and night light controls on supported
 Save anything you keep in end4-pC’s temporary history first. The check leaves your session alone. If it passes, the second command closes the end4-pC interface and starts Ananta. Hyprland and your apps stay open.
 
 ```sh
-~/.local/bin/ananta-hyprland verificar && ~/.local/bin/ananta-hyprland testar
+~/.local/bin/ananta-hyprland check && ~/.local/bin/ananta-hyprland try
 ```
 
-Run `~/.local/bin/ananta-hyprland voltar` to bring end4-pC back. To try the display controls during the swap, add `--brilho` to `testar`.
+Run `~/.local/bin/ananta-hyprland stop` to bring end4-pC back. To try the display controls during the swap, add `--brightness` to `try`.
 
 </details>
 
-**Start at login.** Once you’re happy with the running version, use `~/.local/bin/ananta-hyprland fixar`. With a standalone setup, this adds a managed block to an existing `hyprland.conf`. Without that file, it uses the systemd user service and requires a session that starts `graphical-session.target`. Use `desfazer` to undo autostart.
+**Start at login.** Once you’re happy with the running version, use `~/.local/bin/ananta-hyprland enable`. With a standalone setup, this adds a managed block to an existing `hyprland.conf`. Without that file, it uses the systemd user service and requires a session that starts `graphical-session.target`. Use `disable` to undo autostart.
 
 ## Make it yours
 
@@ -112,7 +112,7 @@ Both desktops below are Ananta running on Hyprland. Switching styles changes the
 
 ## Shortcuts
 
-When `fixar` adds bindings to `hyprland.conf`, it skips combinations it finds already assigned there. Other setups can use the [Quickshell shortcut names](laboratorio/daily_install.py#L54-L74) in their own bindings.
+When `enable` adds bindings to `hyprland.conf`, it skips combinations it finds already assigned there. Other setups can use the [Quickshell shortcut names](laboratorio/daily_install.py#L54-L74) in their own bindings.
 
 | Keys | Action |
 | --- | --- |
@@ -127,25 +127,32 @@ When `fixar` adds bindings to `hyprland.conf`, it skips combinations it finds al
 
 ## Updates and recovery
 
-From the cloned folder, pull the new code and run the installer again. The running session keeps its current version.
+Open **Settings → Updates** and choose **Check for updates**. Ananta uses Git to compare the installed files with the `main` branch on GitHub. You can review the version and commit before choosing **Install update → Download and install**. If you started from a checkout, choose **Install for this account** to create a local installation.
+
+The launcher picks up the change the next time you open Ananta. Your current session, profile and system packages stay as they are. To switch back, choose **Restore previous version**. This works offline.
+
+If you already start Ananta at login, choose **Use at next login** to switch that copy too. This keeps your key bindings and display options. The system package list in Quick Settings is separate.
+
+**Updating from an older build?** If the Updates page is missing or you need new dependencies, run the installer from your clone.
 
 ```sh
 git pull --ff-only
-./instalar
+./install
 ```
 
-For example, `~/.local/bin/ananta-hyprland estado` checks the running session. The command names are in Portuguese.
+Run `~/.local/bin/ananta-hyprland help` for the full list. Existing Portuguese commands still work.
 
 | Command | Effect |
 | --- | --- |
-| `versao` | Show the installed version and its content hash. |
-| `estado` | Check the running session. |
-| `voltar` | Stop the current session or bring end4-pC back. |
-| `desfazer` | Remove autostart for the next login. |
-| `reverter` | Switch the launcher back to the previous installed version. |
-| `remover` | Remove the local installation and keep your profile. Stop the shell, undo autostart and close the editor and preview first. |
-
-Autostart points to a specific version. After updating or rolling back, start the version you want and run `fixar` again to use it at login.
+| `settings` | Open Ananta Settings. |
+| `version` | Show the version and content hash. |
+| `status` | Check the running session. |
+| `stop` | Stop Ananta or bring end4-pC back. |
+| `enable` | Start the running version at login. |
+| `disable` | Turn off autostart. |
+| `update --source DIR` | Install from a local copy of the new code. |
+| `rollback` | Point the launcher at the previous installed version. |
+| `uninstall` | Remove Ananta and keep your profile. First stop the shell, disable autostart and close the editor and preview. |
 
 <details>
 <summary>Where settings live and how to run the tests</summary>
@@ -169,7 +176,7 @@ python3 -B -m unittest discover -s laboratorio/tests
 node --test laboratorio/tests/test_*.mjs
 ```
 
-For hardware issues, include the compositor, distribution, monitor setup and output of `./ananta-hyprland diagnostico` in your report. Check the output for personal paths before sharing it.
+For hardware issues, include the compositor, distribution, monitor setup and output of `./ananta-hyprland doctor` in your report. Check the output for personal paths before sharing it.
 
 </details>
 

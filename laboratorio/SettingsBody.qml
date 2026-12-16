@@ -49,6 +49,15 @@ Item {
         sourceComponent: Component { SessionOverview { theme:body.view.theme;skin:body.skin } }
     }
     Loader {
+        id: shellUpdates
+        active: body.page === "shellUpdates"
+        anchors.fill: parent
+        anchors.margins: 12
+        anchors.leftMargin: body.skin.pad
+        anchors.rightMargin: body.skin.pad
+        sourceComponent: Component { ShellUpdatePage { theme: body.view.theme; skin: body.skin } }
+    }
+    Loader {
         id: tuning
         active: body.page==="tuning"
         anchors.fill:parent
@@ -122,7 +131,7 @@ Item {
         id:scroll
         anchors.fill:parent
         anchors.topMargin:body.launcherInset
-        visible:!body.view.jayPage && !profiles.active && !session.active && !tuning.active && !modules.active && !favorites.active && !logo.active
+        visible:!body.view.jayPage && !profiles.active && !session.active && !shellUpdates.active && !tuning.active && !modules.active && !favorites.active && !logo.active
         boundsBehavior:Flickable.StopAtBounds
         clip:true
         contentWidth:width

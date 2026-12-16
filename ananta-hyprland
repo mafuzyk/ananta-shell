@@ -10,8 +10,8 @@ _installer_language() {
     installer_lang=$fallback
     allow_bootstrap=false
     case "${1:-}" in
-        instalar) allow_bootstrap=true ;;
-        atualizar|--help|-h|ajuda) ;;
+        instalar|install) allow_bootstrap=true ;;
+        atualizar|update|--help|-h|ajuda|help) ;;
         *) return 0 ;;
     esac
     shift
@@ -111,51 +111,63 @@ _bootstrap_python() {
 
 _installer_language "$@"
 case "${1:-}" in
-    --help|-h|ajuda|"")
+    --help|-h|ajuda|help|"")
         if [[ "$installer_lang" == pt ]]; then
             cat <<'HELP'
 Ananta Shell para Hyprland
 
-  diagnostico [--json]    Confere programas disponíveis, sem abrir a sessão
-  instalar                Abre o instalador interativo (--plano para conferir)
-  atualizar [--origem D]  Aplica a versão desta pasta (ou de D) na próxima abertura
-  reverter                Volta para a versão instalada anteriormente
-  remover                 Remove a instalação local e mantém o perfil
-  versao                  Mostra a versão e o identificador dos arquivos
-  personalizar | previa   Abre o editor ou uma janela descartável com Jay
-  servir [--brilho]       Inicia a interface em um Hyprland sem outra shell
-  verificar               Confere se a sessão end4-pC aceita a troca
-  testar [--brilho]       Troca temporariamente o end4-pC pela Ananta
-  estado | voltar         Consulta ou encerra a troca atual
-  fixar | desfazer        Configura ou remove o início automático
+  help                     Mostra esta ajuda
+  doctor [--json]          Confere programas disponíveis, sem abrir a sessão
+  install                  Abre o instalador interativo (--plan para conferir)
+  update [--source D]      Aplica a versão desta pasta (ou de D) na próxima abertura
+  rollback                 Volta para a versão instalada anteriormente
+  uninstall                Remove a instalação local e mantém o perfil
+  version                  Mostra a versão e o identificador dos arquivos
+  settings | preview       Abre o editor ou uma janela descartável com Jay
+  start [--brightness]     Inicia a interface em um Hyprland sem outra shell
+  check                    Confere se a sessão end4-pC aceita a troca
+  try [--brightness]       Troca temporariamente o end4-pC pela Ananta
+  status | stop            Consulta ou encerra a troca atual
+  enable | disable         Configura ou remove o início automático
 
-  ./instalar --idioma pt  Abre o instalador em português (F2 troca o idioma)
+  ./install --lang pt      Abre o instalador em português (F2 troca o idioma)
+  ./instalar é um alias de ./install.
+  Opções em português: --idioma, --plano, --origem, --minimo, --com-jay,
+  --sem-cor, --sim (os nomes em inglês também funcionam)
+  Aliases em português: ajuda, diagnostico, instalar, atualizar, reverter,
+  remover, versao, personalizar, previa, servir [--brilho], verificar,
+  testar [--brilho], estado, voltar, fixar, desfazer
 HELP
         else
             cat <<'HELP'
 Ananta Shell for Hyprland
 
-  diagnostico [--json]    Check available programs without starting the session
-  instalar                Open the interactive installer (--plan to review first)
-  atualizar [--source D]  Apply this folder's version (or D) on the next start
-  reverter                Return to the previously installed version
-  remover                 Remove the local installation and keep your profile
-  versao                  Show the version and the file identifier
-  personalizar | previa   Open the editor or a disposable window with Jay
-  servir [--brilho]       Start the interface on a Hyprland session without another shell
-  verificar               Check whether the end4-pC session accepts the swap
-  testar [--brilho]       Temporarily swap end4-pC for Ananta
-  estado | voltar         Check or end the current swap
-  fixar | desfazer        Set up or remove automatic startup
+  help                     Show this help
+  doctor [--json]          Check available programs without starting the session
+  install                  Open the interactive installer (--plan to review first)
+  update [--source D]      Apply this folder's version (or D) on the next start
+  rollback                 Return to the previously installed version
+  uninstall                Remove the local installation and keep your profile
+  version                  Show the version and the file identifier
+  settings | preview       Open the editor or a disposable window with Jay
+  start [--brightness]     Start the interface on a Hyprland session without another shell
+  check                    Check whether the end4-pC session accepts the swap
+  try [--brightness]       Temporarily swap end4-pC for Ananta
+  status | stop            Check or end the current swap
+  enable | disable         Set up or remove automatic startup
 
-  ./instalar --lang en    Open the installer in English (F2 switches languages)
+  ./install --lang en      Open the installer in English (F2 switches languages)
+  ./instalar is an alias for ./install.
+  Portuguese aliases: ajuda, diagnostico, instalar, atualizar, reverter,
+  remover, versao, personalizar, previa, servir [--brilho], verificar,
+  testar [--brilho], estado, voltar, fixar, desfazer
 HELP
         fi
         exit 0 ;;
 esac
 
 if ! _find_python "${1:-}"; then
-    if [[ "${1:-}" != instalar ]] || ! _bootstrap_python || ! _find_python instalar; then
+    if [[ "${1:-}" != instalar && "${1:-}" != install ]] || ! _bootstrap_python || ! _find_python "${1:-}"; then
         if [[ "$installer_lang" == pt ]]; then
             echo "Instale o Python 3.11 ou mais recente em um diretório do sistema." >&2
         else
@@ -165,16 +177,47 @@ if ! _find_python "${1:-}"; then
     fi
 fi
 case "${1:-}" in
-    diagnostico)
+    diagnostico|doctor)
         shift
         exec "$python_bin" -ISB "$base/laboratorio/dependencies.py" "$@" ;;
-    instalar|atualizar)
+    instalar|install|atualizar|update)
         exec "$python_bin" -ISB "$base/laboratorio/installer.py" "$@" ;;
     reverter|remover|versao)
         exec "$python_bin" -ISB "$base/laboratorio/user_install.py" "$@" ;;
-    personalizar|previa)
+    rollback|uninstall|version)
+        case "$1" in
+            rollback) _pt=reverter ;;
+            uninstall) _pt=remover ;;
+            *) _pt=versao ;;
+        esac
+        shift
+        exec "$python_bin" -ISB "$base/laboratorio/user_install.py" "$_pt" "$@" ;;
+    personalizar|settings|previa|preview)
         [[ $# == 1 ]] || exit 2
-        if [[ $1 == previa ]]; then set -- --janela; else set --; fi
+        if [[ $1 == previa || $1 == preview ]]; then set -- --janela; else set --; fi
         exec "$python_bin" -ISB "$base/laboratorio/session.py" "$@" ;;
+    start|servir|try|testar|check|verificar|status|estado|stop|voltar|enable|fixar|disable|desfazer)
+        case "$1" in
+            start|servir) _pt=servir; _brightness=true ;;
+            try|testar) _pt=testar; _brightness=true ;;
+            check|verificar) _pt=verificar; _brightness=false ;;
+            status|estado) _pt=estado; _brightness=false ;;
+            stop|voltar) _pt=voltar; _brightness=false ;;
+            enable|fixar) _pt=fixar; _brightness=false ;;
+            *) _pt=desfazer; _brightness=false ;;
+        esac
+        shift
+        _args=()
+        for _arg in "$@"; do
+            if [[ $_brightness == true && $_arg == --brightness ]]; then
+                _args+=(--brilho)
+            else
+                _args+=("$_arg")
+            fi
+        done
+        if (( ${#_args[@]} )); then
+            exec "$python_bin" -ISB "$base/laboratorio/daily_session.py" "$_pt" "${_args[@]}"
+        fi
+        exec "$python_bin" -ISB "$base/laboratorio/daily_session.py" "$_pt" ;;
 esac
 exec "$python_bin" -ISB "$base/laboratorio/daily_session.py" "$@"

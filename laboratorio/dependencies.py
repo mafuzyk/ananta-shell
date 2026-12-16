@@ -63,7 +63,7 @@ FEATURE_LABELS = {
     "energia": "Energia e bloqueio (Jay)",
     "bloqueio": "Autenticação da tela de bloqueio",
     "compartilhamento": "QR code",
-    "atualizacoes": "Atualizações do sistema",
+    "atualizacoes": "Atualizações",
     "supervisor": "Supervisor em escopo systemd",
 }
 
@@ -368,6 +368,8 @@ def check(backend="hyprland", *, env=None, roots=None, trusted_uid=0,
         update = _ok(managers[0][1], "encontrados: " + ", ".join(name for name, _ in managers))
     else:
         update = _missing()
+    add(_entry("git", "atualizacoes", False, "executable", "Git", binary("git"),
+               "A verificação e o download de versões da Ananta pelos Ajustes ficam indisponíveis."))
     add(_entry("update-manager", "atualizacoes", False, "executable",
                "Gerenciador de pacotes local (pacman, apt, dnf, dnf5, moss, zypper, apk ou xbps-install)",
                update, "A lista local de atualizações fica vazia; a shell continua."))

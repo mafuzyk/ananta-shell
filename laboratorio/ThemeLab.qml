@@ -109,7 +109,7 @@ Item {
         property color baseInk: ui.ink
         property color fore: active ? ui.accentText : baseInk
         implicitHeight: 40
-        implicitWidth: Math.max(implicitHeight, contents.implicitWidth + (label ? 25 : 12))
+        implicitWidth: Math.max(plain && !label ? 38 : implicitHeight, contents.implicitWidth + (label ? 25 : 12))
         hoverEnabled: true
         focusPolicy: Qt.StrongFocus
         Keys.onReturnPressed: click()
@@ -361,7 +361,7 @@ Item {
         studioMode=true
     }
     onThemedChanged: {
-        if (!themed && !["looks","colors","bar","menu","lock","alerts","profiles","tuning","languages","jay","hyprland","session"].includes(page)) page="looks"
+        if (!themed && !["looks","colors","bar","menu","lock","alerts","profiles","tuning","languages","jay","hyprland","session","shellUpdates"].includes(page)) page="looks"
         if (themed) appearance.operation=""
     }
     Connections {
@@ -452,7 +452,7 @@ Item {
             Row {
                 id: pageTabs
                 anchors.centerIn: parent
-                spacing: 6
+                spacing: 4
                 Pressable {
                     symbol: "palette"; title: I18n.t("Estilos"); label: active ? title : ""
                     active: ui.page === "looks"; plain: true
@@ -509,6 +509,12 @@ Item {
                     symbol: "desktop_windows"; title: I18n.t("Sessão"); label: active ? title : ""
                     active: ui.page==="session"; plain: true
                     onClicked: ui.selectPage("session")
+                }
+                Pressable {
+                    objectName: "shellUpdates-tab"
+                    symbol: "sync"; title: I18n.t("Atualizações"); label: active ? title : ""
+                    active: ui.page === "shellUpdates"; plain: true
+                    onClicked: ui.selectPage("shellUpdates")
                 }
                 Pressable {
                     objectName:ui.hasHyprland ? "hyprland-tab" : "jay-tab"
@@ -755,6 +761,11 @@ Item {
                 anchors.fill: parent
                 active: ui.page==="session" && !ui.themed && ui.model.expanded
                 sourceComponent: Component { SessionOverview { theme:ui } }
+            }
+            Loader {
+                anchors.fill: parent
+                active: ui.page === "shellUpdates" && !ui.themed && ui.model.expanded
+                sourceComponent: Component { ShellUpdatePage { theme: ui } }
             }
             JaySettings {
                 id: jayEditor

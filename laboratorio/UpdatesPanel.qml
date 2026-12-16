@@ -218,10 +218,11 @@ Item {
         event.accepted = false
     }
 
-    // Keyboard order follows the visual order: back, refresh, search, chips, close.
+    // Keyboard order follows the visual order.
     function focusRing(): var {
         const ring = []
         if (backButton && backButton.visible && backButton.enabled) ring.push(backButton)
+        if (shellButton.visible && shellButton.enabled) ring.push(shellButton)
         if (refreshButton && refreshButton.visible && refreshButton.enabled) ring.push(refreshButton)
         if (panel.showList) {
             if (searchField && searchField.visible && searchField.enabled) ring.push(searchField)
@@ -547,6 +548,19 @@ Item {
                 font.weight: 660
             }
 
+            IconBtn {
+                id: shellButton
+                objectName: "updates-shell"
+                visible: panel.available && !!panel.host?.shellUpdates && !!panel.theme?.showSettings
+                symbol: "sync"
+                title: I18n.t("Atualizar a Ananta")
+                contentItem: AnantaMark { theme: panel.theme; edge: 21; tint: panel.ink; ink: panel.ink }
+                onClicked: {
+                    const settings = panel.theme
+                    panel.tools.dismiss()
+                    settings.showSettings("shellUpdates")
+                }
+            }
             TextBtn {
                 id: refreshButton
                 objectName: "updates-refresh"

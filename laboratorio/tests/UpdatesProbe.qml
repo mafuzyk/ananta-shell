@@ -15,6 +15,7 @@ ShellRoot {
     readonly property string user: "Sample"
     readonly property var palette: ({primary:"#eab9f3",source_color:"#eab9f3"})
     readonly property var profile: preferences
+    readonly property var shellUpdates: ({})
     readonly property var tools: controller
     readonly property var guard: noLock
     readonly property var notices: feedback
@@ -61,6 +62,8 @@ ShellRoot {
     }
     QtObject {
         id:colors
+        property string requested: ""
+        function showSettings(destination: string): void { requested = destination }
         readonly property var model:test
         property string family:regular.name || "Noto Sans"
         property string symbolFamily:symbols.name || "Noto Sans"
@@ -174,6 +177,16 @@ ShellRoot {
                 if (!check?.enabled || detail.view.state!=="never" ||
                     detail.stateHeadline!==(en?"No check yet":"Nenhuma consulta ainda"))
                     return test.fail("no automatic check")
+                if (!detail.focusRing().includes(test.find(panel,"updates-shell")))
+                    return test.fail("missing shell shortcut")
+                if (test.row === 0 && !colors.requested) {
+                    test.find(panel,"updates-shell").click()
+                    if (controller.page || colors.requested !== "shellUpdates" || inventory.busy)
+                        return test.fail("shell update navigation")
+                    controller.page="controls"
+                    controller.controlDetail="updates"
+                    return
+                }
                 check.click()
                 inventory.refresh()
                 if (!inventory.busy) return test.fail("did not start")

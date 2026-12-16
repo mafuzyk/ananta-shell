@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager, ExitStack
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -164,14 +165,14 @@ def _check_removal(env):
         if os.path.lexists(path):
             value = _read(path)
             require(isinstance(value, bytes) and marker not in value,
-                    "Remova primeiro o início automático com ananta-hyprland desfazer.")
+                    "Remova primeiro o início automático com ananta-hyprland disable.")
     runtime = env.get("XDG_RUNTIME_DIR")
     if runtime:
         runtime_dir = Path(runtime)
         if runtime_dir.is_dir():
             for sock in runtime_dir.glob("ananta-daily-*.sock"):
                 require(not _active_daily_socket(sock),
-                        "Encerre a Ananta com ananta-hyprland voltar antes de remover.")
+                        "Encerre a Ananta com ananta-hyprland stop antes de remover.")
 
 
 def has_installation(env) -> bool:
@@ -268,7 +269,36 @@ def _commit(home, apps, base, old, new, stage_step=None):
         _write(journal, raw, None)
 
 
-def install(command, env, source=ROOT):
+def state_key(raw):
+    """Bind an interactive confirmation to the complete installation record."""
+    require(raw is None or isinstance(raw, bytes), "Registro de instalação inválido.")
+    return hashlib.sha256(raw or b"").hexdigest()
+
+
+def installation(env):
+    """Read-only snapshot. In particular, opening Settings creates no directories."""
+    home = Path(env["HOME"])
+    apps = Path(env.get("XDG_DATA_HOME") or home / ".local/share") / "applications"
+    base = home / ".local/share/ananta/hyprland"
+    raw = _read(base / "instalacao.json")
+    versions, _ = _read_state(raw, apps)
+    return base, versions, state_key(raw)
+
+
+def pin_installed(env, expected_state, old_pin):
+    """Move only an existing login pin, separately from installing the launcher."""
+    require(os.getuid() != 0, "Use a sua conta, sem sudo.")
+    with deploy._storage_lock(env):
+        base, versions, key = installation(env)
+        require(versions and key == expected_state and not os.path.lexists(base / "pendente.json"),
+                "A instalação mudou. Confira a versão novamente.")
+        target = base / "releases" / versions[-1]
+        deploy.checked_folder(target)
+        require(deploy.version(target) == versions[-1], "A versão instalada mudou.")
+        deploy.login_pin(env, replace=(old_pin, versions[-1]))
+
+
+def install(command, env, source=ROOT, *, expected_state=None):
     require(os.getuid() != 0, "Use a sua conta, sem sudo.")
     source = Path(source).resolve()
     home = Path(env["HOME"])
@@ -282,10 +312,12 @@ def install(command, env, source=ROOT):
             _recover(home, apps, base)
         raw = _read(base / "instalacao.json")
         versions, owned = _read_state(raw, apps)
+        if expected_state is not None:
+            require(state_key(raw) == expected_state, "A instalação mudou. Confira a versão novamente.")
         if not versions and command == "remover":
             return tr("A Ananta já está desinstalada nesta conta.")
         if command == "instalar" and versions:
-            require(versions[-1] == deploy.version(source), "Já existe uma instalação. Use atualizar.")
+            require(versions[-1] == deploy.version(source), "Já existe uma instalação. Use update.")
         if command != "instalar":
             require(versions, "Instale a Ananta antes de usar esse comando.")
         for path in directories:
@@ -332,7 +364,7 @@ def install(command, env, source=ROOT):
 def main(argv):
     os.umask(0o077)
     if not argv or argv[0] not in COMMANDS:
-        print(tr("Consulte ananta-hyprland ajuda."), file=sys.stderr)
+        print(tr("Consulte ananta-hyprland help."), file=sys.stderr)
         return 2
     command = argv[0]
     source = ROOT
@@ -341,7 +373,7 @@ def main(argv):
         if command in ("instalar", "atualizar") and len(rest) == 2 and rest[0] == "--origem" and rest[1]:
             source = Path(rest[1])
         else:
-            print(tr("Consulte ananta-hyprland ajuda."), file=sys.stderr)
+            print(tr("Consulte ananta-hyprland help."), file=sys.stderr)
             return 2
     try:
         if command == "versao":

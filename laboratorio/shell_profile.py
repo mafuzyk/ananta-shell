@@ -880,7 +880,9 @@ SHELL_LABELS = {
 APPEARANCE_KEYS = {*CHOICES, *RANGES, *FLAGS, *EXTRA_FLAGS,
                    "count", "dashOrder", "positions", "groups", "bars", "tuning"}
 SHELL_UNDO_KEYS = (APPEARANCE_KEYS - PRIVATE_VISIBILITY_FLAGS) | BACKDROP_KEYS | {"lookId"}
-LOCAL_WRITABLE_KEYS = APPEARANCE_KEYS | BACKDROP_KEYS | set(PERSONAL_KEYS) | {"lookId", "welcomeSeen", "language"}
+LOCAL_WRITABLE_KEYS = APPEARANCE_KEYS | BACKDROP_KEYS | set(PERSONAL_KEYS) | {
+    "lookId", "welcomeSeen", "language", "barGapBeforeConcave", "presetPhotos",
+}
 
 
 def _effective_state(disk: dict, snapshot: dict | None) -> dict:
@@ -968,6 +970,11 @@ def _valid_activity(log) -> bool:
 
 
 def _valid_local_value(key: str, value) -> bool:
+    if key == "barGapBeforeConcave":
+        return type(value) is int and -1 <= value <= 64
+    if key == "presetPhotos":
+        return isinstance(value, dict) and value.keys() <= {"avatar", "portrait"} and all(
+            _valid_local_value(ASSET_KEYS[field], path) for field, path in value.items())
     if key == "trailBest":
         return type(value) is int and 0 <= value <= 10000
     if key == "wellnessLog":

@@ -463,9 +463,15 @@ function selectBackdrop(o, include, schemes) {
 }
 // A gallery image belongs to the old look. A user's own photo survives
 // switching to a style that supplies no replacement for that field.
-function presetPhoto(field, current, replacement, looks) {
+function presetPhoto(field, current, replacement, looks, owners = {}, roots = []) {
     if (replacement || !current) return replacement || ""
-    return looks.some(item => item.source && item.backdrop?.[field] === current) ? "" : current
+    // Match the exact file. A manual pick (including the same file) clears
+    // ownership. Older profiles predate this field and can load before the
+    // gallery, so also recognise the shell's two managed asset directories.
+    if (typeof owners[field] === "string") return owners[field] === current ? "" : current
+    const managed = roots.some(root => root && current.startsWith(root + "/"))
+        || looks.some(item => item.source && item.backdrop?.[field] === current)
+    return managed ? "" : current
 }
 // The dynamicColors toggle wins over any fixed preset palette: the wallpaper
 // palette is extracted through the selected Matugen scheme instead.

@@ -193,7 +193,7 @@ def run():
         elif os.environ.get("ANANTA_WRITES_TEST") == "1":
             probes = [("WriteProbe", i) for i in range(5)]
         elif os.environ.get("ANANTA_WALLPAPER_TEST") == "1":
-            probes = [("WallpaperProbe", 0)] + [("PresetProbe", i) for i in range(5)]
+            probes = [("WallpaperProbe", 0)] + [("PresetProbe", i) for i in range(7)]
         elif os.environ.get("ANANTA_WIDGET_TEST")=="1":
             probes = [("SurfaceProbe", 4)]
         elif not short:
@@ -294,8 +294,16 @@ def run():
             log = result.stdout.decode(errors="replace")
             if probe == "PresetProbe" and "PANELS_OK" in log:
                 saved = json.loads(profile.read_text())
-                assert saved["lookId"] == ("web:two" if index in (0, 3, 4) else "system:windows")
-                assert saved["wallpaper"] == str(app / "Blue #1.svg")
+                if index == 5:
+                    assert saved["barStyle"] == "islands" and saved["barScreenGap"] == 0
+                    assert saved["barGapBeforeConcave"] == -1 and not saved["includeBackdrop"]
+                elif index == 6:
+                    assert saved["lookId"] == "system:macos" and saved["wallpaper"] == str(app / "Green #1.svg")
+                    assert saved["avatarPath"] == str(app / "Green #1.svg") and not saved["portraitPath"]
+                    assert saved["presetPhotos"] == {"avatar": "", "portrait": ""}
+                else:
+                    assert saved["lookId"] == ("web:two" if index in (0, 3, 4) else "system:windows")
+                    assert saved["wallpaper"] == str(app / "Blue #1.svg")
                 if index == 4:
                     assert (app / "ready-failed").exists()
                 if index in (0, 3, 4):

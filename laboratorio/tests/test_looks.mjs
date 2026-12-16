@@ -440,6 +440,13 @@ test("a foto de outro preset some sem apagar o avatar pessoal",()=>{
     assert.equal(looks.presetPhoto("portrait", "/old/portrait.png", "",gallery),"")
     assert.equal(looks.presetPhoto("avatar", "/my/photo.jpg", "",gallery),"/my/photo.jpg")
     assert.equal(looks.presetPhoto("avatar", "/old/portrait.png", "",gallery),"/old/portrait.png")
+    const path="/cache/assets/one/avatar.png"
+    assert.equal(looks.presetPhoto("avatar",path,"",[],{avatar:path}),"")
+    assert.equal(looks.presetPhoto("avatar",path,"",[],{},["/cache/assets"]),"")
+    assert.equal(looks.presetPhoto("avatar",path,"",[],{avatar:""},["/cache/assets"]),path)
+    assert.equal(looks.presetPhoto("avatar","/cache/assets-copy/photo.png","",[],{},["/cache/assets"]),"/cache/assets-copy/photo.png")
+    assert.equal(looks.presetPhoto("avatar","/my/photo.jpg","",[],{avatar:path}),"/my/photo.jpg")
+    assert.equal(looks.presetPhoto("avatar","/old/avatar.jpg","",gallery,{avatar:""}),"/old/avatar.jpg")
 })
 
 test("Ryuko e grupos com abas se unem pela curva nas quatro bordas",()=>{

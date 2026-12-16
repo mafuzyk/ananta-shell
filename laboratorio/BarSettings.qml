@@ -201,14 +201,11 @@ Item {
             chosen:editor.prefs.barStyle==="concave"
             Accessible.checkable:true; Accessible.checked:chosen
             property string priorStyle:"islands"
-            property int priorGap:editor.prefs.barMargin
             onClicked:{
                 if (chosen) {
-                    editor.prefs.barScreenGap=priorGap
                     editor.prefs.setOption("barStyle",priorStyle)
                 } else {
                     priorStyle=editor.prefs.barStyle
-                    priorGap=editor.prefs.barScreenGap
                     editor.prefs.setOption("barStyle","concave")
                 }
             }

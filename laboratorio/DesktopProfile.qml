@@ -117,6 +117,15 @@ Scope {
     property var worldZones:["America/Sao_Paulo","Europe/Lisbon","Asia/Tokyo","Australia/Sydney"]
     property string portraitPath:""
     property string avatarPath:""
+    property var presetPhotos: ({})
+    readonly property string galleryAssets: (Quickshell.env("JAY_PREVIEW_GALLERY")
+        || (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME")+"/.cache")+"/mafu-shell/end4")+"/assets"
+    function choosePhoto(field:string,path:string):void {
+        if (field!=="avatar" && field!=="portrait") return
+        prefs[field+"Path"]=path
+        presetPhotos=Object.assign({},presetPhotos,{[field]:""})
+        save()
+    }
     property int canvasWidth:1920
     property int canvasHeight:1080
     property int clockSides:9
@@ -378,9 +387,20 @@ Scope {
     // Keep dependent layout options consistent in both settings interfaces.
     function setOption(key:string,value:var):void {
         if (prefs[key]===value) return
-        if (key==="includeBackdrop") cancelLook()
+        if (key==="includeBackdrop") {
+            cancelLook()
+            styleNotice=""
+        }
+        if (key==="barStyle") {
+            if (value==="concave") {
+                barGapBeforeConcave=barScreenGap
+                barScreenGap=0
+            } else if (barStyle==="concave") {
+                if (barGapBeforeConcave>=0) barScreenGap=barGapBeforeConcave
+                barGapBeforeConcave=-1
+            }
+        }
         prefs[key]=value
-        if (key==="barStyle" && value==="concave") barScreenGap=0
         if (key==="dockStyle" && dockMode==="off") dockMode="fixed"
         if (key==="dockEdge" && ["left","right"].includes(value) && dockStyle==="cards") dockStyle="rail"
         if (key==="widgetLayout") positions={}
@@ -452,7 +472,7 @@ Scope {
         styleNotice = "Preparando " + Looks.lookName(selected,I18n) + "…"
         const backdrop = Looks.selectBackdrop(selected.backdrop,includeBackdrop,host.schemes.map(s=>s.value))
         loader.start({
-            id, backdrop, launcherIconPath:selected.launcherIconPath,
+            id, backdrop, gallery:!!selected.source, launcherIconPath:selected.launcherIconPath,
             data: selected.data || Looks.factory(builtins.findIndex(l => l.id === id), initialBars),
             worldZones: includeZones && selected.source?.zones?.length === 4 && selected.data?.widgetWorld ? selected.source.zones.slice() : null
         })
@@ -460,7 +480,8 @@ Scope {
     function finishLook(item: var, palette: var): void {
         const o = item.backdrop
         previousLook = item.undo ? null : { id:lookId, data:appearance(), backdrop:o ? backdrop() : null,
-            bars:Looks.copy(bars), launcherIconPath, worldZones:item.worldZones ? worldZones.slice() : null }
+            bars:Looks.copy(bars), launcherIconPath, presetPhotos, barGapBeforeConcave,
+            worldZones:item.worldZones ? worldZones.slice() : null }
         lookId = item.id
         // The palette of a stock preset must not reset an explicit mode.
         const stock = !item.undo && (item.id.startsWith("system:") || builtins.some(x=>x.id===item.id))
@@ -469,12 +490,19 @@ Scope {
         const options = Object.assign({},item.data,{showBanners,lockPanels,lockAvatar,titleOnly})
         if (stock) options.settingsTone=settingsTone
         // Apply the tone first so the preview palette matches the engine mode.
+        const priorGap = barStyle==="concave" ? barGapBeforeConcave : barScreenGap
         useAppearance(options)
+        barGapBeforeConcave = item.undo ? item.barGapBeforeConcave : (barStyle==="concave" ? priorGap : -1)
         if (item.worldZones) worldZones = item.worldZones
         if (item.undo || item.launcherIconPath) launcherIconPath = item.launcherIconPath || ""
         if (o) {
-            avatarPath = item.undo ? o.avatar : Looks.presetPhoto("avatar",avatarPath,o.avatar,looks)
-            portraitPath = item.undo ? o.portrait : Looks.presetPhoto("portrait",portraitPath,o.portrait,looks)
+            const roots=[galleryAssets,host.assets]
+            avatarPath = item.undo ? o.avatar : Looks.presetPhoto("avatar",avatarPath,o.avatar,looks,presetPhotos,roots)
+            portraitPath = item.undo ? o.portrait : Looks.presetPhoto("portrait",portraitPath,o.portrait,looks,presetPhotos,roots)
+            presetPhotos = item.undo ? item.presetPhotos : {
+                avatar: item.gallery && o.avatar ? o.avatar : "",
+                portrait: item.gallery && o.portrait ? o.portrait : ""
+            }
             const follow = Looks.followsWallpaper(o, dynamicColors)
             const tone = darkFor("material") ? "dark" : "light"
             if (o.colors && (!follow || (item.undo && !palette))) host.holdPalette(o.colors)
@@ -539,6 +567,7 @@ Scope {
     property int barHeight: 42
     property int barMargin: 11
     property int barScreenGap: 11
+    property int barGapBeforeConcave: -1
     property int barWindowGap: 11
     readonly property var initialBars: [
         [["weather","now"],["menu","dashboard","dock","spaces"],["agenda","windows","controls","settings"]],
@@ -672,7 +701,8 @@ Scope {
     function snapshotLocal(): var {
         return Looks.copy(Object.assign(appearance(),{
             notes, wellnessLog, trailBest, doNotDisturb, deviceOptions, showThumbnails, rememberPreviews, welcomeSeen, language, dynamicColors, lockWeather, lockMedia, worldZones,
-            avatarPath, portraitPath, launcherIconPath, includeBackdrop, includeZones, slots, reduceMotion, todos, city, forecast, bars,
+            avatarPath, portraitPath, presetPhotos, barGapBeforeConcave, launcherIconPath, includeBackdrop, includeZones,
+            slots, reduceMotion, todos, city, forecast, bars,
             folder, recent, lookId, customLooks,
             wallpaper:host.activePath, scheme:host.selectedScheme, follow:host.follow, oled:host.paletteOled, colors:host.palette
         }))
@@ -695,6 +725,10 @@ Scope {
             if (Array.isArray(p.bars) && p.bars.length===3 && p.bars.every(z=>Looks.validGroups(z,moduleIds))) bars=p.bars
             deviceOptions=Looks.cleanPreferences(tuneIndex,p.deviceOptions,true)
             useAppearance(Object.assign({tuning:{}},p))
+            barGapBeforeConcave = barStyle==="concave" && Number.isInteger(p.barGapBeforeConcave)
+                && p.barGapBeforeConcave>=0 && p.barGapBeforeConcave<=64 ? p.barGapBeforeConcave : -1
+            presetPhotos = p.presetPhotos && typeof p.presetPhotos==="object" && !Array.isArray(p.presetPhotos)
+                ? p.presetPhotos : {}
             customLooks=Looks.customData(p.customLooks,moduleIds,tuneIndex)
             if (p.lookId==="profile" || looks.some(l=>l.id===p.lookId) || (typeof p.lookId==="string" && /^(web|end4):/.test(p.lookId))) lookId=p.lookId
             if (typeof p.lockMedia==="boolean") lockMedia=p.lockMedia

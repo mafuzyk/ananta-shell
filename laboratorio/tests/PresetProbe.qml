@@ -51,13 +51,79 @@ ShellRoot {
         return prefs.lookId===key && activePath===path && localPath(paper.shown.toString())===path &&
             paper.progress===1 && !prefs.saving && !prefs.preparing && !prefs.downloading
     }
+    function restoreSpacing():void {
+        if (step===0) {
+            prefs.setOption("barScreenGap",20)
+            prefs.setOption("barStyle","concave")
+            if (prefs.barScreenGap!==0) return fail("corners not attached")
+        } else if (step===1) {
+            if (prefs.saving) return
+            prefs.reloadFromDisk()
+        } else if (step===2) {
+            if (prefs.barStyle!=="concave" || prefs.barScreenGap!==0) return fail("lost shape")
+            prefs.setOption("barStyle","floating")
+            if (prefs.barScreenGap!==20) return fail("lost screen gap across reload")
+            prefs.setOption("barScreenGap",0)
+            prefs.setOption("barStyle","concave")
+            prefs.setOption("barStyle","islands")
+            if (prefs.barScreenGap!==0) return fail("lost explicit zero")
+            prefs.styleNotice="old download error"
+            prefs.setOption("includeBackdrop",false)
+            if (prefs.styleNotice) return fail("stale download error")
+        } else {
+            if (prefs.saving) return
+            console.info("PANELS_OK preset",scenario,"concave spacing, reload, zero gap and stale notice")
+            tick.stop()
+            Qt.quit()
+            return
+        }
+        step++
+    }
+    function offlineGallery():void {
+        if (step===0) {
+            if (prefs.webLooks.length!==2) return
+            prefs.dynamicColors=false
+            prefs.useLook("web:two")
+        } else if (step===1) {
+            if (!same("web:two","Blue")) return
+            if (!prefs.avatarPath || !prefs.portraitPath) return fail("missing artwork")
+            prefs.webLooks=[]
+            prefs.reloadFromDisk()
+        } else if (step===2) {
+            if (prefs.webLooks.length || !prefs.avatarPath || !prefs.portraitPath)
+                return fail("invalid offline setup")
+            prefs.useLook("system:macos")
+        } else if (step===3) {
+            if (!same("system:macos","Green")) return
+            if (prefs.avatarPath || prefs.portraitPath) return fail("inherited artwork without catalog")
+            prefs.undoLook()
+        } else if (step===4) {
+            if (!same("web:two","Blue")) return
+            if (!prefs.avatarPath || !prefs.portraitPath) return fail("undo lost photos")
+            prefs.choosePhoto("avatar",prefs.avatarPath)
+            prefs.useLook("system:macos")
+        } else {
+            if (!same("system:macos","Green")) return
+            if (!prefs.avatarPath.endsWith("Green #1.svg") || prefs.portraitPath)
+                return fail("lost explicit personal choice or kept old portrait")
+            console.info("PANELS_OK preset",scenario,"offline gallery, undo and manual picture")
+            tick.stop()
+            Qt.quit()
+            return
+        }
+        waiting=0
+        step++
+    }
     Timer {
         id: tick
         repeat:true; running:true; interval:40
         onTriggered:{
             if (++test.waiting>100) return test.fail("timeout")
-            if (!prefs.ready || prefs.webLooks.length!==2) return
+            if (!prefs.ready) return
             if (prefs.error) return test.fail(prefs.error)
+            if (test.scenario===5) return test.restoreSpacing()
+            if (test.scenario===6) return test.offlineGallery()
+            if (prefs.webLooks.length!==2) return
             if (test.step===0) {
                 prefs.dynamicColors=false
                 if([0,4].includes(test.scenario)) {

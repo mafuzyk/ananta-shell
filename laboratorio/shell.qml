@@ -334,8 +334,7 @@ ShellRoot {
             if(old==="image") {select(path);options.remember(path)}
             else if(old==="launcherIcon") options.chooseLauncherFile(path)
             else if(/^button[1-6]File$/.test(old)) options.setTune(old,path)
-            else if(old==="avatar") {options.avatarPath=path;options.save()}
-            else if(old==="portrait") {options.portraitPath=path;options.save()}
+            else if(old==="avatar" || old==="portrait") options.choosePhoto(old,path)
             else if(old==="folder") {options.folder=path;options.save()}
             else if(old==="convert") deskService.convert([path])
             else if(["notificationSoundFile","widgetVideoPath","lockScreenVideoPath","videoWallpaperPath"].includes(old)) options.setTune(old,path)

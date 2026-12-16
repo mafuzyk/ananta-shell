@@ -104,7 +104,9 @@ Both desktops below are Ananta running on Hyprland. Switching styles changes the
 
 **Start with the wallpaper.** Choose a fixed palette or let Matugen sample the image. **Export preview** opens a local page where you can compare all nine palettes against the same wallpaper.
 
-**Save a layout.** Move the bar, arrange your widgets and try the radial launcher. In **Styles**, choose **Save as new** to keep the old layout alongside it. Exporting a profile leaves your notes, tasks and launcher favorites on your machine.
+**Try a preset.** In **Styles**, choose **Full** to apply the wallpaper, palette and profile artwork with the layout. Choose **Layout only** to keep your current images and colors. If you change your mind while a preset downloads, pick another one. Ananta applies your last choice.
+
+**Save a layout.** Move the bar, try **Concave** corners and arrange your widgets. Switching back from **Concave** restores your previous screen gap. In **Styles**, choose **Save as new** to keep both layouts. Your notes, tasks and launcher favorites stay on your machine when you export a profile.
 
 **Video wallpapers** start muted. Turn on sound and set a separate volume in **Fine-tuning**. You can pause playback on battery or while an app is fullscreen.
 

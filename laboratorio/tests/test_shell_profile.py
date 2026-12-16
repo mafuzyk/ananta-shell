@@ -815,6 +815,21 @@ class ShellProfileTests(unittest.TestCase):
         self.assertFalse(sp.apply_profile(str(profile))["changed"])
         self.assertFalse(sp.undo_path().exists())
 
+    def test_spacing_and_photo_ownership_stay_local(self):
+        values = {"barGapBeforeConcave": 20, "presetPhotos": {"avatar": "/a.jpg", "portrait": ""}}
+        self._seed_shell()
+        result = sp.save_local({key: {"before": {"present": False}, "after": {"present": True, "value": value}}
+                                for key, value in values.items()})
+        self.assertTrue(result["ok"])
+        saved = json.loads(sp.shell_json_path().read_text())
+        for key, value in values.items():
+            self.assertEqual(saved[key], value)
+            self.assertNotIn(key, sp._clean_shell_section(saved))
+        for bad in (-2, 65, False, "1"):
+            self.assertFalse(sp._valid_local_value("barGapBeforeConcave", bad))
+        for bad in ([], {"file": "/a"}, {"avatar": 42}, {"portrait": "file"}, {"avatar": "/a\0b"}):
+            self.assertFalse(sp._valid_local_value("presetPhotos", bad))
+
     def test_local_three_way_merge_rejects_entire_conflicting_patch(self) -> None:
         old = self._seed_shell()
         self._seed_shell({"barHeight": 54, "notes": ["anotação feita no outro painel"]})

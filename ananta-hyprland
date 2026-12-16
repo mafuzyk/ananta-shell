@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+set -euo pipefail
+base="$(cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)"
+_trusted_python() {
+    local cand="$1" real mode uid
+    [[ -n "$cand" && "$cand" = /* && -f "$cand" && -x "$cand" ]] || return 1
+    real="$(readlink -f -- "$cand" 2>/dev/null || true)"
+    [[ -n "$real" && -f "$real" && -x "$real" ]] || return 1
+    uid="$(stat -c '%u' -- "$real" 2>/dev/null || echo 1)"
+    mode="$(stat -c '%a' -- "$real" 2>/dev/null || echo 777)"
+    [[ "$uid" == "0" && $(( 8#$mode & 0022 )) -eq 0 ]]
+}
+_find_python() {
+    local cand
+    for cand in "${ANANTA_PYTHON:-}" /usr/bin/python3 /bin/python3 /usr/local/bin/python3 \
+            /run/current-system/sw/bin/python3 /run/current-system/profile/bin/python3 \
+            "$(command -v python3 2>/dev/null || true)"; do
+        _trusted_python "$cand" || continue
+        "$cand" -ISB -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null || continue
+        python_bin="$cand"
+        return 0
+    done
+    return 1
+}
+
+_ubuntu_python_supported() {
+    local cand minor
+    if command -v apt-cache >/dev/null 2>&1; then
+        cand="$(LC_ALL=C apt-cache policy python3 2>/dev/null | awk '/Candidate:/ {print $2; exit}')"
+        if [[ "$cand" =~ ^([0-9]+:)?3\.([0-9]+) ]]; then
+            minor="${BASH_REMATCH[2]}"
+            (( 10#$minor >= 11 )) && return 0 || return 1
+        fi
+    fi
+    return 0
+}
+
+_bootstrap_python() {
+    local PATH=/usr/bin:/bin:/usr/local/bin
+    local id answer
+    local -a install
+    id="$(sed -n -e 's/^ID=//p' /etc/os-release 2>/dev/null | tr -d '"')"
+    case "$id" in
+        arch|endeavouros|cachyos) install=(pacman -S --needed python) ;;
+        aerynos) install=(moss pkg add python) ;;
+        fedora) install=(dnf install python3) ;;
+        ubuntu)
+            if ! _ubuntu_python_supported; then
+                printf 'A Ananta precisa de Python 3.11 ou mais recente.\nO pacote python3 desta versão do Ubuntu é anterior a 3.11; instale um Python 3.11+ em um diretório do sistema e tente novamente.\n' >&2
+                return 1
+            fi
+            install=(apt-get install python3) ;;
+        *) return 1 ;;
+    esac
+    printf 'A Ananta precisa de Python 3.11 ou mais recente.\n  sudo %s\n' "${install[*]}" >&2
+    [[ $EUID != 0 && -t 0 && -t 1 && $# == 1 ]] || return 1
+    read -r -p 'Instalar o Python para abrir o instalador? [s/N] ' answer || return 1
+    [[ "$answer" == [sS] ]] || return 1
+    sudo -- "${install[@]}"
+}
+
+case "${1:-}" in
+    --help|-h|ajuda|"")
+        cat <<'HELP'
+Ananta Shell para Hyprland
+
+  diagnostico [--json]    Confere programas disponíveis, sem abrir a sessão
+  instalar                Abre o instalador interativo (--plano para conferir)
+  atualizar [--origem D]  Aplica a versão desta pasta (ou de D) na próxima abertura
+  reverter                Volta para a versão instalada anteriormente
+  remover                 Remove a instalação local e mantém o perfil
+  versao                  Mostra a versão e o identificador dos arquivos
+  personalizar | previa   Abre o editor ou uma janela descartável com Jay
+  servir [--brilho]       Inicia a interface em um Hyprland sem outra shell
+  verificar               Confere se a sessão end4-pC aceita a troca
+  testar [--brilho]       Troca temporariamente o end4-pC pela Ananta
+  estado | voltar         Consulta ou encerra a troca atual
+  fixar | desfazer        Configura ou remove o início automático
+HELP
+        exit 0 ;;
+esac
+
+if ! _find_python "${1:-}"; then
+    if [[ "${1:-}" != instalar ]] || ! _bootstrap_python "$@" || ! _find_python instalar; then
+        echo "Instale o Python 3.11 ou mais recente em um diretório do sistema." >&2
+        exit 1
+    fi
+fi
+case "${1:-}" in
+    diagnostico)
+        shift
+        exec "$python_bin" -ISB "$base/laboratorio/dependencies.py" "$@" ;;
+    instalar|atualizar)
+        exec "$python_bin" -ISB "$base/laboratorio/installer.py" "$@" ;;
+    reverter|remover|versao)
+        exec "$python_bin" -ISB "$base/laboratorio/user_install.py" "$@" ;;
+    personalizar|previa)
+        [[ $# == 1 ]] || exit 2
+        if [[ $1 == previa ]]; then set -- --janela; else set --; fi
+        exec "$python_bin" -ISB "$base/laboratorio/session.py" "$@" ;;
+esac
+exec "$python_bin" -ISB "$base/laboratorio/daily_session.py" "$@"

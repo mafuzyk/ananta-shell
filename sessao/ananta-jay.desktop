@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ananta (Jay)
+Comment=Ananta Shell on the Jay Wayland compositor
+Comment[pt_BR]=Ananta Shell no compositor Wayland Jay
+Exec=/usr/local/bin/ananta-jay --sessao
+TryExec=/usr/local/bin/ananta-jay
+DesktopNames=jay;

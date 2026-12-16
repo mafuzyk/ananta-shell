@@ -1,0 +1,92 @@
+"""Exercise the real terminal and input loop, without running the package manager."""
+import os
+from pathlib import Path
+import select
+import subprocess
+import sys
+import termios
+import time
+import unittest
+
+LAB = Path(__file__).resolve().parents[1]
+CHOOSER = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import installer
+from install_packages import DEFAULT, Inventory
+fixture = Inventory("arch", frozenset(), frozenset(), frozenset())
+try:
+    selection = installer.choose(fixture, DEFAULT, "Instalar", sys.argv[2] == "color")
+except KeyboardInterrupt:
+    sys.exit(130)
+print("SELECTION", ",".join(sorted(selection)) if selection else "cancel")
+"""
+
+
+class TerminalTests(unittest.TestCase):
+    def start(self, rows=30, cols=108, color=True):
+        try:
+            self.master, self.slave = os.openpty()
+        except FileNotFoundError:
+            self.skipTest("requer /dev/pts fora de PrivateDevices")
+        self.addCleanup(os.close, self.master)
+        self.addCleanup(os.close, self.slave)
+        termios.tcsetwinsize(self.slave, (rows, cols))
+        self.before = termios.tcgetattr(self.slave)
+        self.output = bytearray()
+        self.process = subprocess.Popen(
+            [sys.executable, "-ISB", "-c", CHOOSER, str(LAB), "color" if color else "mono"],
+            stdin=self.slave, stdout=self.slave, stderr=self.slave,
+            env={"HOME": "/nonexistent", "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"})
+        self.addCleanup(self.process.wait, timeout=3)
+        self.addCleanup(self.process.kill)
+
+    def read_until(self, marker):
+        end = time.monotonic() + 4
+        buf = bytearray()
+        while marker.encode() not in buf:
+            if not select.select([self.master], [], [], max(0, end - time.monotonic()))[0]:
+                self.fail(f"Missing {marker!r}: {buf[-300:]!r}")
+            chunk = os.read(self.master, 16384)
+            self.assertTrue(chunk)
+            buf.extend(chunk)
+            self.output.extend(chunk)
+        return buf
+
+    def restored(self, code):
+        self.assertEqual(self.process.wait(timeout=3), code)
+        self.assertEqual(termios.tcgetattr(self.slave), self.before)
+        for escape in (b"\x1b[?25h", b"\x1b[?7h", b"\x1b[?1049l"):
+            self.assertIn(escape, self.output)
+
+    def test_real_arrows_back_and_selection(self):
+        self.start()
+        self.read_until("Esc  Sair")
+        self.assertIn(b"38;2;", self.output)
+        os.write(self.master, b"\x1b[B \r")
+        self.read_until("I  Instalar")
+        os.write(self.master, b"\x1b[D")
+        self.read_until("Escolha os recursos")
+        os.write(self.master, b"\x1b[A \ri")
+        self.read_until("SELECTION base,desktop,display")
+        self.restored(0)
+
+    def test_small_terminal_resize_scroll_cancel_and_no_color(self):
+        self.start(9, 35, False)
+        self.read_until("Amplie")
+        os.write(self.master, b"i\r")
+        termios.tcsetwinsize(self.slave, (13, 45))
+        self.read_until("Espaço")
+        os.write(self.master, b"\ri")
+        self.read_until("Ver todo o plano")
+        os.write(self.master, b"\x1b")
+        self.read_until("SELECTION cancel")
+        self.assertNotIn(b"38;2;", self.output)
+        self.restored(0)
+
+    def test_termination_releases_the_terminal(self):
+        self.start()
+        self.read_until("Esc  Sair")
+        self.process.terminate()
+        self.read_until("\x1b[?1049l")
+        self.restored(130)

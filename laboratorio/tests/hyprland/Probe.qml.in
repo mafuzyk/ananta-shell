@@ -1,0 +1,338 @@
+    // Test copy only. Return booleans/counts, never file paths, titles or native IDs.
+    TestEvent {id:events}
+    // Validate the conditional layer-shell overlay on the private Wayland
+    // display without creating a recorder, file, permission request or stream.
+    Timer {
+        interval:1; running:true
+        onTriggered:{
+            const compiled=Qt.createComponent(Qt.resolvedUrl("RecordingIndicator.qml"),Component.PreferSynchronous)
+            if (compiled.status!==Component.Ready) {
+                console.error("RECORD_INDICATOR_FAILED",compiled.errorString())
+                Qt.exit(3)
+            }
+        }
+    }
+    function hit(item:var):bool {
+        return !!item?.enabled && item.width>1 && item.height>1 &&
+            events.mouseClick(item,item.width/2,item.height/2,Qt.LeftButton,Qt.NoModifier,5)
+    }
+    property var testBars: []
+    property var testDocks: []
+    readonly property var testDock:testDocks.find(item=>item?.output?.name==="WAYLAND-1") ?? null
+    function dockSummary(node:var):string {
+        if (!node) return "absent"
+        if (!node.visible) return "hidden"
+        if (node.objectName==="app-dock")
+            return JSON.stringify({hypr:node.hyprland,focus:node.focusAllowed,windows:node.windows.length,
+                    items:node.visibleItems.length,running:node.cfg.showRunning,
+                    fixture:node.windows.filter(w=>w.appId==="org.quickshell").length})
+        for (const o of node.children || []) {
+            const d=dockSummary(o)
+            if (d.startsWith("{")) return d
+        }
+        return "no surface"
+    }
+    function inactiveDockItem(node:var):var {
+        if (!node?.visible) return null
+        if (node.objectName.startsWith("dock-item-") && !node.readOnly &&
+                node.siblings?.some(row=>row.hyprland && !row.active) &&
+                node.siblings.every(row=>root.compositor.windowIds.includes(row.id))) return node
+        for (const child of node.children || []) {
+            const hit=inactiveDockItem(child)
+            if (hit) return hit
+        }
+        return null
+    }
+    readonly property var testBar: testBars.find(bar=>bar?.output?.name==="WAYLAND-1") ?? null
+    function probeButton(node:var,key:string):var {
+        if (!node?.visible) return null
+        if (node.objectName===key) return node
+        for (const child of node.children || []) {
+            const item=probeButton(child,key)
+            if (item) return item
+        }
+        return null
+    }
+    function selectedCard(node:var):var {
+        if (!node?.visible) return null
+        if (node.modelData?.id && node.selected && node.index===desktop.current) return node
+        for (const child of node.children || []) {
+            const c=selectedCard(child)
+            if (c) return c
+        }
+        return null
+    }
+    property int windowReplies: 0
+    property int areaReplies: 0
+    property string windowResult: ""
+    property string areaResult: ""
+    Connections {
+        target: root.compositor
+        function onWindowFinished(result):void { root.windowResult=result; ++root.windowReplies }
+        function onWorkspaceFinished(result):void { root.areaResult=result; ++root.areaReplies }
+    }
+    property string firstId: ""
+    property var firstMark: null
+    property int arrivals: 0
+    property var trackedStrip: null
+    property Item trackedPill: null
+    property bool travelled: false
+    Connections {
+        // Width can change twice within a binding evaluation. Sample only drawn frames.
+        target: root.trackedPill?.Window.window ?? null
+        function onFrameSwapped(): void {
+            const pill = root.trackedPill
+            if (pill?.visible && pill.width > pill.size + 1) root.travelled = true
+        }
+    }
+    Connections {
+        target: root.trackedStrip?.add ?? null
+        function onRunningChanged():void { if (target?.running) ++root.arrivals }
+    }
+    IpcHandler {
+        target: "lab"
+        // QML hit targets on this synthetic output; no native handles or titles.
+        function marks(output:string):string {
+            const b=root.testBars.find(item=>item?.output?.name===output)
+            const o=root.compositor.snapshot.outputs.find(item=>item.name===output)
+            if (!b || !o) return ""
+            const ratio=b.Window.window?.devicePixelRatio ?? o.scale
+            const points=["bar-button-settings","bar-launcher","workspace-strip"].map(key=>{
+                const c=root.probeButton(b,key)
+                if (!c) return null
+                const p=c.mapToItem(b,c.width/2,c.height/2)
+                return [Math.round(p.x*ratio),Math.round(p.y*ratio)]
+            })
+            return JSON.stringify({scale:o.scale,points})
+        }
+        function actions():string { return JSON.stringify(root.compositor.probeActions()) }
+        function state():string {
+            const ctx=root.compositor,s=ctx.snapshot,p=root.profile,m=root.profiles
+            const a=s.windows.find(w=>firstId ? w.id===firstId : w.title==="Rascunho")
+            const b=s.windows.find(w=>w.id!==a?.id)
+            const space=s.spaces.find(d=>d.active && d.outputIds.includes(root.output?.name))
+            const h=lab.nativeEditor
+            const overview=root.probeButton(lab,"session-overview")
+            const group=root.probeButton(root.testBar,"workspace-strip")
+            const marks=group ? Array.from(group.children).filter(i=>i.spaceKey!==undefined) : []
+            const pill=root.probeButton(root.testBar,"workspace-indicator")
+            const selected=marks.find(i=>i.space.active)
+            const center=pill && selected ? pill.mapToItem(selected,pill.width/2,pill.height/2) : null
+            const aligned=!!center && Math.abs(center.x-selected.width/2)<.51 &&
+                Math.abs(center.y-selected.height/2)<.51 && pill.width<=selected.width+.51 && pill.height<=selected.height+.51
+            if (firstMark===null && marks.length) {
+                root.trackedStrip=group
+                root.firstMark=marks[0]
+            }
+            if (a && !firstId) firstId=a.id
+            return JSON.stringify({
+                board:desktop.page==="menu" && desktop.menuView==="SpaceLauncher" &&
+                    root.probeButton(desktop.currentMenu,"space-board")!==null,
+                boardClosed:desktop.page==="" && desktop.presented==="",
+                dockReady:!!root.inactiveDockItem(root.testDock), dockReport:root.dockSummary(root.testDock),
+                optOut:h?.original.shell_next==="" && h.original.shell_previous==="",
+                optIn:h?.original.shell_next==="alt-Tab" && h.original.shell_previous==="alt-shift-Tab",
+                chords:h?.values.shell_next==="alt-Tab" && h.values.shell_previous==="alt-shift-Tab",
+                conflict:h?.status==="Atalho em uso no Hyprland. Escolha outra combinação.",
+                choices:ctx.windowIds.length, areas:ctx.workspaceIds.length,
+                draftConflict:h?.values.shell_next==="ctrl-F12",
+                reached:root.windowResult,focusReplies:root.windowReplies,
+                switched:root.areaResult,workspaceReplies:root.areaReplies,
+                free:!ctx.windowPending && !ctx.workspacePending,
+                index:desktop.current, size:desktop.sequence.length,
+                chosenFirst:!!firstId && desktop.sequence[desktop.current]?.id===firstId,
+                choosing:desktop.page==="windows" && desktop.held==="alt",
+                keysReady:desktop.page==="windows" && !!desktop.probeOverlay?.activeFocus,
+                cleared:!desktop.page && !desktop.held && !desktop.sequence.length,
+                retry:!!root.probeButton(lab,"session-reconnect")?.enabled,
+                draft:root.recovery.draft,checkIdle:root.recovery.idle,
+                refused:root.recovery.refused, checking:root.recovery.busy,
+                blocked:h?.transactionBusy, generation:ctx.generation,
+                verified:ctx.identityValid && ctx.backend==="hyprland" && ctx.role==="lab",
+                native:!!h?.hyprland && !!h.ready,fields:h?.fields.length??0,
+                hiddenFields:h?.hyprland && h.ready ?
+                    h.catalog.reduce((list,g)=>list.concat(g.fields),[]).filter(f=>!Object.prototype.hasOwnProperty.call(h.original,f.id)).map(f=>f.id) : [],
+                variant:h?.selectedBlur,
+                blurFields:h?.group.id==="effects" ? h.filtered.filter(f=>f.path?.startsWith("decoration:blur:") &&
+                    f.path.split(":").length===4).map(f=>f.id) : [],
+                group:h?.group.id,dirty:h?.modified,last:h?.lastOp,waiting:h?.loading,
+                backup:h?.hasBackup,failed:h?.failure,lockedDefaults:h?.fields.filter(f=>f.lockedDefault).length??0,recording:desktop.recording,
+                saved:h?.original.general_layout==="master" && h.original.keyboard_layout==="br" && h.original.animations_enabled,
+                bound:h?.original.shell_settings==="ctrl-shift-p",
+                retainedDraft:h?.values.general_layout==="master" && h.values.keyboard_layout==="br",
+                confirm:!!root.probeButton(lab.Controls.Overlay.overlay,"display-keep"),
+                other:!!root.probeButton(lab,"hyprland-tab"),
+                overview:!!overview, listed:overview?.windows.length ?? -1, skin:p.settingsSkin,
+                dual:s.outputs.some(o=>o.x===0 && o.width===1920 && o.height===1080 && o.scale===1) &&
+                    s.outputs.some(o=>o.x===1920 && o.width===1536 && o.height===864 && o.scale===1.25),
+                separate:s.outputs.length>0 && s.outputs.every(o=>{
+                    const local=root.testBars.find(bar=>bar?.output?.name===o.name)
+                    return !!local && local.workspaces.length===1 && local.workspaces[0].active &&
+                        local.workspaces[0].outputIds.length===1 && local.workspaces[0].outputIds[0]===o.id
+                }),
+                count:marks.length, retained:firstMark!==null && marks.includes(firstMark),
+                slots:marks.map(i=>[i.x,i.y,i.width,i.height]), travelled:root.travelled,
+                arrivals:root.arrivals, settled:aligned && marks.every(i=>i.reveal===1), motion:p.motion,
+                palette:root.paletteIsCurrent || (!root.follow && !engine.busy),
+                primary:space?.name==="1" && marks.some(i=>i.spaceKey===space.id && i.space.active),
+                second:space?.name==="2" && marks.some(i=>i.spaceKey===space.id && i.space.active),
+                phase:s.phase, outputs:s.outputs.length, spaces:s.spaces.length, windows:s.windows.length,
+                live:root.desktopMode, editor:window.visible, expanded:root.expanded, overlay:settingsOverlay.visible,
+                restricted:!root.session && !root.jayServices && !ctx.canUseJay && !root.guard.canLock && !desktop.canLogout &&
+                    !root.notices.available && !desktop.clip.available && !desktop.capture.available &&
+                    !desktop.previewCapable && !lab.settings().ready && !lab.settings().loading,
+                seen:!!space && !!root.testBar?.workspaces.some(w=>w.id===space.id),
+                focused:!!space?.focused, active:a?.active===true,
+                first:a?.title==="Rascunho", renamed:a?.title==="Entardecer",
+                stable:!!a && a.id===firstId, paired:!!a && !!b && a.id!==b.id && a.title===b.title && !!a.appId && a.appId===b.appId && b.active,
+                matched:!!a && !!space && a.spaceId===space.id && a.outputIds.includes(root.output?.name),
+                empty:s.capabilities.observeWindows.state==="available" && !s.windows.length,
+                barReady:!!root.probeButton(root.testBar,"bar-button-settings")?.enabled,
+                ready:p.ready && !p.preparing && !p.saving && !p.conflicted && !m.busy,
+                error:!!p.error || m.failed, page:lab.page, edge:p.barEdge, lang:p.language,
+                screenGap:p.barScreenGap, windowGap:p.barWindowGap,
+                depth:p.barDepth, reservation:p.barReservation,
+                mixed:m.canApply && !!m.selected?.hasJay && !m.applyJay,
+                undo:m.canUndo && !m.undoBlocked, editable:m.active
+            })
+        }
+        function step(name:string):bool {
+            if (name==="watch-pill") {
+                root.trackedPill = root.probeButton(root.testBar,"workspace-indicator")
+                root.travelled = false
+                return !!root.trackedPill
+            }
+            if (name==="test-film" || name==="stop-film") {
+                const start=name==="test-film"
+                const opt=Object.assign({},root.profile.deviceOptions)
+                if (start) {
+                    opt.videoWallpaperEnabled=true
+                    opt.videoWallpaperPath=Quickshell.env("HOME")+"/Vídeo de teste #1.webm"
+                } else {
+                    delete opt.videoWallpaperEnabled
+                    delete opt.videoWallpaperPath
+                }
+                root.profile.deviceOptions=opt
+                root.profile.reduceMotion=!start
+                return true
+            }
+            if (name==="native-read" || name==="test-protected-default") {
+                const editor=lab.nativeEditor
+                if (!editor?.hyprland || !editor.ready || editor.modified) return false
+                if (name==="native-read") editor.request("read")
+                else {
+                    editor.change("input_scroll_method","edge",true)
+                    if (editor.modified) return false
+                }
+                return true
+            }
+            if (name==="draft-mapped-choices") {
+                const editor=lab.nativeEditor
+                if (!editor?.hyprland || !editor.ready || editor.modified) return false
+                editor.change("decoration_blur_variant","aurora",true)
+                editor.change("input_accel_profile","flat",true)
+                editor.change("input_scroll_method","edge",true)
+                editor.change("touchpad_tap_button_map","lmr",true)
+                return true
+            }
+            if (name==="draft-aurora" || name==="undo-aurora") {
+                const editor=lab.nativeEditor
+                if (!editor?.hyprland || !editor.ready || editor.group.id!=="effects") return false
+                if (name==="draft-aurora") editor.change("decoration_blur_variant","aurora",true)
+                else if (editor.history.length && editor.selectedBlur==="aurora") editor.undoDraft()
+                else return false
+                return true
+            }
+            if (name==="dock-show" || name==="dock-hide") {
+                root.profile.dockMode=name==="dock-show"?"fixed":"off"
+                return true
+            }
+            if (name==="open-board") {
+                if (desktop.page || desktop.presented) return false
+                desktop.open("workspace-overview",false)
+                return true
+            }
+            if (name==="board-1" || name==="board-2") {
+                const space=root.compositor.snapshot.spaces.find(s=>s.name===name.slice(-1))
+                const tile=root.probeButton(desktop.currentMenu,"workspace-"+space?.id)
+                if (!tile?.visible || !tile.actionable || tile.active || desktop.retreat>.001) return false
+                return events.mouseClick(tile,tile.width/2,14,Qt.LeftButton,Qt.NoModifier,5)
+            }
+            if (name==="board-other") {
+                const win=root.compositor.snapshot.windows.find(w=>!w.active)
+                const button=root.probeButton(desktop.currentMenu,"workspace-window-"+win?.id)
+                return !!button?.allowed && desktop.retreat<.001 && root.hit(button)
+            }
+            if (name==="dock-other") return root.hit(root.inactiveDockItem(root.testDock))
+            if (name==="area-1" || name==="area-2") {
+                const group=root.probeButton(root.testBar,"workspace-strip")
+                const item=Array.from(group?.children || []).find(w=>w.spaceKey!==undefined && w.space?.name===name.slice(-1))
+                return !!item?.visible && !item.space.active && root.hit(item)
+            }
+            if (name==="selected-card") {
+                const item=root.selectedCard(desktop.probeOverlay)
+                return !!item && desktop.page==="windows" && root.hit(item)
+            }
+            if (name==="release-tab" && desktop.page==="windows") return events.keyRelease(Qt.Key_Tab,Qt.NoModifier,5)
+            if (name==="release-alt" && desktop.page==="windows") return events.keyRelease(Qt.Key_Alt,Qt.NoModifier,5)
+            if (desktop.recording && lab.nativeEditor?.shortcut) {
+                if (name==="conflict") return events.keyClick(Qt.Key_F12,Qt.ControlModifier,5)
+                if (name==="next") return events.keyClick(Qt.Key_Tab,Qt.AltModifier,5)
+                if (name==="previous") return events.keyClick(Qt.Key_Tab,Qt.AltModifier|Qt.ShiftModifier,5)
+            }
+            if (name==="retry") return root.hit(root.probeButton(lab,"session-reconnect"))
+            if (name==="timer") { root.desk.modify(1,"switch"); return true }
+            if (name==="reset-timer") { root.desk.modify(1,"reset"); return true }
+            if (name==="quit-ui" && root.compositor.recoveryPreview && !root.expanded) {
+                Qt.callLater(Qt.quit)
+                return true
+            }
+            if (name==="secondary") {
+                const bar=root.testBars.find(b=>b?.output?.name==="WAYLAND-2")
+                const button=root.probeButton(bar,"bar-button-settings")
+                return root.hit(button)
+            }
+            if (name==="bind-test") return events.keyClick(Qt.Key_P,Qt.ControlModifier|Qt.ShiftModifier,5)
+            if (name==="esc") return events.keyClick(Qt.Key_Escape,Qt.NoModifier,5)
+            if (name.startsWith("display-")) return root.hit(root.probeButton(lab.Controls.Overlay.overlay,name))
+            if (name.startsWith("option-")) {
+                const target=root.probeButton(lab.Controls.Overlay.overlay,name) ?? root.probeButton(lab,name)
+                if (target) return root.hit(target)
+                const menu=root.probeButton(lab,"option-menu-"+name.split("-")[1])
+                if (menu && !menu.popup.visible) root.hit(menu)
+                return false // Retry on the next event turn, when the popup has delegates.
+            }
+            if (name.startsWith("native-") || name.startsWith("toggle-") ||
+                    name.startsWith("bind-") || name==="hyprland-tab") return root.hit(root.probeButton(lab,name))
+            if (name==="bar-shape") return root.hit(root.probeButton(lab,"bar-tab-1"))
+            if (name==="screen-gap" || name==="window-gap") {
+                const outer=name==="screen-gap"
+                const s=root.probeButton(lab,outer?"bar-slider-barScreenGap":"bar-slider-barWindowGap")
+                if (!s?.enabled || !s.handle || s.availableWidth<64) return false
+                const value=outer ? 4 : 19
+                const x=s.leftPadding+s.handle.width/2+(s.availableWidth-s.handle.width)*(value-s.from)/(s.to-s.from)
+                return events.mouseClick(s,x,s.height/2,Qt.LeftButton,Qt.NoModifier,5)
+            }
+            if (name==="collect") { gc(); return true }
+            const m=root.profiles
+            if (["material","breeze","apple","yaru","fluent"].includes(name)) {
+                if (lab.page==="hyprland") root.profile.barTheme=name
+                root.profile.settingsTheme=name
+                return true
+            }
+            if (name==="motion" || name==="quiet") { root.profile.reduceMotion=name==="quiet"; return true }
+            if (name==="close") { root.expanded=false; return true }
+            if (name==="bar" || name==="profiles") return root.hit(root.probeButton(lab,name+"-tab"))
+            if (name==="load" && m.active && !m.busy && !m.pendingRefresh) {
+                m.inspect(Quickshell.env("HOME")+"/fixture.json",false); return true
+            }
+            if (name==="apply" && m.canApply && m.selected?.hasJay && !m.applyJay) return root.hit(root.probeButton(lab,"profile-apply"))
+            const item=name==="session" ? root.probeButton(lab,"session-tab") :
+                name==="all" ? root.probeButton(lab,"filter-space-0") :
+                name==="filter" ? root.probeButton(lab,"filter-space-1") :
+                name==="gear" ? root.probeButton(root.testBar,"bar-button-settings") :
+                name==="undo" ? root.probeButton(lab,"profile-undo") :
+                ["top","right","left","bottom"].includes(name) ? root.probeButton(lab,"bar-edge-"+name) : null
+            return root.hit(item)
+        }
+    }

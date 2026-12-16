@@ -1,0 +1,103 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtTest
+import Quickshell
+import Quickshell.Io
+
+// Test-only desktop surface. Launcher and the app-dispatch functions come
+// from the tested revision. No native lock or compositor is attached.
+Scope {
+    id:root
+    property string marker:""
+    readonly property bool uiHealthy:I18n.code==="en" && profile.menu.length===4 &&
+        profile.menu[1]?.name==="Apps" && ["Favorites","Pinned · B"].includes(marker) && profile.apps.length===1 &&
+        profile.apps[0].id==="app:local.ananta.Scratch" && win.visible && win.width===1920 && win.height===1080
+    readonly property bool canDetach:!controller.page
+    function label(item:var):string {
+        if (!item.visible) return ""
+        if (item.text==="Favorites" || item.text==="Pinned · B" || item.text==="Incompleta") return item.text
+        for (const child of item.children || []) {
+            const hit=label(child)
+            if (hit) return hit
+        }
+        return ""
+    }
+    Timer {
+        interval:40;running:true;repeat:true
+        onTriggered:root.marker=root.label(menu)
+    }
+    FileView {
+        id:personal
+        path:Quickshell.env("XDG_STATE_HOME")+"/jay-preview/shell.json"
+        onLoaded:{ root.localSettings=JSON.parse(text()); I18n.language=root.localSettings.language }
+    }
+    property var localSettings:({})
+    QtObject {
+        id:profile
+        readonly property var host:({tools:{},guard:{locked:false,secure:false},compositor:{},info:()=>null})
+        readonly property var setup:({})
+        readonly property var slots:["app:local.ananta.Scratch","apps","settings","dashboard"]
+        readonly property int count:4
+        readonly property int size:root.localSettings.size || 100
+        readonly property int angle:root.localSettings.angle || 0
+        readonly property bool labels:true
+        readonly property bool motion:false
+        readonly property bool colorful:false
+        readonly property bool showHints:true
+        function millis(n:int):int {return 0}
+        // PRODUCTION_APP_RESOLVER
+    }
+    QtObject {
+        id:colors
+        property string family:"Noto Sans"
+        property string symbolFamily:"Noto Sans"
+        property color accent:"#eab9f3"
+        property color accentText:"#201229"
+        property color ink:"#f0ebfa"
+        property color secondary:"#d1c2fa"
+        property color tertiary:"#ffd0c5"
+        property color base:"#3f253f"
+        property color faint:"#ccc3dc"
+        property color chip:"#423543"
+        property color panelColor:"#241528"
+        property int curve:22
+    }
+    QtObject {
+        id:controller
+        readonly property bool recording:false
+        readonly property var services:({desktop:false})
+        readonly property var prefs:profile
+        readonly property var host:profile.host
+        readonly property LauncherSearch finder:LauncherSearch { tools:controller }
+        readonly property var theme:colors
+        readonly property var utilities:[]
+        readonly property real retreat:0
+        property string page:""
+        property string error:""
+        function dismiss():void { page="" }
+        // PRODUCTION_DISPATCH
+    }
+    TestEvent { id:input }
+    Window {
+        id:win
+        width:1920;height:1080;visible:true
+        Launcher {
+            id:menu;tools:controller;anchors.fill:parent;focus:true
+            Keys.onPressed:e=>{e.accepted=true;menu.press(e)}
+        }
+    }
+    function ponte():string {return String(Quickshell.processId)}
+    function abrir():string {
+        if (!root.uiHealthy || menu.choices[0]?.id!=="app:local.ananta.Scratch" ||
+                menu.choices[0]?.entry?.id!=="local.ananta.Scratch") return "blocked"
+        controller.page="menu"
+        menu.forceActiveFocus()
+        input.keyClick(Qt.Key_1,Qt.NoModifier,1)
+        return controller.page ? "failed" : "requested"
+    }
+    function estadoTeste():string {
+        return JSON.stringify({label:root.marker,healthy:root.uiHealthy,idle:root.canDetach,
+            count:profile.apps.length,pid:Quickshell.processId,angle:profile.angle,size:profile.size})
+    }
+}

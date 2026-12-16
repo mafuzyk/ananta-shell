@@ -1,0 +1,567 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls as Controls
+import QtQuick.Effects
+import Quickshell
+import "WorkspaceView.js" as WorkspaceView
+
+// The same input remains focused as the grid yields to apps and calculations.
+Item {
+    id: view
+    required property var tools
+    readonly property var theme: tools.theme
+    readonly property var prefs: tools.prefs
+    readonly property var host: tools.host
+    // The settings illustration reuses the layout, with no keyboard, workspace
+    // events, tree queries or image requests from the preview.
+    property bool sample: false
+    enabled: !sample
+    readonly property bool opened: !sample && visible && tools.contentPage==="menu" && !tools.recording
+    readonly property real retreat: sample ? 0 : tools.retreat
+    readonly property int columns: prefs.overviewGrid==="2x5" ? 2 : prefs.overviewGrid==="10x1" ? 10 : 5
+    // Hyprland only lists existing workspaces. Size the board to those rows.
+    readonly property int shown: layout.fromSnapshot ? Math.max(1,Math.min(10,names.length-offset)) : 10
+    readonly property int columnCount: Math.min(columns,shown)
+    readonly property int rowCount: Math.ceil(shown/columnCount)
+    readonly property bool dark: prefs.panelTone==="dark"
+    readonly property real k: Math.max(.82,Math.min(1.65,Math.min(width/1920,height/1080)*prefs.size/100))
+    readonly property color shell: Qt.alpha(dark ? "#000000" : Qt.darker(theme.base,1.52),
+        prefs.panelAlpha/100*(prefs.panelTone==="glass"?.85:1))
+    readonly property color tile: dark ? "#0b0b0b" : Qt.tint(theme.base,"#06000000")
+    readonly property color accent: theme.accent
+    readonly property real roundness: prefs.panelCurve==="square"?5:prefs.panelCurve==="soft"?17:32
+    readonly property int pad: Math.round(10*k)
+    readonly property int gap: Math.round(5*k)
+    readonly property int posY: cap.y+cap.height+Math.round(20*k)
+    readonly property int cellW: {
+        const usableWidth=Math.min(width-2*pad,width*.922*prefs.size/100)
+        const usableHeight=height-posY-4*pad-42
+        const horizontal=(usableWidth-2*pad-(columnCount-1)*gap)/columnCount
+        const vertical=(usableHeight-(rowCount-1)*gap)/rowCount/.541
+        return Math.max(16,Math.floor(Math.min(horizontal,vertical,layout.fromSnapshot ? 390*k : horizontal)))
+    }
+    readonly property var metrics: WorkspaceView.boardMetrics(
+        layout.hyprlandSpaces.slice(offset,offset+shown),layout.hyprlandWindows,k,cellW,
+        (height-posY-4*pad-42-(rowCount-1)*gap)/rowCount)
+    readonly property int cellH: layout.fromSnapshot ? metrics.height : Math.round(cellW*.541)
+    readonly property int corner: Math.max(0,Math.min(board.radius-pad,cellH*.23))
+    readonly property bool listing: showApps || !!query.trim()
+    readonly property string query: edit.text
+    readonly property int selected: listing ? cursorIndex : slot
+    readonly property int offset: Math.floor(slot/10)*10
+    readonly property var names: layout.names
+    readonly property string workspace: layout.current
+    readonly property int tileCount: layout.tileCount
+    readonly property int frameCount: layout.frameCount
+    readonly property int kept: layout.retained
+    readonly property string issue: tools.error ? I18n.message(tools.error) : (layout.issue || layout.statusText)
+    property int slot: 0
+    property int cursorIndex: 0
+    property bool showApps: false
+    property bool moved: false
+    readonly property var matches: {
+        if (!opened || !listing) return []
+        // Preserve the original workspace launcher's > application prefix.
+        const key=query.trim()
+        if (key.startsWith(">")) return tools.finder.applications(key.slice(1).trim())
+        if (key) return tools.finder.search(query)
+        const pins=prefs.menu.filter(p=>!p.missing && !["blank","apps"].includes(p.id))
+        return pins.concat(prefs.apps.filter(a=>!pins.some(p=>p.entry?.id===a.entry?.id)))
+    }
+    function enter():void { if (opened) edit.forceActiveFocus() }
+    function reset():void {
+        moved=false
+        slot=Math.max(0,layout.currentIndex)
+        cursorIndex=0
+        edit.clear()
+        showApps=false
+        if (opened) Qt.callLater(view.enter)
+    }
+    function openApps():void {
+        edit.clear()
+        showApps=true
+        cursorIndex=0
+        Qt.callLater(view.enter)
+    }
+    function choose(index:int):void {
+        if (!opened) return
+        if (!listing) {
+            if (layout.hyprland) layout.selectSpace(index)
+            else layout.activate(names[index] || "")
+            return
+        }
+        const choice=matches[index]
+        if (!choice) return
+        tools.finder.activate(choice,true)
+    }
+    function go(index:int):void {
+        const size=listing?matches.length:names.length
+        if (!size) return
+        index=(index%size+size)%size
+        if (listing) {
+            cursorIndex=index
+            results.positionViewAtIndex(index,ListView.Contain)
+        } else {
+            moved=true
+            layout.issue=""
+            slot=index
+        }
+    }
+    function back():void {
+        if (listing) {edit.clear(); showApps=false; tools.error=""; enter()}
+        else tools.dismiss()
+    }
+    function handle(e:var):bool {
+        const key=e.key, ctrl=e.modifiers&Qt.ControlModifier
+        if (key===Qt.Key_Escape) back()
+        else if (key===Qt.Key_Comma && ctrl) tools.action("customize",true)
+        else if (key===Qt.Key_Return || key===Qt.Key_Enter || (!listing && key===Qt.Key_Space)) choose(selected)
+        else if (key===Qt.Key_Tab || key===Qt.Key_Backtab)
+            go(selected+(key===Qt.Key_Backtab || e.modifiers&Qt.ShiftModifier?-1:1))
+        else if (key===Qt.Key_Up || key===Qt.Key_Down) go(selected+(key===Qt.Key_Up?-1:1)*(listing || rowCount===1 ? 1 : columnCount))
+        else if (key===Qt.Key_PageDown || key===Qt.Key_PageUp)
+            go(selected+(key===Qt.Key_PageDown?1:-1)*(listing?Math.max(1,Math.floor(results.height/rows.rowH)):10))
+        else if (!listing && key===Qt.Key_Right) go(slot+1)
+        else if (!listing && key===Qt.Key_Left) go(slot-1)
+        else if (!listing && key===Qt.Key_Home) go(0)
+        else if (!listing && key===Qt.Key_End) go(names.length-1)
+        else if (ctrl && key>=Qt.Key_0 && key<=Qt.Key_9 && !listing) choose(key===Qt.Key_0?9:key-Qt.Key_1)
+        else return false
+        return true
+    }
+    function press(e:var):void {
+        if (handle(e)) return
+        if (!edit.activeFocus) {
+            enter()
+            if (e.text && !(e.modifiers&(Qt.ControlModifier|Qt.MetaModifier|Qt.AltModifier))) edit.insert(edit.cursorPosition,e.text)
+        }
+    }
+    // Loaders may set visible before the input and workspace list exist.
+    property bool initialized:false
+    Component.onCompleted:{ initialized=true; reset() }
+    onOpenedChanged:if (initialized) reset()
+    onWorkspaceChanged: if (initialized && opened && !moved && names) slot=Math.max(0,layout.currentIndex)
+    onNamesChanged: if (initialized && slot>=names.length) slot=0
+    onQueryChanged:{
+        cursorIndex=0
+        results.positionViewAtBeginning()
+        if (query) tools.error=""
+    }
+    onMatchesChanged: if (cursorIndex>=matches.length) cursorIndex=0
+    WorkspaceMap {
+        id:layout
+        tools:view.tools
+        viewing:view.opened && !view.listing
+        offset:view.offset
+        sample:view.sample
+    }
+    Connections {
+        target:layout
+        function onCurrentIndexChanged():void {
+            if (view.initialized && view.opened && !view.moved) view.slot=Math.max(0,layout.currentIndex)
+        }
+    }
+    component Label: DeskLabel {theme:view.theme}
+    component Button: Controls.AbstractButton {
+        padding:0;focusPolicy:Qt.NoFocus;hoverEnabled:true
+        Accessible.name:text
+        background:null
+        Controls.ToolTip.visible:view.prefs.showHints && hovered && !!text
+        Controls.ToolTip.text:text
+        Controls.ToolTip.delay:675
+    }
+    component Action:Button {
+        id:act
+        required property string symbol
+        width:Math.round(42*view.k);height:width
+        anchors.verticalCenter:parent.verticalCenter
+        background: Rectangle {radius:width/2;color:act.hovered?view.theme.chip:"transparent"}
+        contentItem:Label {glyph:act.symbol;size:Math.round(21*view.k);color:act.hovered?view.accent:view.theme.ink;scale:act.down?.86:1}
+    }
+    MouseArea {
+        anchors.fill:parent
+        acceptedButtons:Qt.LeftButton|Qt.RightButton
+        onClicked:view.tools.dismiss()
+    }
+    Rectangle {
+        id:cap
+        anchors.horizontalCenter:parent.horizontalCenter
+        y:Math.round((9-12*view.retreat)*view.k)
+        width:Math.min(view.width-2*view.pad,Math.round((view.listing?508:365)*view.k))
+        height:Math.round(56*view.k)
+        color:view.shell; radius:Math.min(height/2,view.roundness*view.k)
+        Behavior on width { NumberAnimation { duration:view.prefs.millis(175);easing.type:Easing.OutCubic } }
+        MouseArea {anchors.fill:parent;onClicked:view.enter()}
+        Button {
+            id:search
+            objectName:"space-apps"
+            x:view.pad;anchors.verticalCenter:parent.verticalCenter
+            height:Math.round(39*view.k);width:height
+            text:view.listing ? I18n.t("Voltar aos espaços") : I18n.t("Mostrar aplicativos")
+            onClicked:if (view.listing) view.back();else view.openApps()
+            background:Petal {
+                lobes:8;depth:.044
+                tone:search.hovered?view.accent:Qt.tint("#191821",Qt.alpha(view.accent,.17))
+            }
+            contentItem:Label {
+                glyph:view.listing?"arrow_back":"search";size:Math.round(21*view.k)
+                color:search.hovered?view.theme.accentText:view.theme.ink
+            }
+        }
+        Rectangle {
+            anchors.left:search.right;anchors.leftMargin:view.gap
+            anchors.right:actions.left;anchors.rightMargin:view.gap
+            anchors.verticalCenter:parent.verticalCenter
+            height:Math.round(40*view.k);radius:Math.min(height/2,cap.radius);color:view.tile
+            TextInput {
+                id:edit
+                objectName:"space-input"
+                anchors.fill:parent;anchors.leftMargin:Math.round(14*view.k);anchors.rightMargin:anchors.leftMargin
+                clip:true;selectByMouse:true;maximumLength:512
+                verticalAlignment:TextInput.AlignVCenter
+                selectionColor:view.accent;selectedTextColor:view.theme.accentText
+                color:view.theme.ink;font.family:view.theme.family;font.pixelSize:Math.max(13,Math.round(15*view.k))
+                Accessible.name:I18n.t("Buscar, calcular ou abrir")
+                Keys.onPressed:e=>e.accepted=view.handle(e)
+                Label {
+                    visible:!edit.text && !edit.preeditText;anchors.fill:parent
+                    text:edit.Accessible.name;size:edit.font.pixelSize;weight:440;color:Qt.alpha(view.theme.ink,.7)
+                }
+            }
+        }
+        Row {
+            id:actions
+            height:parent.height;anchors.right:parent.right;anchors.rightMargin:view.gap
+            Action {objectName:"space-wallpaper";symbol:"wallpaper";text:I18n.t("Papéis de parede");onClicked:view.tools.action("wallpaper",true)}
+            Action {objectName:"space-music";symbol:"music_note";text:I18n.t("Música");onClicked:view.tools.action("now",true)}
+        }
+    }
+    Rectangle {
+        id:board
+        objectName:"space-board"
+        visible:!view.listing && view.names.length>0
+        anchors.horizontalCenter:parent.horizontalCenter
+        y:view.posY+Math.round(12*view.retreat)
+        width:view.cellW*view.columnCount+(view.columnCount-1)*view.gap+2*view.pad
+        height:view.cellH*view.rowCount+(view.rowCount-1)*view.gap+2*view.pad
+        scale:1-.025*view.retreat
+        transformOrigin:Item.Top
+        color:view.shell;radius:Math.min(view.roundness*view.k,view.cellH*.25+view.pad)
+        MouseArea {anchors.fill:parent;onClicked:view.enter()}
+        WheelHandler {
+            enabled: !layout.fromSnapshot || view.names.length>1
+            onWheel:e=>{
+                const delta=e.angleDelta.y || e.angleDelta.x
+                if (delta) view.go(view.slot+(delta<0?1:-1))
+            }
+        }
+        Grid {
+            x:view.pad;y:view.pad;columns:view.columnCount;spacing:view.gap
+            Repeater {
+                model:board.visible ? view.names.slice(view.offset,view.offset+10) : []
+                Button {
+                    id:space
+                    required property int index
+                    required property string modelData
+                    readonly property int position:view.offset+index
+                    readonly property var row:layout.rowAt(position)
+                    readonly property string spaceKey:layout.keyAt(position)
+                    readonly property bool active:layout.hyprland ? !!row?.active : view.workspace===modelData
+                    readonly property bool picked: view.slot===position
+                    readonly property bool fromSnapshot: layout.fromSnapshot && !!row
+                    readonly property var boxes:fromSnapshot ? [] : layout.tiles.filter(t=>t.space===modelData)
+                    readonly property var nativeWindows:fromSnapshot && row ? layout.hyprlandWindows.filter(w=>w.spaceId===row.id) : []
+                    readonly property bool hasWindows:fromSnapshot ? nativeWindows.length>0 : boxes.length>0
+                    readonly property bool actionable:fromSnapshot ? layout.spaceActionable(position) : true
+                    readonly property var ws:fromSnapshot ? row : (layout.spaces.find(w=>w.name===modelData) || null)
+                    readonly property int r:Math.min(7*view.k,view.roundness)
+                    readonly property int edge:Math.max(r,view.corner)
+                    objectName:fromSnapshot ? "workspace-"+spaceKey : "workspace-"+modelData
+                    width:view.cellW;height:view.cellH
+                    Accessible.name:I18n.t("Espaço %1",[modelData])
+                    text:Accessible.name + " · " + Accessible.description + (view.offset===0 ? "  Ctrl+"+((index+1)%10) : "")
+                    Accessible.selected:picked
+                    Accessible.description: active ? I18n.t("Espaço atual") :
+                        fromSnapshot ? (actionable ? I18n.t("Ativar") : I18n.t("Indisponível")) :
+                        ws ? I18n.t("Ativar") : I18n.t("Criar e abrir")
+                    onClicked:view.choose(position)
+                    enabled:!layout.busy
+                    scale:down?.978:1
+                    Behavior on scale {NumberAnimation{duration:view.prefs.millis(90);easing.type:Easing.OutCubic}}
+                    background:Rectangle {
+                        topLeftRadius:space.index===0?space.edge:space.r
+                        topRightRadius:space.index===view.columnCount-1?space.edge:space.r
+                        bottomLeftRadius:space.index===(view.rowCount-1)*view.columnCount?space.edge:space.r
+                        bottomRightRadius:space.index===view.shown-1?space.edge:space.r
+                        color:space.hovered?Qt.tint(view.tile,Qt.alpha(view.accent,.09)):view.tile
+                        Behavior on color {ColorAnimation{duration:view.prefs.millis(110)}}
+                    }
+                    contentItem:Item {
+                        Label {
+                            visible:!space.hasWindows
+                            anchors.centerIn:parent
+                            width:parent.width-view.pad*2
+                            size:Math.round(Math.max(19,Math.min(46*view.k,view.cellH*.34)))
+                            color:space.hovered || (space.picked && view.moved) ? view.accent :
+                                Qt.alpha(view.theme.ink,space.ws && !space.active?.55:.23)
+                            horizontalAlignment:Text.AlignHCenter;weight:490
+                            text:space.modelData
+                        }
+                        Label {
+                            visible:space.fromSnapshot && space.hasWindows
+                            anchors.left:parent.left;anchors.top:parent.top
+                            anchors.leftMargin:Math.round(view.metrics.pad*1.6)
+                            width:Math.max(0,parent.width-2*anchors.leftMargin)
+                            height:view.metrics.header
+                            size:Math.max(11,Math.round(13*view.k));weight:600
+                            color:space.active ? view.accent : Qt.alpha(view.theme.ink,.82)
+                            horizontalAlignment:Text.AlignLeft
+                            text:view.metrics.dense ? space.modelData : I18n.t("Espaço %1",[space.modelData])
+                        }
+                        Item {
+                            id:windows
+                            visible:!space.fromSnapshot
+                            anchors.fill:parent
+                            anchors.margins:Math.round(3*view.k)
+                            Repeater {
+                                model:space.boxes.slice(-32)
+                                Rectangle {
+                                    id:mini
+                                    required property var modelData
+                                    readonly property var win:modelData.win
+                                    readonly property string previous:layout.lastImage(modelData)
+                                    readonly property var entry: modelData.app ? DesktopEntries.heuristicLookup(modelData.app) : null
+                                    readonly property string icon:entry?.icon ? view.host.iconUrl(entry.icon) : view.host.appIconUrl(modelData.app)
+                                    x:Math.round(modelData.x*windows.width);y:Math.round(modelData.y*windows.height)
+                                    width:Math.max(1,Math.round((modelData.x+modelData.w)*windows.width)-x-1)
+                                    height:Math.max(1,Math.round((modelData.y+modelData.h)*windows.height)-y-1)
+                                    radius:Math.min(11*view.k,width*.12,height*.12)
+                                    clip:true
+                                    color:Qt.tint("#141319",Qt.alpha(view.accent,win?.activated?.18:.068))
+                                    Rectangle {
+                                        id:matte
+                                        visible:false;anchors.fill:parent
+                                        radius:mini.radius
+                                        layer.enabled:frame.visible
+                                        layer.smooth:true
+                                    }
+                                    Image {
+                                        id:frame
+                                        objectName:"workspace-frame"
+                                        anchors.fill:parent
+                                        source:mini.previous || layout.imageFor(mini.win)
+                                        layer.enabled:visible
+                                        layer.effect:MultiEffect {autoPaddingEnabled:false;maskEnabled:true;maskSource:matte}
+                                        cache:false;asynchronous:false;retainWhileLoading:false
+                                        fillMode:Image.PreserveAspectCrop
+                                        visible:status===Image.Ready
+                                        Accessible.ignored:true
+                                    }
+                                    Column {
+                                        width:parent.width;anchors.centerIn:parent;spacing:view.gap
+                                        visible:!frame.visible
+                                        Item {
+                                            visible:!view.prefs.titleOnly && width>=10
+                                            width:Math.min(40*view.k,mini.width*.53,mini.height*.5);height:width
+                                            anchors.horizontalCenter:parent.horizontalCenter
+                                            Image {
+                                                id:small
+                                                anchors.fill:parent;source:mini.icon
+                                                sourceSize:Qt.size(80,80);fillMode:Image.PreserveAspectFit
+                                            }
+                                            Label {
+                                                anchors.centerIn:parent;visible:small.status!==Image.Ready
+                                                glyph:"web_asset";size:Math.max(1,parent.width*.8);color:view.accent
+                                            }
+                                        }
+                                        Label {
+                                            anchors.horizontalCenter:parent.horizontalCenter
+                                            width:Math.max(0,parent.width-10)
+                                            visible:width>=23 && mini.height>=38 && (view.prefs.labels || view.prefs.titleOnly)
+                                            text:mini.modelData.title || mini.modelData.app || I18n.t("Janela")
+                                            size:Math.max(11,Math.round(13*view.k));weight:550
+                                            horizontalAlignment:Text.AlignHCenter
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Flickable {
+                            id:nativeWindowsBox
+                            contentHeight:nativeList.implicitHeight
+                            contentWidth:width
+                            boundsBehavior:Flickable.StopAtBounds
+                            interactive:contentHeight>height
+                            Controls.ScrollBar.vertical: Controls.ScrollBar {}
+                            visible:space.fromSnapshot
+                            anchors.fill:parent
+                            anchors.leftMargin:view.metrics.pad;anchors.rightMargin:view.metrics.pad
+                            anchors.topMargin:view.metrics.header
+                            anchors.bottomMargin:view.metrics.pad
+                            clip:true
+                            Column {
+                                id:nativeList
+                                width:parent.width
+                                spacing:view.metrics.gap
+                                Repeater {
+                                    model:space.nativeWindows
+                                    Controls.AbstractButton {
+                                        id:winRow
+                                        required property var modelData
+                                        readonly property var entry:modelData.appId ? DesktopEntries.heuristicLookup(modelData.appId) : null
+                                        readonly property string iconSource:entry?.icon ? view.host.iconUrl(entry.icon) : view.host.appIconUrl(modelData.appId)
+                                        readonly property bool allowed:layout.windowActionable(modelData)
+                                        objectName:"workspace-window-"+modelData.id
+                                        width:nativeList.width
+                                        height:view.metrics.row
+                                        padding:0;focusPolicy:Qt.NoFocus;hoverEnabled:true
+                                        Accessible.name:modelData.title || modelData.appId || I18n.t("Janela")
+                                        Accessible.description:modelData.active ? I18n.t("Em foco") :
+                                            allowed ? I18n.t("Ativar janela") : I18n.t("Indisponível")
+                                        Accessible.selected:modelData.active
+                                        onClicked:layout.focusWindow(modelData)
+                                        background:Rectangle {
+                                            radius:Math.min(11*view.k,height/2)
+                                            color:winRow.hovered?Qt.alpha(view.accent,.16):modelData.active?Qt.alpha(view.accent,.11):"transparent"
+                                            border.width:modelData.active?1:0
+                                            border.color:Qt.alpha(view.accent,.55)
+                                        }
+                                        contentItem:Item {
+                                            Image {
+                                                id:winIcon
+                                                anchors.left:parent.left;anchors.leftMargin:Math.round(4*view.k)
+                                                anchors.verticalCenter:parent.verticalCenter
+                                                width:Math.min(Math.round(19*view.k),parent.height-2);height:width
+                                                source:winRow.iconSource
+                                                sourceSize:Qt.size(32,32);fillMode:Image.PreserveAspectFit
+                                                asynchronous:true
+                                            }
+                                            Label {
+                                                visible:winIcon.status!==Image.Ready
+                                                anchors.verticalCenter:parent.verticalCenter
+                                                anchors.horizontalCenter:winIcon.horizontalCenter
+                                                glyph:"web_asset";size:winIcon.width;color:view.accent
+                                            }
+                                            Label {
+                                                anchors.left:winIcon.right;anchors.leftMargin:Math.round(4*view.k)
+                                                anchors.right:parent.right;anchors.rightMargin:Math.round(5*view.k)
+                                                anchors.verticalCenter:parent.verticalCenter
+                                                text:winRow.Accessible.name
+                                                size:Math.max(11,Math.round(14*view.k));weight:520
+                                                color:modelData.active?view.theme.ink:Qt.alpha(view.theme.ink,.82)
+                                                horizontalAlignment:Text.AlignLeft
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle {
+                            visible:!space.fromSnapshot && space.boxes.some(t=>!!layout.lastImage(t))
+                            width:Math.round(22*view.k);height:width;radius:width/2
+                            anchors {bottom:parent.bottom;right:parent.right;margins:view.gap}
+                            color:"#d0000000"
+                            Label {anchors.centerIn:parent;glyph:"history";size:Math.round(15*view.k);color:view.theme.ink}
+                            Accessible.name:I18n.t("Última prévia deste espaço")
+                            Accessible.role:Accessible.Graphic
+                        }
+                        Rectangle {
+                            anchors.fill:parent
+                            topLeftRadius:space.index===0?space.edge:space.r
+                            topRightRadius:space.index===view.columnCount-1?space.edge:space.r
+                            bottomLeftRadius:space.index===(view.rowCount-1)*view.columnCount?space.edge:space.r
+                            bottomRightRadius:space.index===view.shown-1?space.edge:space.r
+                            color:"transparent"
+                            border.width:space.picked || space.hovered ? Math.max(2,Math.round(2*view.k)):space.active || space.ws?.urgent?1:0
+                            border.color:space.ws?.urgent ? view.theme.tertiary : Qt.alpha(view.accent,space.picked?1:space.hovered?.76:.46)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Rectangle {
+        id:rows
+        readonly property int rowH:Math.round(62*view.k)
+        objectName:"space-results"
+        visible:view.listing
+        x:Math.round((parent.width-width)/2);y:view.posY
+        width:Math.min(parent.width-2*view.pad,Math.round(573*view.k))
+        height:view.pad*2+Math.min(Math.max(1,view.matches.length)*rowH,rowH*8,view.height-y-2*view.pad)
+        color:view.shell;radius:Math.min(view.roundness*view.k,27*view.k)
+        MouseArea { anchors.fill:parent;onClicked:view.enter() }
+        Label {
+            anchors.centerIn:parent
+            visible:!view.matches.length;size:Math.round(15*view.k);color:view.theme.secondary
+            text:I18n.t("Nenhum resultado")
+        }
+        ListView {
+            id:results
+            anchors.fill:parent;anchors.margins:view.pad;clip:true
+            boundsBehavior:Flickable.StopAtBounds
+            model:view.matches
+            currentIndex:view.cursorIndex
+            Controls.ScrollBar.vertical:Controls.ScrollBar {}
+            delegate:Button {
+                id:result
+                required property int index
+                required property var modelData
+                readonly property bool chosen:index===view.cursorIndex
+                readonly property color ink:chosen?view.theme.accentText:view.theme.ink
+                readonly property string label:modelData.name
+                objectName:"space-result-"+index
+                width:results.width; height:rows.rowH
+                Accessible.name:label;Accessible.selected:chosen
+                onClicked:view.choose(index)
+                background:Rectangle {
+                    radius:Math.min(rows.radius,16*view.k)
+                    color:result.chosen?view.accent:result.hovered?view.theme.chip:"transparent"
+                }
+                contentItem:Item {
+                    Item {
+                        x:Math.round(13*view.k);width:Math.round(32*view.k);height:width;anchors.verticalCenter:parent.verticalCenter
+                        Image {
+                            id:art
+                            source: {
+                                const icon=result.modelData.entry?.icon
+                                if (!icon || (result.modelData.match && !view.prefs.colorful)) return ""
+                                return view.host.iconUrl(icon)
+                            }
+                            anchors.fill:parent;sourceSize:Qt.size(88,88);fillMode:Image.PreserveAspectFit
+                        }
+                        Label {
+                            anchors.centerIn:parent;visible:art.status!==Image.Ready
+                            color:result.ink;size:Math.round(25*view.k);glyph:result.modelData.symbol || "apps"
+                        }
+                    }
+                    Label {
+                        x:Math.round(60*view.k);height:parent.height;width:Math.max(0,note.x-x-view.pad)
+                        text:result.label;color:result.ink;size:Math.round((result.modelData.kind==="copy"?20:16)*view.k)
+                        weight:result.chosen?650:500
+                    }
+                    Label {
+                        id:note
+                        anchors.right:parent.right;anchors.rightMargin:2*view.pad
+                        width:Math.min(implicitWidth,parent.width*.42)
+                        horizontalAlignment:Text.AlignRight
+                        height:parent.height;text:result.modelData.hint || ""
+                        color:result.ink;opacity:.75;size:Math.round(14*view.k)
+                    }
+                }
+            }
+        }
+    }
+    Rectangle {
+        anchors.horizontalCenter:parent.horizontalCenter
+        y:(view.listing?rows.y+rows.height:board.y+board.height)+view.pad
+        width:Math.min(parent.width-24,info.implicitWidth+32);height:40;radius:20
+        color:view.shell
+        visible:!view.sample && (!!view.issue || (!view.listing && view.names.length>10))
+        Label {
+            id:info;anchors.centerIn:parent;size:14
+            width:parent.width-24
+            horizontalAlignment:Text.AlignHCenter
+            text:view.issue || I18n.t("Página %1 de %2 · PgUp / PgDown",[1+view.offset/10,Math.ceil(view.names.length/10)])
+        }
+    }
+}

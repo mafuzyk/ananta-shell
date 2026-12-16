@@ -1,0 +1,49 @@
+
+    // Only present in the private video guest. Never expose file names over IPC.
+    property var testWallpaper: null
+    IpcHandler {
+        target: "film"
+        function capture(name: string): bool {
+            if (!["antes","debaixo","rodando","pausado"].includes(name)) return false
+            return root.testWallpaper.grabToImage(result => {
+                result.saveToFile("/proof/fundo-"+name+".png")
+            })
+        }
+        function state(): string {
+            const wall = root.testWallpaper
+            const film = wall?.children.find(c => c.objectName === "wallpaper-film")
+            const decoder = film?.testDecoder
+            return JSON.stringify({
+                time: Date.now(), fullscreen: !!wall?.fullscreen,
+                active: !!wall?.videoActive, discard: !!film?.discard,
+                staticReady: !!wall?.shown && wall.shown.toString() === wall.desired.toString(),
+                playing: !!film?.playing, ready: !!film?.ready, failed: !!film?.failed,
+                cache: !!film?.path.includes("/ananta/wallpapers/"),
+                webm: !!wall?.videoSource.endsWith(".webm"), preparing: !!wall?.pendingKey,
+                pause: wall?.setup.pauseVideoWhenFullscreen, quality: wall?.videoQuality,
+                loaded: !!decoder, frames: decoder?.testFrames || 0, position: film?.position || 0
+            })
+        }
+        function change(name: string): bool {
+            const p = root.profile
+            if (["low","balanced","high"].includes(name)) {
+                p.reduceMotion = false
+                p.deviceOptions = Object.assign({},p.deviceOptions,{
+                    videoWallpaperEnabled:true, videoWallpaperQuality:name,
+                    videoWallpaperPath:Quickshell.env("HOME")+"/Fundo de teste #2.mp4"
+                })
+            } else if (name === "disable") {
+                p.deviceOptions = Object.assign({},p.deviceOptions,{videoWallpaperEnabled:false})
+            } else if (name === "frame" || name === "autohide") {
+                p.dockMode = "hover"
+                p.showFrame = name === "frame"
+                p.frameSize = 8
+                p.tuning = Object.assign({},p.tuning,{
+                    barHide:name === "autohide", frameEnabled:false, screenCornersEnabled:false
+                })
+            } else if (name === "pause" || name === "continue") {
+                p.tuning = Object.assign({},p.tuning,{pauseVideoWhenFullscreen:name === "pause"})
+            } else return false
+            return true
+        }
+    }

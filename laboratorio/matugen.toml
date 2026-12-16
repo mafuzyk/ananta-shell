@@ -1,0 +1,5 @@
+[config]
+version_check = false
+caching = false
+
+[templates]

@@ -1,0 +1,431 @@
+"""Ananta's terminal installer. Uses only the Python standard library."""
+from __future__ import annotations
+
+import argparse
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import re
+import select
+import signal
+import sys
+import termios
+import textwrap
+import tty
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import install_packages as packages
+from install_packages import FEATURES, DEFAULT, InstallError, command_text
+import user_install
+
+VERSION = (HERE.parent / "VERSION").read_text().strip()
+ESC = "\x1b["
+PALETTE = {
+    "paper": "191822", "panel": "252333", "line": "655d79", "ink": "f4f0ff",
+    "muted": "c1bbd2", "violet": "ccb4ff", "rose": "ffb4c8", "green": "9ee6cd",
+    "warn": "ffce94", "selected": "241936",
+}
+MARK = ("▄▀▄  █▄ █  ▄▀▄  █▄ █  ▀█▀  ▄▀▄", "█▀█  █ ▀█  █▀█  █ ▀█   █   █▀█")
+
+
+def _rgb(name):
+    code = bytes.fromhex(PALETTE[name])
+    return ";".join(map(str, code))
+
+
+def _safe(value):
+    return "".join(c if c.isprintable() and ord(c) < 0x3000 else "?" for c in str(value))
+
+
+def _fit(value, width):
+    if width < 1:
+        return ""
+    return value.ljust(width) if len(value) <= width else value[:width - 1] + "…"
+
+
+def _package_lines(names, width):
+    """Keep package names intact and separators between names on the same line."""
+    line = ""
+    for name in names:
+        joined = line + "  ·  " + name if line else name
+        if line and len(joined) > width:
+            yield line
+            line = name
+        else:
+            line = joined
+    if line:
+        yield line
+
+
+class Canvas:
+    """Layout uses only single-cell glyphs. Styling never participates in wrapping."""
+
+    def __init__(self, width, height, color):
+        self.width = min(108, width)
+        self.height = min(27 if width >= 80 else 24, height)
+        self.color = color
+        self.lines = []
+
+    def paint(self, text, fg="ink", bg="paper", strong=False):
+        if not self.color:
+            return text
+        return f"{ESC}0;{'1;' if strong else ''}38;2;{_rgb(fg)};48;2;{_rgb(bg)}m{text}"
+
+    def line(self, *spans):
+        s = "".join(spans)
+        size = len(re.sub(r"\x1b\[[0-9;]*m", "", s))
+        self.lines.append(s + self.paint(" " * (self.width - size)))
+
+    def text(self, value, fg="ink", *, bg="paper", bold=False):
+        self.line(self.paint(_fit("  " + value, self.width), fg, bg, bold))
+
+    def blank(self):
+        self.line()
+
+    def header(self, system, review, action):
+        wide = self.width >= 68 and self.height >= 22
+        if wide:
+            self.blank()
+            for i, name in enumerate((action + "  /  " + VERSION, system)):
+                pad = self.width - len(MARK[i]) - len(name) - 4
+                self.line(self.paint("  " + MARK[i], ("rose", "violet")[i], strong=True),
+                          self.paint(" " * pad + name + "  ", ("ink", "muted")[i]))
+            self.blank()
+        else:
+            self.text(f"ANANTA   /   {system}   /   {action}", "violet", bold=True)
+        self.line(self.paint("  01  Recursos", "green" if review else "violet", strong=not review),
+                  self.paint("  ──  ", "line"),
+                  self.paint("02  Revisão", "violet" if review else "muted", strong=review),
+                  self.paint("  ──  03  Instalar" if self.width >= 50 else "", "muted"))
+        self.text("─" * (self.width - 4), "line")
+
+    def footer(self, text):
+        while len(self.lines) < self.height - 1:
+            self.blank()
+        self.text(text, "violet", bg="panel", bold=True)
+
+
+def feature_status(inv, key):
+    items = inv.packages({key})
+    if not items or inv.os_id == "nixos":
+        return ""
+    if any(p in inv.unavailable for p in items):
+        return "ver aviso"
+    count = sum(p not in inv.present for p in items)
+    return f"+{count}" if count else "pronto"
+
+
+def components(c, inv, selected, focus):
+    key = tuple(FEATURES)[focus]
+    package_list = inv.packages({key})
+    plan = inv.plan(selected)
+    side = c.width >= 80 and c.height >= 19
+    spacious = side and c.height >= 25
+    left = c.width // 2 if side else c.width
+    hint = FEATURES[key][1]
+    detail = []
+    if c.height >= 19:
+        count = f"{len(selected)} de {len(FEATURES)}"
+        c.line(c.paint("  " + _fit("Escolha os recursos", left - len(count) - 5), "ink", strong=True),
+               c.paint(count + "   ", "muted"),
+               c.paint("  " + FEATURES[key][0] if side else "", "violet", strong=True))
+        c.blank()
+    if side:
+        width = c.width - left - 5
+        detail = [(line, "ink") for line in textwrap.wrap(hint, width)]
+        detail.append(("", "muted"))
+        if inv.os_id == "nixos":
+            detail.append(("Módulo do NixOS", "green"))
+            if package_list:
+                detail += [(line, "muted") for line in _package_lines(package_list, width)]
+        elif not package_list:
+            detail.append(("Dependências manuais", "warn"))
+        else:
+            ready = sum(p in inv.present for p in package_list)
+            detail.append((f"{ready} de {len(package_list)} pacotes detectados",
+                           "green" if ready == len(package_list) else "warn"))
+            groups = (("warn", [p for p in package_list if p not in inv.present]),
+                      ("muted", [p for p in package_list if p in inv.present]))
+            for tone, names in groups:
+                if names:
+                    detail += [(line, tone) for line in _package_lines(names, width)]
+    n = 0
+    for index, (item, (name, _)) in enumerate(FEATURES.items()):
+        active = index == focus
+        fg, bg = ("selected", "violet") if active and c.color else ("ink", "panel")
+        state = "◆" if item == "base" else "●" if item in selected else "○"
+        label = (" › " if active else "   ") + state + "  " + name
+        right = "base" if item == "base" else feature_status(inv, item)
+        for gap in range(2 if spacious and index < len(FEATURES) - 1 else 1):
+            width = left - 5
+            if gap:
+                row = c.paint(" " * (width + 1))
+            else:
+                suffix = fg if active else "green" if right == "pronto" else "muted"
+                row = c.paint(_fit(label, width - len(right) - 1), fg, bg, active)
+                row += c.paint(" " + right + " ", suffix, bg, active)
+            spans = [c.paint("  "), row]
+            if side and n < len(detail):
+                value, tone = detail[n]
+                spans.append(c.paint("    " + value, tone, strong=tone in ("green", "warn")))
+            c.line(*spans)
+            n += 1
+    if not side and len(c.lines) + 3 < c.height:
+        c.blank()
+        for line in textwrap.wrap(hint, c.width - 4)[:c.height - len(c.lines) - 3]:
+            c.text(line, "muted")
+    if len(c.lines) + 3 < c.height:
+        c.blank()
+    if len(c.lines) + 1 < c.height:
+        count = len(plan["missing"])
+        status = f"{count} pacote" + ("s" if count != 1 else "") + " para baixar"
+        if inv.os_id == "nixos":
+            status = "NixOS usa um módulo de configuração"
+        elif not plan["packages"]:
+            status = "Instalação manual das dependências"
+        elif plan["blockers"]:
+            status = "Fora do catálogo  ·  " + ", ".join(plan["blockers"])
+        elif plan["unavailable"] and count == 0:
+            status = "Indisponível  ·  " + ", ".join(plan["unavailable"])
+        elif count == 0:
+            status = "Pacotes selecionados já disponíveis"
+        if len(c.lines) + 3 < c.height:
+            c.text("─" * (c.width - 4), "line")
+        c.text(status, "warn" if plan["unavailable"] else "green", bold=True)
+        if count and len(c.lines) + 1 < c.height and not plan["blockers"]:
+            c.text("  ·  ".join(plan["missing"]), "muted")
+    c.footer("↑↓  Mover    Espaço  Alternar    Enter  Revisar    Esc  Sair" if c.width >= 62
+             else "↑↓ Mover   Espaço Marcar   Enter →   Esc")
+
+
+def summary(plan, action):
+    rows = [("Recursos selecionados", "violet"),
+            ("  ·  ".join(FEATURES[k][0] for k in plan["features"]), "ink"),
+            ("", "ink"), (action + " nesta conta", "violet"),
+            ("Comando em ~/.local/bin/ananta-hyprland e três atalhos no menu de aplicativos.", "muted"),
+            ("A sessão atual e o próximo login continuam como estão.", "muted")]
+    if plan["unavailable"]:
+        rows.extend([("", "ink"), ("Fora do catálogo local", "warn"),
+                     (", ".join(plan["unavailable"]), "warn")])
+    if plan["blockers"]:
+        rows.append(("Disponibilize os pacotes indicados e tente de novo. Nenhum pacote será instalado.", "warn"))
+    elif plan["command"]:
+        rows.extend([("", "ink"), ("O gerenciador vai pedir confirmação", "green"), (command_text(plan), "ink")])
+    elif plan["distribution"] == "NixOS":
+        rows.append(("Use ./instalar --nix para gerar o módulo. Aplique-o antes de continuar.", "warn"))
+    elif plan["packages"] and not plan["unavailable"]:
+        rows.append(("Nenhum pacote para baixar.", "green"))
+    elif not plan["packages"]:
+        rows.append(("Sem gerenciador compatível. Confira as dependências com ./ananta-hyprland diagnostico.", "warn"))
+    return rows
+
+
+def draw(width, height, inv, selected, focus, review, scroll, action, color):
+    c = Canvas(width, height, color)
+    if width < 42 or height < 13:
+        for row in ("Ananta", "Amplie para 42 × 13.", "Esc para sair.")[:height]:
+            c.text(row, "violet")
+        return c.lines, 0
+    c.header(inv.name, review, action)
+    maximum = 0
+    if review:
+        plan = inv.plan(selected)
+        lines = [(line, tone) for value, tone in summary(plan, action)
+                 for line in textwrap.wrap(value, c.width - 5, break_on_hyphens=False) or [""]]
+        room = c.height - len(c.lines) - 2
+        maximum = max(0, len(lines) - room)
+        pos = min(scroll, maximum)
+        for line, tone in lines[pos:pos + room]:
+            c.text(line, tone)
+        if maximum:
+            c.text(f"↑↓  Rolar    {pos+1}–{min(len(lines),pos+room)} / {len(lines)}", "muted")
+        if plan["blockers"]:
+            c.footer("←  Voltar    Esc  Sair")
+        elif pos < maximum:
+            c.footer("↓  Ver todo o plano    ←  Voltar    Esc")
+        else:
+            c.footer("I  " + action + "    ←  Voltar    Esc  Sair")
+    else:
+        components(c, inv, selected, focus)
+    return c.lines, maximum
+
+
+@contextmanager
+def terminal():
+    fd = sys.stdin.fileno()
+    old = termios.tcgetattr(fd)
+
+    def interrupt(*_):
+        raise KeyboardInterrupt
+
+    previous = signal.signal(signal.SIGTERM, interrupt)
+    try:
+        tty.setcbreak(fd)
+        sys.stdout.write(ESC + "?1049h" + ESC + "?25l" + ESC + "?7l")
+        sys.stdout.flush()
+        yield fd
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+        termios.tcsetattr(fd, termios.TCSADRAIN, old)
+        sys.stdout.write(ESC + "0m" + ESC + "?7h" + ESC + "?25h" + ESC + "?1049l")
+        sys.stdout.flush()
+
+
+def _key(fd):
+    if not select.select([fd], [], [], .25)[0]:
+        return None
+    raw = os.read(fd, 1)
+    if not raw or raw in (b"\x03", b"\x04"):
+        return "q"
+    if raw != b"\x1b":
+        return raw.decode("ascii", errors="ignore").lower()
+    if not select.select([fd], [], [], .045)[0]:
+        return "q"
+    seq = os.read(fd, 1)
+    if seq not in (b"[", b"O") or not select.select([fd], [], [], .045)[0]:
+        return ""
+    seq += os.read(fd, 1)
+    return {b"[A": "k", b"[B": "j", b"[C": "right", b"[D": "left",
+            b"OA": "k", b"OB": "j", b"OC": "right", b"OD": "left"}.get(seq, "")
+
+
+def choose(inv, selected, action, color):
+    selected = set(selected)
+    focus, review, scroll = 1, False, 0
+    with terminal() as fd:
+        previous = None
+        while True:
+            width, height = os.get_terminal_size(fd)
+            state = (width, height, focus, review, scroll, frozenset(selected))
+            if state != previous:
+                lines, maximum = draw(width, height, inv, selected, focus, review, scroll, action, color)
+                scroll = min(scroll, maximum)
+                x, y = max(1, (width - 108) // 2 + 1), max(1, (height - len(lines)) // 2 + 1)
+                frame = "".join(f"{ESC}{y+i};{x}H{line}" for i, line in enumerate(lines))
+                backdrop = f"{ESC}48;2;{_rgb('paper')}m" if color else ""
+                sys.stdout.write(ESC + "0m" + backdrop + ESC + "2J" + frame + ESC + "0m")
+                sys.stdout.flush()
+                previous = state
+            key = _key(fd)
+            if key == "q":
+                return None
+            if key is None or width < 42 or height < 13:
+                continue
+            if review:
+                if key in ("left", "h", "\x7f"):
+                    review, scroll = False, 0
+                elif key in ("j", "\r", "\n", " "):
+                    scroll = min(maximum, scroll + (1 if key == "j" else 5))
+                elif key == "k":
+                    scroll = max(0, scroll - 1)
+                elif key == "i" and scroll == maximum and not inv.plan(selected)["blockers"]:
+                    return selected
+            elif key in ("j", "\t", "k"):
+                focus = (focus + (-1 if key == "k" else 1)) % len(FEATURES)
+            elif key == " " and focus:
+                selected.symmetric_difference_update({tuple(FEATURES)[focus]})
+            elif key in ("\r", "\n", "right", "l"):
+                review = True
+
+
+def nix_module(groups):
+    inv = packages.Inventory("nixos", frozenset(), frozenset(), frozenset())
+    names = inv.packages(groups)
+    return ("{ pkgs, ... }:\n{\n  environment.systemPackages = with pkgs; [\n    "
+            + "\n    ".join(names) + "\n  ];\n}")
+
+
+def perform(inv, groups, command, source=user_install.ROOT):
+    """The package manager owns its own transaction. Change the local pin only afterwards."""
+    plan = inv.plan(groups)
+    print("  1/3  Dependências do sistema", flush=True)
+    if inv.os_id == "nixos":
+        print("       No NixOS, gere e aplique o módulo com ./instalar --nix antes de continuar.", flush=True)
+    elif plan["command"] and not plan["blockers"]:
+        print("       " + command_text(plan), flush=True)
+    packages.run_packages(plan)
+    print("  2/3  Conferindo a instalação", flush=True)
+    warnings = packages.verify_runtime(groups) or []
+    print("  3/3  Preparando os atalhos e a versão local", flush=True)
+    print(user_install.install(command, os.environ, source=source))
+    if warnings:
+        print("Recursos selecionados ainda sem ferramenta detectada: " + ", ".join(warnings))
+    if plan["unavailable"]:
+        print("Recursos sem pacote disponível nesta distribuição: " + ", ".join(plan["unavailable"]))
+    print("\nPara começar no Hyprland sem outra shell, execute ~/.local/bin/ananta-hyprland servir")
+    print("Se você já usa end4-pC, comece por ~/.local/bin/ananta-hyprland verificar")
+
+
+def main(argv):
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(prog="./instalar", allow_abbrev=False,
+                                     description="Instala a Ananta para a sua conta.")
+    parser.add_argument("command", choices=("instalar", "atualizar"), nargs="?", default="instalar",
+                        help=argparse.SUPPRESS)
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--plano", action="store_true", help="mostra as mudanças sem instalar")
+    action.add_argument("--json", action="store_true", help="imprime o plano em JSON, sem instalar")
+    action.add_argument("--nix", action="store_true", help="imprime o módulo de pacotes para NixOS")
+    action.add_argument("--sim", action="store_true", help="pula a TUI e mantém a confirmação do gerenciador")
+    action.add_argument("--local", action="store_true", help="copia só a Ananta e os atalhos, sem instalar pacotes")
+    parser.add_argument("--minimo", action="store_true", help="seleciona apenas os componentes básicos")
+    parser.add_argument("--com-jay", action="store_true", help="seleciona também a prévia com Jay")
+    parser.add_argument("--sem-cor", action="store_true", help="usa o tema monocromático")
+    parser.add_argument("--origem", metavar="PASTA", help="usa PASTA como origem ao instalar ou atualizar")
+    args = parser.parse_args(argv)
+    groups = {"base"} if args.minimo else set(DEFAULT)
+    if args.com_jay:
+        groups.add("jay")
+    if args.nix:
+        print(nix_module(groups))
+        return 0
+
+    source = Path(args.origem) if args.origem else user_install.ROOT
+    command = args.command
+    installed_now = user_install.has_installation(os.environ)
+    if command == "atualizar" and not installed_now:
+        raise user_install.Conflict("Instale a Ananta antes de usar esse comando.")
+    if installed_now:
+        command = "atualizar"
+    label = "Atualizar" if command == "atualizar" else "Instalar"
+    if args.local:
+        if args.minimo or args.com_jay:
+            parser.error("--local não altera os pacotes do sistema")
+        local_argv = [command] + (["--origem", str(source)] if args.origem else [])
+        return user_install.main(local_argv)
+    inv = packages.Inventory.scan()
+    if args.plano or args.json:
+        plan = inv.plan(groups)
+        if args.json:
+            print(json.dumps(plan, ensure_ascii=False, indent=2))
+        else:
+            print(f"Ananta {VERSION}  /  {inv.name}\n")
+            for key in plan["features"]:
+                print(f"  {FEATURES[key][0]:<25} {feature_status(inv, key)}")
+            print()
+            print("\n".join(text for text, _ in summary(plan, label)))
+        return 0
+    if os.getuid() == 0:
+        raise InstallError("Abra o instalador na sua conta, sem sudo.")
+    if not args.sim:
+        if not sys.stdin.isatty() or not sys.stdout.isatty() or os.environ.get("TERM") == "dumb":
+            raise InstallError("Abra ./instalar em um terminal ou use --plano para ver os pacotes.")
+        groups = choose(inv, groups, label, not (args.sem_cor or "NO_COLOR" in os.environ))
+        if groups is None:
+            print("Instalação cancelada. Nenhuma alteração.")
+            return 0
+    perform(inv, groups, command, source=source)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        print("\nInstalação interrompida.", file=sys.stderr)
+        sys.exit(130)
+    except (InstallError, user_install.Conflict, OSError, ValueError) as error:
+        print("Ananta  ·  " + _safe(error), file=sys.stderr)
+        sys.exit(1)

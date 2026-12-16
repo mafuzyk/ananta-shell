@@ -1,0 +1,135 @@
+<!doctype html>
+<!-- Ananta Shell · prévia local do papel de parede. Copyright (C) 2026 Mafu · SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Ananta · Prévia do papel de parede</title>
+<style>
+:root{color-scheme:dark light;--bg:#121316;--fg:#e9e7ee;--card:#1c1e24;--line:#30333d;--muted:#a6a8b3;--chip:#262932;--accent:#c9b8ff;--on-accent:#221a44;--stage:#0b0c0f}
+@media (prefers-color-scheme:light){:root{--bg:#f5f4f8;--fg:#1c1b20;--card:#fff;--line:#dedce6;--muted:#5e5c6a;--chip:#ecebf2;--accent:#5b3fc4;--on-accent:#fff}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif}
+main{width:min(1040px,100% - 32px);margin:0 auto;padding:28px 0 40px;display:grid;gap:18px}
+.top,.head,.meta-row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 14px}
+h1{margin:0;font-size:clamp(22px,3vw,30px)}
+h2{margin:0;font-size:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.stage-card{display:grid;gap:12px}
+.stage{display:grid;place-items:center;min-height:220px;max-height:56vh;overflow:hidden;border-radius:12px;background:var(--stage);border:1px solid var(--line)}
+#mine{display:block;width:100%;height:100%;max-height:56vh;object-fit:contain}
+.empty{margin:0;padding:28px 20px;text-align:center;color:var(--muted)}
+.head{align-items:baseline;margin-bottom:8px}
+.meta-row{font-size:13px}
+#summary{font-weight:600}
+.hint,#mode-note{opacity:.72}
+.segmented{display:inline-flex;padding:3px;gap:3px;border-radius:999px;background:var(--chip);border:1px solid var(--line)}
+.segmented button{appearance:none;border:0;border-radius:999px;padding:7px 15px;cursor:pointer;background:transparent;color:inherit;font:inherit;font-size:13px;font-weight:600}
+.segmented button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+#scheme-current{font-size:12px;font-weight:650;padding:3px 10px;border-radius:999px;background:var(--chip)}
+.schemes,.swatches{display:grid;gap:8px}
+.schemes{grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}
+.swatches{grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:10px}
+.scheme,.swatch{appearance:none;border:1px solid var(--line);border-radius:10px;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:left}
+.scheme{padding:9px 10px;font-size:13px;font-weight:600}
+.swatch{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border-radius:12px}
+.scheme:hover:not(:disabled),.swatch:hover:not(:disabled){border-color:var(--accent)}
+.scheme[aria-pressed=true]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.scheme:disabled,.swatch:disabled{opacity:.38;cursor:not-allowed}
+.chip{flex:none;width:44px;height:44px;border-radius:10px;border:1px solid color-mix(in srgb,var(--fg) 30%,transparent)}
+.meta{display:grid}
+.role{font-size:12px;opacity:.76}
+.hex{font:600 14px/1.35 ui-monospace,Menlo,Consolas,monospace}
+.key{font-size:10px;opacity:.55}
+</style>
+</head>
+<body>
+<main>
+<header class="top">
+  <div><h1>Prévia do papel de parede</h1></div>
+  <div id="mode" class="segmented" role="group" aria-label="Modo da paleta" hidden>
+    <button type="button" id="mode-auto" aria-pressed="false">Automático</button>
+    <button type="button" id="mode-fixed" aria-pressed="false">Fixa</button>
+  </div>
+</header>
+<section class="card stage-card" aria-label="Papel de parede exportado">
+  <div class="stage">
+    <!-- wallpaper-slot -->
+    <p id="empty" class="empty">Use Exportar prévia para ver o papel de parede e a paleta.</p>
+  </div>
+  <div class="meta-row"><span id="summary">Sem dados de exportação</span><span id="mode-note"></span></div>
+</section>
+<section id="schemes-card" class="card" aria-labelledby="schemes-title" hidden>
+  <div class="head"><h2 id="schemes-title">Esquema ativo</h2><span id="scheme-current">—</span></div>
+  <div id="scheme-list" class="schemes" role="group" aria-label="Esquemas Matugen"></div>
+</section>
+<section id="palette-card" class="card" aria-labelledby="palette-title" hidden>
+  <div class="head"><h2 id="palette-title">Paleta</h2><span id="copied" class="hint" role="status" aria-live="polite">Clique em uma cor para copiar.</span></div>
+  <div id="swatches" class="swatches"></div>
+</section>
+</main>
+<script>
+const nativeSeed=null;
+(function(){
+  "use strict";
+  const SCHEMES=[["tonal-spot","Tonal Spot"],["expressive","Expressive"],["vibrant","Vibrant"],["fidelity","Fidelity"],["content","Content"],["rainbow","Rainbow"],["neutral","Neutral"],["fruit-salad","Fruit Salad"],["monochrome","Monochrome"]];
+  const ROLES=[["primary","Primária"],["secondary","Secundária"],["tertiary","Terciária"],["primary_container","Container"],["on_primary","Sobre primária"],["on_surface","Sobre superfície"],["surface","Superfície"],["surface_container_highest","Superfície alta"],["source_color","Cor de origem"]];
+  const HEX=/^#[0-9a-fA-F]{6}$/,byId=id=>document.getElementById(id),root=document.documentElement;
+  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
+  if(!nativeSeed||typeof nativeSeed!=="object")return;
+  const schemes=nativeSeed.schemes&&typeof nativeSeed.schemes==="object"?nativeSeed.schemes:{};
+  const has=key=>!!(schemes[key]&&typeof schemes[key]==="object");
+  const label=key=>(SCHEMES.find(item=>item[0]===key)||[key,key])[1];
+  let scheme=has(nativeSeed.style)?nativeSeed.style:(SCHEMES.find(item=>has(item[0]))||[""])[0];
+  let follow=!!nativeSeed.follow;
+  const safe=value=>{const out={};if(value&&typeof value==="object")for(const [key] of ROLES){const hex=value[key];if(typeof hex==="string"&&HEX.test(hex))out[key]=hex.toLowerCase();}return out;};
+  function renderSchemes(){
+    const list=byId("scheme-list");list.textContent="";
+    for(const [key,name] of SCHEMES){
+      const b=el("button","scheme",name);b.type="button";b.dataset.scheme=key;b.disabled=!has(key);
+      b.addEventListener("click",()=>{scheme=key;apply();});list.appendChild(b);
+    }
+  }
+  function renderSwatches(palette){
+    const box=byId("swatches");box.textContent="";
+    for(const [key,name] of ROLES){
+      const hex=palette[key],item=el("button","swatch");item.type="button";item.disabled=!hex;
+      if(hex)item.setAttribute("aria-label","Copiar "+hex+" de "+name);
+      const chip=el("span","chip");if(hex)chip.style.background=hex;
+      const meta=el("span","meta");meta.append(el("span","role",name),el("span","hex",hex||"—"),el("span","key",key));
+      item.append(chip,meta);if(hex)item.addEventListener("click",()=>copyHex(hex,name));box.appendChild(item);
+    }
+  }
+  async function copyHex(hex,name){
+    let ok=false;
+    if(navigator.clipboard&&navigator.clipboard.writeText){try{await navigator.clipboard.writeText(hex);ok=true;}catch(_){}}
+    if(!ok)try{const a=el("textarea");a.value=hex;a.style.cssText="position:fixed;opacity:0";document.body.appendChild(a);a.select();ok=document.execCommand("copy");a.remove();}catch(_){}
+    byId("copied").textContent=ok?"Copiado "+hex+" · "+name:"Não foi possível copiar "+hex;
+  }
+  function apply(){
+    const palette=safe(follow?schemes[scheme]:nativeSeed.hold);
+    const vars={"--bg":palette.surface,"--fg":palette.on_surface,"--card":palette.surface_container_highest,"--stage":palette.surface,"--accent":palette.primary,"--on-accent":palette.on_primary};
+    for(const name in vars)if(vars[name])root.style.setProperty(name,vars[name]);
+    if(palette.on_surface&&palette.surface){
+      const mix=(p,c)=>"color-mix(in srgb,"+palette.on_surface+" "+p+"%,"+(c||"transparent")+")";
+      for(const [name,p,c] of [["--line",16],["--chip",12,palette.surface],["--muted",72,palette.surface]])root.style.setProperty(name,mix(p,c));
+    }
+    byId("mode-auto").setAttribute("aria-pressed",String(follow));byId("mode-fixed").setAttribute("aria-pressed",String(!follow));
+    byId("scheme-current").textContent=label(scheme);
+    for(const b of byId("scheme-list").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.scheme===scheme));
+    byId("summary").textContent=(follow?"Automático · ":"Fixa · ")+(follow?label(scheme):"paleta guardada");
+    byId("mode-note").textContent=follow?"Segue o esquema do papel de parede.":"Mantém a paleta fixa da exportação.";
+    renderSwatches(palette);
+  }
+  const mine=byId("mine");if(mine)mine.hidden=false;
+  for(const id of ["empty","mode","schemes-card","palette-card"])byId(id).hidden=id==="empty";
+  byId("mode-auto").addEventListener("click",()=>{follow=true;apply();});
+  byId("mode-fixed").addEventListener("click",()=>{follow=false;apply();});
+  renderSchemes();apply();
+})();
+</script>
+</body>
+</html>

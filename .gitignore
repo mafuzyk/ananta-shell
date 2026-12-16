@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+
+# Arquivos de trabalho locais
+/AGENTS.md
+/USO.md
+/VALIDACAO.md
+/sessao/ANANTA-TESTES.md
+/sessao/ROLLING.md
+/sessao/evidencias-ananta.tsv
+/dist/

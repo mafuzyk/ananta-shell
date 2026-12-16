@@ -1,0 +1,59 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import "Looks.js" as Looks
+
+SettingsStyle {
+    id: style
+    name: prefs.notificationSkin
+    accentChoice: "auto"
+    readonly property bool material: name==="material"
+    readonly property string uiFont: material ? theme.family : family
+    readonly property color text: material ? theme.ink : ink
+    readonly property color hint: material ? theme.faint : muted
+    readonly property color highlight: material ? theme.accent : accent
+    readonly property color highlightText: material ? theme.accentText : accentText
+    readonly property color tint: material ? theme.accent : Looks.fitAccent(accent, paper)
+    readonly property color lineColor: Qt.alpha(text, material ? .14 : mac ? .09 : kde ? .20 : .10)
+    readonly property color backing: material ? Qt.alpha(theme.panelColor,.984) : mac ? Qt.alpha(side,.94) :
+        win ? (dark?"#f726282e":"#f8eef3fc") : bg
+    readonly property color paper: material ? Qt.tint(theme.cardColor,Qt.alpha(theme.accent,.066)) :
+        mac ? (dark?"#f6363638":"#f6fcfcfd") : dark ? (kde ? "#31363b" : "#343437") : "#ffffff"
+    readonly property int panelRadius: material ? theme.curve : mac ? 23 : ubuntu ? 20 : win ? 10 : 6
+    readonly property int cardRadius: material ? Math.min(theme.curve,21) : mac ? 17 : ubuntu ? 13 : win ? 7 : 4
+    readonly property int panelWidth: material ? 426 : mac ? 362 : win ? 386 : kde ? 430 : 410
+    readonly property int gutter: material ? 14 : kde ? 9 : mac ? 9 : 12
+    readonly property int padX: material ? 15 : mac ? 13 : 12
+    readonly property int titleSize: material ? 24 : mac ? 18 : win ? 17 : 16
+    readonly property int labelSize: material || ubuntu ? 15 : mac ? 13 : 14
+    readonly property string where: prefs.notificationPlace!=="auto" ? prefs.notificationPlace :
+        ubuntu ? "topCenter" : win || kde ? "bottomRight" : "topRight"
+    readonly property bool left: where.endsWith("Left")
+    readonly property bool bottom: where.startsWith("bottom")
+    readonly property bool centered: where.endsWith("Center")
+    // Both windows ignore the compositor's exclusive region. Reserve visible
+    // chrome ourselves, even for a fixed dock with reserveSpace switched off.
+    function insetFor(edge:string):int {
+        return prefs.panelInset(edge)
+    }
+    readonly property int gap: kde || win ? 10 : 14
+    readonly property int topPad: insetFor("top") + gap
+    readonly property int bottomPad: insetFor("bottom") + gap
+    readonly property int leftPad: insetFor("left") + gap
+    readonly property int rightPad: insetFor("right") + gap
+    readonly property int yPad: bottom ? bottomPad : topPad
+    readonly property int xPad: left ? leftPad : rightPad
+    readonly property var center: host.notices
+    function activate(message:var, action:string):void {
+        if (!message) return
+        if (message.id==="demo-notice" && action==="view") {
+            center.hideBanner()
+            host.tools.action("notification-settings",true)
+            return
+        }
+        if (action!=="default" || message.actions.some(a=>a.id==="default")) {
+            center.invoke(message.id,action)
+            if (host.tools.page==="notices" && message.id!=="demo-notice") host.tools.dismiss()
+        } else if (host.tools.page!=="notices") host.tools.action("notices",true)
+    }
+}

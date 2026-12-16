@@ -1,0 +1,223 @@
+    // Compiled into a disposable copy only. Real Qt events on a synthetic screen.
+    property bool tipDuringShot: false
+    property bool movingCard: false
+    property bool reverseCard: false
+    property bool resumedCard: false
+    Connections {
+        target: desktop
+        function onProgressChanged(): void {
+            if (desktop.presented !== "controls" || desktop.progress <= .16 || desktop.progress >= .96) return
+            const card = root.probeButton(desktop.probeOverlay, "quick-card")
+            if (desktop.page && card?.scale > .93 && card.scale < 1)
+                root.movingCard = true
+            if (!desktop.closing || !root.reverseCard || !card) return
+            root.reverseCard = false
+            Qt.callLater(function() {
+                const phase = desktop.progress, size = card?.scale
+                if (desktop.closing !== "controls" || !phase) return
+                desktop.open("controls", false)
+                root.resumedCard = card === root.probeButton(desktop.probeOverlay, "quick-card")
+                    && desktop.progress === phase && card.scale === size
+            })
+        }
+    }
+    Connections {
+        target: sharedTip
+        function onShowingChanged(): void {
+            if (sharedTip.showing && desktop.capture.busy && !desktop.capture.sourcePath)
+                root.tipDuringShot = true
+        }
+    }
+    IpcHandler {
+        target: "ux"
+        function report(): string {
+            const body = desktop.probeOverlay
+            const strip = root.probeButton(root.testBar, "tray-strip")
+            const popup = strip?.children.find(item => item.item?.menuHandle)?.item
+            const surface = popup?.children.find(item => item.item?.contentItem)?.item
+            const list = root.probeButton(surface?.contentItem, "tray-actions")
+            const current = list?.currentItem
+            const second = list?.itemAtIndex(1)
+            const action = second?.mapToItem(null,second.width/2,second.height/2)
+            const barContent = root.probeButton(root.testBar, "bar-content")
+            const icon = root.probeButton(strip, "tray-item-0")
+            const entry = icon?.entry
+            const pos = icon?.mapToItem(null, icon.width/2, icon.height/2)
+            const power = desktop.powerMenu
+            const panel = root.probeButton(body, "power-menu")
+            const field = root.probeButton(body, "utility-search")
+            const note = root.probeButton(body, "notepad-body")
+            const hint = root.probeButton(body, "region-hint")
+            const inline = root.probeButton(body, "capture-inline-text")
+            const annotation = root.probeButton(body, "capture-editor")
+            const tune = root.probeButton(lab, "tune-search")
+            const delay = root.probeButton(lab,"tune-barRevealDelay")
+            const card = root.probeButton(body,"quick-detail") || root.probeButton(body,"quick-card")
+            const a = card?.mapToItem(null,0,0)
+            const b = card?.mapToItem(null,card.width,card.height)
+            return JSON.stringify({
+                moving:root.movingCard, resumed:root.resumedCard,
+                settled:desktop.progress === 1 && !desktop.waitingFrame && !desktop.closing,
+                leakedTip:root.tipDuringShot, barDepth:options.barReservation, dockDepth:options.dockInset,
+                card:card ? [a.x, a.y, b.x, b.y] : [],
+                bar: !!root.testBar, tray: !!entry, pos: [pos?.x,pos?.y], hasMenu: !!entry?.hasMenu,
+                barBox: barContent ? [barContent.x, barContent.y, barContent.width, barContent.height] : [],
+                barExpanded: !!root.testBar?.parent?.expanded,
+                trayPinned: !!root.testBar?.trayMenuOpen,
+                trayTip: !!strip?.children.some(item => item.armed === true),
+                opened: !!strip?.menuOpen, page: desktop.page, expanded: root.expanded,
+                trayRows: popup?.entries.length ?? 0, trayIndex: popup?.selected ?? -1,
+                trayDepth: popup?.history.length ?? 0, trayHeight: popup?.height ?? 0,
+                traySettled: popup?.reveal === 1,
+                trayBox: popup ? [popup.menuX, popup.menuY, popup.width, popup.height] : [],
+                trayAction: action ? [popup.menuX + action.x, popup.menuY + action.y] : [],
+                trayFocus: !!popup?.keyboardMode && !!list?.Window.active,
+                trayInView: !!current && current.y >= list.contentY &&
+                    current.y + current.height <= list.contentY + list.height,
+                trayColors: popup ? [Looks.luminance(popup.panel), Looks.contrastRatio(popup.ink, popup.panel),
+                    Looks.contrastRatio(popup.accent, popup.panel), Looks.contrastRatio(popup.accentText, popup.accent)] : [],
+                barContrast: root.testBar ? [root.testBar.ink, root.testBar.accent, root.testBar.tertiary].map(
+                    c => Looks.contrastRatio(c,root.testBar.plate)) : [],
+                backdrop:desktop.backdrop, settings:settingsOverlay.visible, detail:desktop.controlDetail,
+                available:desktop.capture.available, taking:desktop.capture.busy, saved:!!desktop.capture.lastFile,
+                frozen:root.probeButton(body,"region-frozen")?.status === Image.Ready,
+                filter:field?.text==="teste do filtro", filterFocus:!!field?.activeFocus,
+                note:note?.text==="rascunho privado", caret:note?.cursorPosition ?? -1,
+                tuning:!!tune, tuningQuery:!!tune?.text, tuningFocus:!!tune?.activeFocus, delay:delay?.enabled ?? null,
+                writing:!!inline?.activeFocus, edited:inline?.text?.toLowerCase()==="axcoladobc",
+                annotationReady:!!annotation?.ready, annotated:annotation?.history?.ops?.[0]?.text?.toLowerCase()==="axcoladobc",
+                query:desktop.currentMenu?.query===":", selected:desktop.currentMenu?.selected ?? -1,
+                hintY:hint?.y ?? -1, inset:options.panelInset("top"),
+                daily: root.hyprlandDaily, logout: desktop.canLogout,
+                reasons:["suspend","hibernate"].every(id => {
+                    const reason = root.probeButton(panel, "power-reason-"+id)
+                    return !!reason?.text && !reason.truncated && reason.height > 0
+                }),
+                states: power.states, probing: power.checking, failed: !!power.message,
+                confirm: panel?.chosen ?? "", shortPress: !!panel?.shortPress,
+                hold: panel?.fraction ?? 0, busy: power.busy
+            })
+        }
+        function event(key:string): bool {
+            const body = desktop.probeOverlay
+            if (key === "tray-light") {
+                lab.colors = Object.assign({}, engine.colors, {surface:"#fcf8ff",on_surface:"#1b1b1f",
+                    primary:"#4f5b92",on_primary:"#ffffff",primary_container:"#dce1ff"})
+                return true
+            }
+            if (key === "tray-restore") {
+                lab.colors = Qt.binding(() => engine.colors)
+                return true
+            }
+            if (key === "tray-hide" || key === "tray-show") return options.setTune("barHide",key === "tray-hide")
+            if (key.startsWith("tray-")) {
+                const code = { "tray-down":Qt.Key_Down, "tray-home":Qt.Key_Home, "tray-end":Qt.Key_End,
+                               "tray-right":Qt.Key_Right, "tray-left":Qt.Key_Left }[key]
+                return !!code && events.keyClick(code,Qt.NoModifier,5)
+            }
+            if (key === "preview-volume") { root.previewLevel("output"); return true }
+            if (key === "motion-enter") {
+                options.animationSpeed = 50
+                options.reduceMotion = false
+                desktop.open("controls", false)
+                return options.motion
+            }
+            if (key === "motion-reverse") {
+                root.reverseCard = true
+                desktop.dismiss()
+                return desktop.closing === "controls"
+            }
+            if (key === "motion-snap") {
+                desktop.dismiss()
+                options.reduceMotion = true
+                options.animationSpeed = 100
+                if (desktop.presented || desktop.retreat !== 0) return false
+                desktop.open("controls", false)
+                return !desktop.waitingFrame && desktop.progress === 1
+            }
+            if (key === "tuning" || key === "tuning-breeze") {
+                options.settingsTheme = key === "tuning" ? "material" : "breeze"
+                lab.showTuning("barRevealDelay")
+                return true
+            }
+            if (key === "tune-filter") {
+                const box = root.probeButton(lab, "tune-search")
+                if (!box) return false
+                box.forceActiveFocus()
+                box.text = "barra"
+                return events.keyClick(Qt.Key_Tab,Qt.NoModifier,5)
+            }
+            if (key === "toggle-hide") return root.hit(root.probeButton(lab,"tune-barHide"))
+            if (key === "set-query") {
+                if (desktop.page !== "search") return false
+                desktop.currentMenu.query = ":"
+                return events.keyClick(Qt.Key_Down,Qt.NoModifier,5)
+            }
+            if (key === "typing") {
+                if (!root.probeButton(body,"capture-inline-text")?.activeFocus) return false
+                for (const k of [Qt.Key_A,Qt.Key_B,Qt.Key_C,Qt.Key_Left,Qt.Key_Left,Qt.Key_X])
+                    if (!events.keyClick(k,Qt.NoModifier,5)) return false
+                Quickshell.clipboardText = "colado"
+                return true
+            }
+            if (key === "paste") return events.keyClick(Qt.Key_V,Qt.ControlModifier,5)
+            if (key === "enable") return options.setTune("captureHyprland",true) &&
+                options.setTune("clipHyprland",true) && options.setTune("captureDestination","save") &&
+                options.setTune("captureDelay",0) && options.setTune("captureReview",false)
+            if (key.startsWith("frame-")) {
+                const [,edge,depth,dock] = key.split("-")
+                options.barEdge = edge === "hidden" ? "top" : edge
+                options.barVisible = edge !== "hidden"
+                options.reserveSpace = true
+                options.frameSize = Number(depth) || 7
+                options.frameTone = "accent"
+                options.showFrame = Number(depth) > 0
+                options.dockEdge = dock === "off" ? "auto" : dock
+                options.dockMode = dock === "off" ? "off" : "fixed"
+                return true
+            }
+            if (key === "review") return options.setTune("captureReview",true)
+            if (key === "delayed") { desktop.capture.delay=2; return true }
+            if (key === "immediate") { desktop.capture.delay=0; return true }
+            if (key === "region-start") return desktop.page === "region" &&
+                events.mousePress(body,580,300,Qt.LeftButton,Qt.NoModifier,5) &&
+                events.mouseMove(body,1340,780,20,Qt.LeftButton,Qt.NoModifier)
+            if (key === "region-finish") return desktop.page === "region" &&
+                events.mouseRelease(body,1340,780,Qt.LeftButton,Qt.NoModifier,5)
+            if (key === "region-key") return events.keyClick(Qt.Key_R,Qt.NoModifier,5)
+            if (key === "drag-region") {
+                if (desktop.page !== "region") return false
+                return events.mousePress(body, 580, 300, Qt.LeftButton, Qt.NoModifier, 5) &&
+                       events.mouseMove(body, 1340, 780, 20, Qt.LeftButton, Qt.NoModifier) &&
+                       events.mouseRelease(body, 1340, 780, Qt.LeftButton, Qt.NoModifier, 5)
+            }
+            if (key === "enter") return events.keyClick(Qt.Key_Return,Qt.NoModifier,5)
+            if (key === "clipboard") { desktop.clip.enable(true,false); desktop.action("clipboard",false); return true }
+            if (key === "filter" || key === "note") {
+                const input = root.probeButton(body, key==="note"?"notepad-body":"utility-search")
+                if (!input) return false
+                input.forceActiveFocus()
+                input.text=key==="note"?"rascunho privado":"teste do filtro"
+                input.cursorPosition=3
+                return true
+            }
+            if (["settings","notepad","region","capture","timer","dashboard","search","notices"].includes(key)) {
+                desktop.action(key,false)
+                return true
+            }
+            if (key === "cancel-region") return events.mouseClick(body,380,330,Qt.RightButton,Qt.NoModifier,5)
+            if (key === "controls") { desktop.action("controls", false); return true }
+            if (key === "power") { desktop.action("power-menu", false); return true }
+            if (key === "dismiss") { desktop.dismiss(); root.expanded = false; return true }
+            if (key === "escape") return events.keyClick(Qt.Key_Escape,Qt.NoModifier,5)
+            const [op, name] = key.split("/")
+            const obj = root.probeButton(root.testBar, name) || root.probeButton(body, name)
+            if (!obj?.enabled || obj.width < 2 || obj.height < 2) return false
+            const x = Math.floor(obj.width/2), y = Math.floor(obj.height/2)
+            if (op === "press") return events.mousePress(obj,x,y,Qt.LeftButton,Qt.NoModifier,5)
+            if (op === "release") return events.mouseRelease(obj,x,y,Qt.LeftButton,Qt.NoModifier,5)
+            events.mouseMove(obj,x,y,5,Qt.NoButton,Qt.NoModifier)
+            return events.mouseClick(obj,x,y,op === "right" ? Qt.RightButton :
+                    op === "middle" ? Qt.MiddleButton : Qt.LeftButton,Qt.NoModifier,5)
+        }
+    }

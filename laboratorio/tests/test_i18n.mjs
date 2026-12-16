@@ -1,0 +1,331 @@
+// node tests/test_i18n.mjs — no compositor, application data or dependencies.
+import test from "node:test"
+import assert from "node:assert/strict"
+import {readFileSync, readdirSync} from "node:fs"
+import {runInNewContext} from "node:vm"
+
+const root = new URL("../",import.meta.url)
+const read = path => readFileSync(new URL(path,root),"utf8")
+function load(path) {
+    const module = {}
+    runInNewContext(read(path),module,{filename:path})
+    return module
+}
+const lang = load("Translations.js")
+const catalog = runInNewContext("en",lang)
+const settings = load("SettingsCatalog.js")
+const looks = load("Looks.js")
+const jay = JSON.parse(read("jay.json")).groups
+const tuning = JSON.parse(read("tuning.json"))
+const providers = load("SearchProviders.js")
+const t = source => lang.translate("en",source)
+const diacritics = /[áàâãéêíóôõúçÁÀÂÃÉÊÍÓÔÕÚÇ]/
+const skins = ["breeze","fluent","apple","yaru"]
+const invariant = new Set(["","Interface","Widgets","Mouse","Mission Control","Launchpad","Ubuntu Desktop",
+    "Material","Plasma","Windows 11","Ubuntu","Radial","Kickoff","GNOME","Alt+Tab","Super+C","Tonal",
+    "Dashboard","Dock","Digital","Super","Alt","Ctrl","Manual","macOS","English","Português (Brasil)"])
+function covered(value,where) {
+    if (!value || invariant.has(value) || /^\d+(?:%|°)$/.test(value)) return
+    assert.ok(Object.hasOwn(catalog,value), where+": missing "+JSON.stringify(value))
+}
+
+test("Portuguese fallback, live language round trip and literal user values",()=>{
+    const render = code => lang.translate(lang.normalize(code),"Ajustes")
+    assert.deepEqual(["pt-BR","en","pt-BR","xx",undefined].map(render),
+        ["Ajustes","Settings","Ajustes","Ajustes","Ajustes"])
+    for (const raw of ["__proto__","constructor","toString","Unknown","/home/test/Área de trabalho.png"])
+        assert.equal(t(raw),raw)
+    assert.equal(lang.translate("en","Atualizado em %1 às %2",["%2 $&","09:12"]),"Updated %2 $& at 09:12")
+    assert.equal(lang.translate("pt-BR","%1/%2",["one"]),"one/%2")
+    for (const code of ["pt-BR","en"]) {
+        const tasks = n=>lang.plural(code,n,"%1 tarefa","%1 tarefas")
+        assert.deepEqual([0,1,2].map(tasks),code==="en"?["0 tasks","1 task","2 tasks"]:["0 tarefas","1 tarefa","2 tarefas"])
+    }
+    assert.equal(lang.option("en","clockFace","Disco"),"Dial")
+    assert.equal(lang.option("en","artShape","Disco"),"Circle")
+    assert.equal(lang.option("pt-BR","artShape","Disco"),"Disco")
+    assert.equal(t("Disco"),"Disk")
+    // The two small dates on the flower clock share the short-date order.
+    assert.deepEqual(t("dd/MM").split("/"),["MM","dd"])
+    assert.deepEqual(lang.translate("pt-BR","dd/MM").split("/"),["dd","MM"])
+    for (const [source,target] of Object.entries(catalog)) {
+        const slots = s => (s.match(/%[1-9]\d*/g)||[]).sort()
+        assert.ok(target.trim(),source)
+        assert.deepEqual(slots(source),slots(target),source)
+        assert.equal(lang.translate("pt-BR",source),source)
+    }
+})
+
+test("Jay, skin menus, fields, choices, help and search results retain their IDs",()=>{
+    const original = JSON.stringify(jay)
+    function field(f) {
+        for(const s of [f.label,f.help,f.hint]) covered(s,f.id)
+        for (const opt of f.choices||[]) covered(opt.label,f.id)
+    }
+    for (const g of jay) {
+        covered(g.title,g.id)
+        covered(g.help,g.id)
+        g.fields.forEach(field)
+    }
+    for(const skin of skins) {
+        const nav = settings.nav(skin), translated = settings.nav(skin,t)
+        nav.forEach((entry,index)=>{
+            covered(entry.label,skin)
+            assert.equal(entry.id,translated[index].id)
+            assert.equal(t(entry.label),translated[index].label)
+        })
+        const sections = settings.pages(skin)
+        for (const groups of Object.values(sections)) for(const group of groups) {
+            covered(group.label,skin)
+            group.items.forEach(field)
+        }
+        const pt = settings.indexOfSettings(skin,sections,jay)
+        const en = settings.indexOfSettings(skin,sections,jay,t)
+        assert.deepEqual(pt.map(x=>[x.page,x.field]),en.map(x=>[x.page,x.field]))
+        for(const item of pt) covered(item.label,skin)
+        assert.ok(settings.filter(en,"wallpaper").some(x=>x.page==="wallpaper"))
+        assert.ok(settings.filter(en,"focus follows mouse").some(x=>x.field==="focus_follows_mouse"))
+        assert.ok(settings.filter(pt,"focar ao passar").some(x=>x.field==="focus_follows_mouse"))
+    }
+    assert.equal(JSON.stringify(jay),original)
+})
+
+test("Launcher customization and favorites share a destination and remain searchable",()=>{
+    for (const skin of skins) for (const translate of [s=>s,t]) {
+        const nav=settings.nav(skin,translate,false)
+        assert.equal(nav.filter(item=>item.id==="menu").length,1)
+        assert.ok(!nav.some(item=>item.id==="favorites"))
+        const pages=settings.pages(skin,false)
+        const index=settings.indexOfSettings(skin,pages,[],translate,false)
+        for (const query of ["personalizar menu","customização","personalização lançador",
+                             "launcher customization","customize menu","radial"]) {
+            assert.ok(settings.filter(index,query).some(item=>item.page==="menu" && !item.field),
+                      skin+" "+query)
+        }
+        assert.ok(settings.filter(index,translate("Organizar favoritos")).some(item=>item.page==="favorites"))
+        assert.ok(pages.menu.flatMap(group=>group.items).some(item=>item.id==="angle"))
+    }
+})
+
+test("Bar position is the first setting in all native skins and searchable in both languages",()=>{
+    for(const skin of skins) {
+        const pages=settings.pages(skin)
+        const first=pages.bar[0].items[0]
+        assert.equal(first.id,"barEdge")
+        assert.deepEqual(Array.from(first.choices,v=>v.value),["top","bottom","left","right"])
+        for (const [query,translate] of [["posição da barra",s=>s],["bar position",t]]) {
+            const results=settings.filter(settings.indexOfSettings(skin,pages,jay,translate),query)
+            assert.ok(results.some(v=>v.page==="bar" && v.field==="barEdge"),skin+": "+query)
+        }
+    }
+})
+
+test("Translate bundled presets, never a user title or gallery author",()=>{
+    const api = {t, number:(n,p)=>n.toFixed(p)}
+    const copy = JSON.stringify(looks.builtin)
+    assert.equal(looks.lookName(looks.builtin[0],api),"Lilac")
+    for (const look of looks.builtin) {
+        assert.equal(lang.isAlias(look.name,t(look.name).toUpperCase()),true)
+        assert.equal(lang.isAlias(look.name,look.name.normalize("NFD")),true)
+        assert.equal(lang.isAlias(look.name,"My "+t(look.name)),false)
+    }
+    assert.equal(looks.lookName({id:"look-1234567890",name:"Lilás"},api),"Lilás")
+    assert.equal(looks.lookNote({source:{remote:true,author:"Música",bytes:1572864}},api),"Música  ·  1.5 MB")
+    for (const item of looks.builtin.concat(looks.systems)) covered(item.note,item.name)
+    assert.equal(JSON.stringify(looks.builtin),copy)
+})
+
+test("Diagnostics translate only shell copy, including compound backend errors",()=>{
+    for (const [source,target] of [
+        ["Atalho em uso por Abrir arquivos.","Shortcut in use by Open files."],
+        ["Baixando o fundo de Janelas…","Downloading wallpaper for Janelas…"],
+        ["Prévia salva em /tmp/Notas","Preview saved to /tmp/Notas"],
+        ["Ajustes do Jay não aplicados: valor inválido para 'Altura': o mínimo é 1",
+            "Jay settings not applied: Invalid value for “Height”: minimum 1"],
+        ["KDE Plasma · barra em grupos no topo","KDE Plasma · grouped bar at the top"],
+        ["nenhuma imagem foi convertida. Notas.png: o arquivo está vazio","No images converted. Notas.png: File is empty"],
+        ["1 de 2 imagens convertidas. Falhas: Perfil.jpg: formato de imagem não suportado",
+         "Converted 1 of 2 images. Errors: Perfil.jpg: Unsupported image format"],
+        ["unrecognized diagnostic","unrecognized diagnostic"]
+    ]) {
+        assert.equal(lang.message("pt-BR",source),source)
+        assert.equal(lang.message("en",source),target)
+    }
+})
+
+test("QML literal coverage and no raw Portuguese captions",()=>{
+    for(const file of readdirSync(root).filter(f=>f.endsWith(".qml"))) {
+        const src = read(file)
+        // Avoid leaking the OS locale into the shell (for example AM/PM).
+        assert.doesNotMatch(src,/\bQt\.formatTime\(/,file)
+        for(const m of src.matchAll(/\bI18n\.t\(\s*("(?:[^"\\]|\\.)*")/g)) covered(JSON.parse(m[1]),file)
+        for(const m of src.matchAll(/\bI18n\.n\([^,]+,\s*("[^"]+"),\s*("[^"]+")/g)) {
+            covered(JSON.parse(m[1]),file)
+            covered(JSON.parse(m[2]),file)
+        }
+        for(const m of src.matchAll(/\b(?:text|title|label|caption|hint|placeholderText|Accessible\.(?:name|description)|Controls\.ToolTip\.text)\s*:\s*("(?:[^"\\]|\\.)*")/g)) {
+            const value = JSON.parse(m[1])
+            // Notification demo data is deliberately localized at display time.
+            if(file==="NoticeCenter.qml" && ["Ajustar avisos","Dispensar"].includes(value)) continue
+            if(invariant.has(value)) continue
+            assert.ok(!Object.hasOwn(catalog,value) && !/[À-ÿ]/.test(value),file+": raw "+value)
+        }
+    }
+})
+
+test("all four sidebars and search expose the read-only session, hiding Jay-only destinations",()=>{
+    for(const skin of skins) for (const tr of [s=>s,t]) {
+        const nav = settings.nav(skin,tr,false)
+        const sections = settings.pages(skin,false)
+        const index = settings.indexOfSettings(skin,sections,jay,tr,false)
+        assert.equal(nav.filter(x=>x.id==="session").length,1)
+        assert.ok(nav.some(x=>x.id==="clock"))
+        assert.ok(!nav.some(x=>settings.jayOnly(x.id)))
+        assert.ok(!index.some(x=>settings.jayOnly(x.page)))
+        assert.ok(settings.filter(index,tr("Janelas")).some(x=>x.page==="session"))
+        for (const blocks of Object.values(sections)) for (const section of blocks)
+            assert.ok(!section.items.some(x=>x.kind==="link" && settings.jayOnly(x.id)))
+        assert.ok(settings.nav(skin,tr,true).some(x=>x.id==="shortcuts"))
+    }
+})
+
+test("Hyprland uses the live schema in the four sidebars and bilingual search, with no Jay destinations",()=>{
+    const groups=JSON.parse(read("adapters/hyprland/settings.json")).groups
+    const seen=new Set()
+    for (const group of groups) {
+        covered(group.title, group.id)
+        covered(group.help, group.id)
+        for (const f of group.fields) {
+            assert.ok(!seen.has(f.id),f.id)
+            seen.add(f.id)
+            covered(f.label,f.id)
+            covered(f.help,f.id)
+            for (const c of f.choices||[]) covered(c.label,f.id)
+        }
+    }
+    for (const skin of skins) {
+        for (const tr of [s=>s,t]) {
+            const nav=settings.nav(skin,tr,false,groups)
+            const result=settings.indexOfSettings(skin,settings.pages(skin,false),jay,tr,false,groups)
+            assert.equal(nav.filter(i=>i.id==="hyprland").length,1)
+            assert.deepEqual(Array.from(nav.filter(i=>i.child),v=>v.id),groups.map(g=>"hypr/"+g.id))
+            assert.ok(!nav.some(i=>settings.jayOnly(i.id)))
+            assert.ok(!result.some(i=>settings.jayOnly(i.page)||i.terms.includes("jay")))
+            for (const [term,name] of [[tr("Layout do teclado"),"keyboard_layout"],
+                ["hyprland general:gaps_in","general_gaps_in"],["hyprland "+tr("Efeitos"),"animations_enabled"]]) {
+                assert.ok(settings.filter(result,term).some(i=>i.page.startsWith("hypr/") && i.field===name),term)
+            }
+            assert.ok(!settings.nav(skin,tr,false).some(i=>i.id==="hyprland"))
+            assert.ok(!settings.nav(skin,tr,true).some(i=>i.id==="hyprland"))
+        }
+    }
+})
+
+test("Fine-tuning catalog has complete English copy",()=>{
+    assert.ok(Array.isArray(tuning) && tuning.length > 0)
+    for (const group of tuning) {
+        assert.equal(typeof group.en,"string",String(group.id))
+        assert.ok(group.en.trim(),"group en: "+group.id)
+        assert.equal(diacritics.test(group.en),false,"group en diacritics: "+group.id)
+        assert.ok(Array.isArray(group.fields),"group fields: "+group.id)
+        for (const field of group.fields) {
+            const where = group.id+"/"+field.id
+            assert.equal(typeof field.en,"string",where)
+            assert.ok(field.en.trim(),"field en: "+where)
+            assert.equal(diacritics.test(field.en),false,"field en diacritics: "+where)
+            if (Object.hasOwn(field,"tip")) {
+                assert.equal(typeof field.hint,"string","tip needs hint: "+where)
+                assert.ok(field.hint.trim(),"empty hint: "+where)
+            }
+            if (Object.hasOwn(field,"hint")) {
+                assert.ok(field.hint.trim(),"empty hint: "+where)
+                assert.equal(diacritics.test(field.hint),false,"hint diacritics: "+where)
+            }
+            for (const choice of field.choices||[]) {
+                assert.ok(Array.isArray(choice) && choice.length===3,"choice shape: "+where)
+                assert.ok(typeof choice[0]==="string" && choice[0].length>0,"choice key: "+where)
+                assert.ok(typeof choice[1]==="string" && choice[1].trim(),"choice pt: "+where)
+                assert.ok(typeof choice[2]==="string" && choice[2].trim(),"choice en: "+where)
+                assert.equal(diacritics.test(choice[2]),false,"choice en diacritics: "+where)
+            }
+        }
+    }
+})
+
+test("New Jay, shell profile and weather messages translate to English",()=>{
+    const direct = [
+        ["O formato das regras de janelas não é compatível.","The window rules format isn’t compatible."],
+        ["Uma regra de janela personalizada já usa esse nome.","A custom window rule already uses that name."],
+        ["Este teclado usa um mapa personalizado do Jay. Ele foi preservado.","This keyboard uses a custom Jay keymap. It was preserved."],
+        ["Não foi possível ler o layout atual.","Couldn’t read the current layout."],
+        ["Preferência desconhecida.","Unknown preference."],
+        ["Modo OLED inválido: mantive o atual.","Invalid OLED mode. Kept the current one."],
+        ["não consegui converter o ícone SVG para PNG","Couldn’t convert the SVG icon to PNG"],
+        ["Preto OLED","OLED black"],
+        ["Shell","Shell"],
+        ["Não foi possível executar o curl. Instale-o ou defina ANANTA_CURL.","Couldn’t run curl. Install it or set ANANTA_CURL."]
+    ]
+    for (const [source,target] of direct) {
+        assert.equal(lang.translate("en",source),target)
+        assert.equal(lang.translate("pt-BR",source),source)
+    }
+    for (const source of [
+        "Ícone do lançador não incluído: não consegui converter o ícone SVG para PNG",
+        "Ícone do lançador não incluído: não consegui converter o ícone SVG para PNG."
+    ]) {
+        assert.equal(lang.message("en",source),
+            "Launcher icon not included: Couldn’t convert the SVG icon to PNG.")
+        assert.equal(lang.message("pt-BR",source),source)
+    }
+    assert.equal(lang.message("en","Modo OLED inválido: mantive o atual."),
+        "Invalid OLED mode. Kept the current one.")
+    assert.equal(lang.message("en","Não foi possível executar o curl. Instale-o ou defina ANANTA_CURL."),
+        "Couldn’t run curl. Install it or set ANANTA_CURL.")
+})
+
+test("Corrected and new interface labels have English copy",()=>{
+    for (const [source,target] of [
+        ["Imagens / Capturas de tela","Pictures / Screenshots"],
+        ["Frutas","Fruit salad"],
+        ["Tempo esgotado","Timed out"],
+        ["Escolher imagem do botão","Choose button image"],
+        ["Adicionar ação","Add action"],
+        ["Só no Hyprland","Hyprland only"],
+        ["Ativo na sessão da área de trabalho","Active in the desktop session"]
+    ]) {
+        assert.equal(lang.translate("en",source),target)
+        assert.equal(lang.translate("pt-BR",source),source)
+    }
+})
+
+test("Translation catalog has unique keys and clean English copy",()=>{
+    const sources = Array.from(read("Translations.js").matchAll(/^\s{4}"((?:[^"\\]|\\.)*)"\s*:/gm),
+        match => JSON.parse('"'+match[1]+'"'))
+    assert.equal(sources.length,Object.keys(catalog).length)
+    assert.equal(new Set(sources).size,sources.length)
+    for (const [source,target] of Object.entries(catalog)) {
+        assert.ok(target.trim(),source)
+        assert.equal(diacritics.test(target),false,source+": "+target)
+        assert.equal(target.includes("Capturas de tela"),false,source)
+    }
+})
+
+test("Search provider time conversions use English symbols only in English",()=>{
+    const converted = (query,english) => {
+        const rows = Array.from(providers.search(query,{english}))
+            .filter(item => item.id.startsWith("conv:"))
+        assert.equal(rows.length,1,query)
+        return rows[0].text
+    }
+    for (const [query,pt,en] of [
+        ["7 days to wk","1 sem","1 wk"],
+        ["30 days to mo","1 mês","1 mo"],
+        ["365 days to yr","1 ano","1 yr"],
+        ["7 dias para sem","1 sem","1 wk"],
+        ["30 dias em mês","1 mês","1 mo"],
+        ["365 dias em ano","1 ano","1 yr"]
+    ]) {
+        assert.equal(converted(query,false),pt,"pt: "+query)
+        assert.equal(converted(query,true),en,"en: "+query)
+    }
+})

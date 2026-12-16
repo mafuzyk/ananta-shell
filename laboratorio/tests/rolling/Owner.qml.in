@@ -1,0 +1,200 @@
+//@ pragma UseQApplication
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+// The Jay client, IPC path and process stay pinned to the login release.
+// Only a verified, compatible desktop may replace the view inside this shell.
+ShellRoot {
+    id: owner
+    Component { id: bundled; DesktopRuntime {} }
+    Loader {
+        id: desktop
+        sourceComponent: bundled
+        asynchronous: false
+    }
+    readonly property bool session: Quickshell.env("JAY_SHELL_SESSION")==="1" &&
+        Quickshell.env("ANANTA_ROLLING_FIXTURE")==="1" && Quickshell.env("QT_QPA_PLATFORM")==="offscreen" &&
+        !Quickshell.env("WAYLAND_DISPLAY") && !Quickshell.env("DISPLAY")
+    Component.onCompleted: {
+        Quickshell.watchFiles=false
+        if (!session) Qt.exit(2)
+    }
+    // The test gate and the IPC route outlive both component instances.
+    property string activity:"idle"
+    readonly property bool detachable: activity==="idle" && desktop.item?.canDetach===true
+    readonly property bool idle: desktop.item?.uiHealthy===true && detachable
+    property string phase:"idle"
+    property string version:""
+    property string previous:""
+    property string proposed:""
+    property Component fallback:null
+    property int attempts:0
+    property bool reversing:false
+    property int generation:0
+    property bool connected:false
+    readonly property bool canApply: reversing ? detachable : idle
+    // Invalidate the request even if the writer finishes before the
+    // asynchronous verifier replies. Only a new explicit request can proceed.
+    onCanApplyChanged: if (!canApply && phase==="checking") phase="blocked"
+
+    function request(reverse:bool):string {
+        if (!session || verifier.running || validation.running || phase==="checking" ||
+                (reverse ? !previous || !detachable : !idle)) return "blocked"
+        reversing=reverse
+        phase="checking"
+        verifier.command=["/usr/bin/python3","-B",Quickshell.shellPath("release_bundle.py"),
+                          reverse?previous:"current"]
+        verifier.running=true
+        return "checking"
+    }
+    function install(line:string):void {
+        let proposal
+        try { proposal=JSON.parse(line) } catch (_) { phase="not-verified";return }
+        if (proposal.error || !/^[a-f0-9]{64}$/.test(proposal.sha) ||
+                !/^[a-f0-9]{64}$/.test(proposal.origin) ||
+                !proposal.url?.endsWith("/releases/"+proposal.sha.slice(0,16)+"/laboratorio/DesktopRuntime.qml")) {
+            phase=proposal.error==="login-required"?"login-required":"not-verified"
+            return
+        }
+        if (!version) version=proposal.origin
+        if (proposal.sha===version) {phase="unchanged";return}
+        if (!canApply) {phase="blocked";return}
+        // Compile before dropping the old UI. A broken candidate does not disturb it.
+        const next=proposal.sha===proposal.origin?bundled:
+            Qt.createComponent(proposal.url,Component.PreferSynchronous,owner)
+        if (phase!=="checking" || !next || next.status!==Component.Ready || !canApply) {
+            if (next && next!==bundled) next.destroy()
+            phase=canApply?"invalid-ui":"blocked"
+            return
+        }
+        proposed=proposal.sha
+        fallback=desktop.sourceComponent
+        phase="starting"
+        attempts=0
+        ++generation
+        connected=false
+        desktop.sourceComponent=next
+        validation.start()
+    }
+    Process {
+        id:verifier
+        stdout:StdioCollector {id:result;waitForEnd:true}
+        onExited:(code,signal)=>{
+            if (owner.phase!=="checking") return
+            if (code || signal) {
+                owner.phase=(code===1 && !signal && result.text.includes("login-required"))?"login-required":"not-verified"
+                return
+            }
+            owner.install(result.text)
+        }
+        onRunningChanged:if (running) timeout.start(); else timeout.stop()
+    }
+    Timer {
+        id:timeout
+        interval:15000
+        onTriggered:{
+            owner.phase="not-verified"
+            verifier.running=false
+        }
+    }
+    Process {
+        id:health
+        property int requested:0
+        command:["/usr/bin/qs","ipc","--pid",String(Quickshell.processId),"call","shell","ponte"]
+        stdout:StdioCollector {id:pong;waitForEnd:true}
+        stderr:StdioCollector {}
+        onExited:(code,signal)=>{
+            if (requested===owner.generation && !code && !signal)
+                owner.connected=pong.text.trim()===String(Quickshell.processId)
+        }
+    }
+    Timer {
+        id:validation
+        interval:125;repeat:true
+        onTriggered:{
+            const loaded=desktop.status===Loader.Ready && desktop.item?.uiHealthy===true
+            if (loaded && !owner.connected && !health.running && owner.attempts%4===0) {
+                health.requested=owner.generation
+                health.running=true
+            }
+            const ready=loaded && owner.connected
+            if (owner.phase==="restoring") {
+                if (!ready && ++owner.attempts<64 && desktop.status!==Loader.Error) return
+                stop()
+                owner.phase=ready?"restored":"restore-failed"
+                return
+            }
+            if (ready && owner.phase!=="rollback-deferred") {
+                stop()
+                owner.previous=owner.version
+                owner.version=owner.proposed
+                owner.phase="ready"
+                if (owner.fallback!==bundled) owner.fallback.destroy()
+                owner.fallback=null
+                return
+            }
+            if (++owner.attempts<64 && desktop.status!==Loader.Error) return
+            // Never force a rollback over a new lock or unsaved input.
+            if (owner.activity!=="idle" || (desktop.item && !owner.detachable)) {
+                owner.phase="rollback-deferred"
+                return
+            }
+            owner.phase="restoring"
+            owner.attempts=0
+            ++owner.generation
+            owner.connected=false
+            if (health.running) health.running=false
+            const failed=desktop.sourceComponent
+            desktop.sourceComponent=owner.fallback
+            owner.fallback=null
+            if (failed!==bundled) failed.destroy()
+        }
+    }
+    IpcHandler {
+        target:"shell"
+        enabled:owner.session
+        function ponte():string {
+            return desktop.item?.uiHealthy===true ? desktop.item.ponte() : "unavailable"
+        }
+        function abrir():string {
+            return owner.idle && !validation.running && !verifier.running ? desktop.item.abrir() : "blocked"
+        }
+        function estadoTeste():string {return desktop.item?.estadoTeste() || "{}"}
+        function ocupacao(value:string):string {
+            if (!["idle","writing","locked","ambiguous","capture","scale"].includes(value)) return "refused"
+            owner.activity=value
+            return owner.detachable ? "idle" : "busy"
+        }
+        // The tester injects a writer strictly inside asynchronous verification.
+        function corrida():string {
+            const result=owner.request(false)
+            if (result==="checking") {
+                owner.activity="writing"
+                owner.activity="idle"
+            }
+            return result
+        }
+        // Test-only owner. An installed lock/IPC owner is never replaced here.
+        function concluir():string {
+            if (!owner.session || !owner.idle || verifier.running || validation.running || health.running ||
+                !["idle","ready","blocked","restored"].includes(owner.phase)) return "blocked"
+            owner.activity="stopping"
+            Qt.callLater(()=>Qt.quit())
+            return "stopping"
+        }
+    }
+    IpcHandler {
+        target:"ananta"
+        enabled:owner.session
+        function atualizar():string {return owner.request(false)}
+        function voltar():string {return owner.request(true)}
+        function versao():string {
+            return JSON.stringify({phase:owner.phase,sha:owner.version,rollback:owner.previous,
+                                   healthy:desktop.item?.uiHealthy===true &&
+                                       (!owner.version || owner.connected)})
+        }
+    }
+}

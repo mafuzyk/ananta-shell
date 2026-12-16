@@ -1,0 +1,1431 @@
+{
+  "groups": [
+    {
+      "id": "windows",
+      "title": "Janelas",
+      "icon": "web_asset",
+      "help": "Foco e organização",
+      "fields": [
+        {
+          "id": "window_placement",
+          "kind": "choice",
+          "path": "ananta.placement",
+          "label": "Novas janelas",
+          "default": "auto",
+          "help": "Só afeta os próximos aplicativos.",
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Automático"
+            },
+            {
+              "value": "tiled",
+              "label": "Em mosaico"
+            },
+            {
+              "value": "floating",
+              "label": "Flutuantes"
+            }
+          ]
+        },
+        {
+          "id": "focus_follows_mouse",
+          "kind": "bool",
+          "label": "Focar ao passar o mouse",
+          "default": true,
+          "path": "focus-follows-mouse",
+          "help": "O teclado acompanha a janela sob o ponteiro."
+        },
+        {
+          "id": "show_titles",
+          "kind": "bool",
+          "label": "Mostrar títulos",
+          "default": true,
+          "path": "show-titles",
+          "help": "Exibe os nomes das janelas nas abas."
+        },
+        {
+          "id": "theme_border_width",
+          "kind": "range",
+          "label": "Espessura da borda",
+          "default": 2,
+          "path": "theme.border-width",
+          "min": 0,
+          "max": 12,
+          "unit": " px",
+          "step": 1
+        },
+        {
+          "id": "theme_title_height",
+          "kind": "range",
+          "label": "Altura das abas",
+          "default": 26,
+          "path": "theme.title-height",
+          "min": 14,
+          "max": 50,
+          "unit": " px",
+          "step": 1
+        },
+        {
+          "id": "theme_title_font",
+          "kind": "choice",
+          "label": "Fonte das abas",
+          "default": "monospace 8",
+          "path": "theme.title-font",
+          "choices": [
+            {"value": "monospace 8", "label": "Mono 8"},
+            {"value": "Sans 10", "label": "Sans 10"},
+            {"value": "Sans 11", "label": "Sans 11"}
+          ]
+        },
+        {
+          "id": "window_management_key",
+          "kind": "choice",
+          "label": "Mover e redimensionar",
+          "default": "Super_L",
+          "path": "window-management-key",
+          "choices": [
+            {
+              "value": "Super_L",
+              "label": "Super"
+            },
+            {
+              "value": "Alt_L",
+              "label": "Alt"
+            },
+            {
+              "value": "Control_L",
+              "label": "Ctrl"
+            }
+          ]
+        },
+        {
+          "id": "split_reuses_container",
+          "kind": "bool",
+          "label": "Reusar divisão vazia",
+          "default": false,
+          "path": "split-reuses-container",
+          "help": "Evita criar uma divisão extra com uma só janela."
+        },
+        {
+          "id": "float_show_pin_icon",
+          "kind": "bool",
+          "label": "Alfinete nas flutuantes",
+          "default": false,
+          "path": "float.show-pin-icon",
+          "help": ""
+        },
+        {
+          "id": "theme_show_window_icons",
+          "kind": "bool",
+          "label": "Ícones nos títulos",
+          "default": true,
+          "path": "theme.show-window-icons",
+          "help": ""
+        },
+        {
+          "id": "theme_window_icons_grayscale",
+          "kind": "bool",
+          "label": "Ícones em cinza",
+          "default": false,
+          "path": "theme.window-icons-grayscale",
+          "help": ""
+        }
+      ]
+    },
+    {
+      "id": "monitors",
+      "title": "Monitores",
+      "icon": "desktop_windows",
+      "help": "Escala e imagem",
+      "fields": [
+        {
+          "id": "monitor_scale",
+          "kind": "choice",
+          "label": "Escala",
+          "default": 1,
+          "path": "monitor.scale",
+          "choices": [
+            {
+              "value": 1,
+              "label": "100%"
+            },
+            {
+              "value": 1.25,
+              "label": "125%"
+            },
+            {
+              "value": 1.5,
+              "label": "150%"
+            },
+            {
+              "value": 1.75,
+              "label": "175%"
+            },
+            {
+              "value": 2,
+              "label": "200%"
+            }
+          ]
+        },
+        {
+          "id": "monitor_transform",
+          "kind": "choice",
+          "label": "Rotação",
+          "default": "none",
+          "path": "monitor.transform",
+          "choices": [
+            {
+              "value": "none",
+              "label": "0°"
+            },
+            {
+              "value": "rotate-90",
+              "label": "90°"
+            },
+            {
+              "value": "rotate-180",
+              "label": "180°"
+            },
+            {
+              "value": "rotate-270",
+              "label": "270°"
+            }
+          ]
+        },
+        {
+          "id": "monitor_scaling_filter",
+          "kind": "choice",
+          "label": "Redimensionamento",
+          "default": "linear",
+          "path": "monitor.scaling-filter",
+          "choices": [
+            {
+              "value": "linear",
+              "label": "Suave"
+            },
+            {
+              "value": "nearest",
+              "label": "Pixel a pixel"
+            }
+          ]
+        },
+        {
+          "id": "monitor_vrr_mode",
+          "kind": "choice",
+          "label": "Taxa de atualização variável",
+          "default": "never",
+          "path": "monitor.vrr.mode",
+          "choices": [
+            {
+              "value": "never",
+              "label": "Desligada"
+            },
+            {
+              "value": "variant1",
+              "label": "Tela cheia"
+            },
+            {
+              "value": "always",
+              "label": "Sempre"
+            }
+          ]
+        },
+        {
+          "id": "idle_minutes",
+          "kind": "range",
+          "label": "Desligar a tela após",
+          "default": 10,
+          "path": "idle.minutes",
+          "min": 0,
+          "max": 120,
+          "unit": " min",
+          "step": 5
+        },
+        {
+          "id": "idle_grace_period_seconds",
+          "kind": "range",
+          "label": "Aviso antes de apagar",
+          "default": 5,
+          "path": "idle.grace-period.seconds",
+          "min": 0,
+          "max": 60,
+          "unit": " s",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "id": "input",
+      "title": "Mouse",
+      "icon": "mouse",
+      "help": "Ponteiro e touchpad",
+      "fields": [
+        {
+          "id": "cursor_size",
+          "kind": "range",
+          "label": "Tamanho do cursor",
+          "default": 24,
+          "path": "cursor-size",
+          "min": 12,
+          "max": 64,
+          "unit": " px",
+          "step": 2
+        },
+        {
+          "id": "pointer_accel_speed",
+          "kind": "range",
+          "label": "Velocidade do ponteiro",
+          "default": 0,
+          "path": "pointer.accel-speed",
+          "min": -1,
+          "max": 1,
+          "unit": "",
+          "step": 0.05
+        },
+        {
+          "id": "pointer_accel_profile",
+          "kind": "choice",
+          "label": "Aceleração",
+          "default": "Adaptive",
+          "path": "pointer.accel-profile",
+          "choices": [
+            {
+              "value": "Flat",
+              "label": "Constante"
+            },
+            {
+              "value": "Adaptive",
+              "label": "Adaptativa"
+            }
+          ]
+        },
+        {
+          "id": "pointer_left_handed",
+          "kind": "bool",
+          "label": "Inverter botões",
+          "default": false,
+          "path": "pointer.left-handed",
+          "help": "Troca os botões esquerdo e direito."
+        },
+        {
+          "id": "pointer_natural_scrolling",
+          "kind": "bool",
+          "label": "Rolagem natural",
+          "default": false,
+          "path": "pointer.natural-scrolling",
+          "help": "O conteúdo acompanha o movimento dos dedos."
+        },
+        {
+          "id": "pointer_tap_enabled",
+          "kind": "bool",
+          "label": "Tocar para clicar",
+          "default": true,
+          "path": "pointer.tap-enabled",
+          "help": ""
+        },
+        {
+          "id": "pointer_tap_drag_enabled",
+          "kind": "bool",
+          "label": "Arrastar com toque",
+          "default": true,
+          "path": "pointer.tap-drag-enabled",
+          "help": ""
+        },
+        {
+          "id": "pointer_middle_button_emulation",
+          "kind": "bool",
+          "label": "Emular botão do meio",
+          "default": false,
+          "path": "pointer.middle-button-emulation",
+          "help": ""
+        },
+        {
+          "id": "middle_click_paste",
+          "kind": "bool",
+          "label": "Colar com o botão do meio",
+          "default": true,
+          "path": "middle-click-paste",
+          "help": "A mudança aparece em novos apps."
+        }
+      ]
+    },
+    {
+      "id": "keyboard",
+      "title": "Teclado",
+      "icon": "keyboard",
+      "help": "Layout e repetição",
+      "fields": [
+        {
+          "id": "keyboard_layout",
+          "kind": "choice",
+          "path": "ananta.keyboard",
+          "label": "Layout do teclado",
+          "default": "system",
+          "choices": [
+            {
+              "value": "system",
+              "label": "Padrão do sistema"
+            },
+            {
+              "value": "abnt2",
+              "label": "Português (Brasil) · ABNT2",
+              "layout": "br",
+              "model": "abnt2"
+            },
+            {
+              "value": "br-plain",
+              "label": "Brasil · sem teclas mortas",
+              "layout": "br",
+              "model": "abnt2",
+              "variants": "nodeadkeys"
+            },
+            {
+              "value": "us",
+              "label": "Inglês (EUA)",
+              "layout": "us",
+              "model": "pc105"
+            },
+            {
+              "value": "us-intl",
+              "label": "EUA · internacional",
+              "layout": "us",
+              "model": "pc105",
+              "variants": "intl"
+            },
+            {
+              "value": "us-altgr",
+              "label": "EUA · internacional com AltGr",
+              "layout": "us",
+              "model": "pc105",
+              "variants": "altgr-intl"
+            },
+            {
+              "value": "pt",
+              "label": "Português (Portugal)",
+              "layout": "pt",
+              "model": "pc105"
+            },
+            {
+              "value": "gb",
+              "label": "Inglês (Reino Unido)",
+              "layout": "gb",
+              "model": "pc105"
+            },
+            {
+              "value": "es",
+              "label": "Espanhol",
+              "layout": "es",
+              "model": "pc105"
+            },
+            {
+              "value": "latam",
+              "label": "Espanhol (América Latina)",
+              "layout": "latam",
+              "model": "pc105"
+            },
+            {
+              "value": "fr",
+              "label": "Francês",
+              "layout": "fr",
+              "model": "pc105"
+            },
+            {
+              "value": "de",
+              "label": "Alemão",
+              "layout": "de",
+              "model": "pc105"
+            },
+            {
+              "value": "it",
+              "label": "Italiano",
+              "layout": "it",
+              "model": "pc105"
+            },
+            {
+              "value": "jp",
+              "label": "Japonês",
+              "layout": "jp",
+              "model": "jp106"
+            },
+            {
+              "value": "br-us",
+              "label": "Brasil + EUA · Super + Espaço",
+              "layout": "br,us",
+              "model": "abnt2"
+            }
+          ]
+        },
+        {
+          "id": "keyboard_caps",
+          "kind": "choice",
+          "path": "ananta.caps",
+          "label": "Tecla Caps Lock",
+          "default": "",
+          "choices": [
+            {
+              "value": "",
+              "label": "Caps Lock"
+            },
+            {
+              "value": "caps:escape",
+              "label": "Escape"
+            },
+            {
+              "value": "ctrl:nocaps",
+              "label": "Ctrl"
+            },
+            {
+              "value": "caps:none",
+              "label": "Desativada"
+            }
+          ]
+        },
+        {
+          "id": "keyboard_compose",
+          "kind": "choice",
+          "path": "ananta.compose",
+          "label": "Tecla de composição",
+          "default": "",
+          "choices": [
+            {
+              "value": "",
+              "label": "Padrão"
+            },
+            {
+              "value": "compose:menu",
+              "label": "Menu"
+            },
+            {
+              "value": "compose:rctrl",
+              "label": "Ctrl direito"
+            },
+            {
+              "value": "compose:ralt",
+              "label": "Alt direito"
+            }
+          ]
+        },
+        {
+          "id": "repeat_rate_rate",
+          "kind": "range",
+          "label": "Repetições por segundo",
+          "default": 25,
+          "path": "repeat-rate.rate",
+          "min": 1,
+          "max": 75,
+          "unit": "",
+          "step": 1
+        },
+        {
+          "id": "repeat_rate_delay",
+          "kind": "range",
+          "label": "Espera antes de repetir",
+          "default": 250,
+          "path": "repeat-rate.delay",
+          "min": 100,
+          "max": 1000,
+          "unit": " ms",
+          "step": 25
+        }
+      ]
+    },
+    {
+      "id": "shortcuts",
+      "title": "Atalhos",
+      "icon": "keyboard",
+      "help": "Teclado e ações",
+      "fields": [
+        {
+          "id": "shell_launcher",
+          "kind": "key",
+          "label": "Abrir lançador",
+          "default": "Super_L",
+          "action": "$mafu-launcher"
+        },
+        {
+          "id": "shell_wallpaper",
+          "kind": "key",
+          "label": "Escolher papel de parede",
+          "default": "logo-c",
+          "action": "$mafu-wallpaper"
+        },
+        {
+          "id": "shell_next",
+          "kind": "key",
+          "label": "Próxima janela",
+          "default": "alt-Tab",
+          "action": "$mafu-next"
+        },
+        {
+          "id": "shell_previous",
+          "kind": "key",
+          "label": "Janela anterior",
+          "default": "alt-shift-Tab",
+          "action": "$mafu-previous"
+        },
+        {
+          "id": "shell_dashboard",
+          "kind": "key",
+          "label": "Dashboard",
+          "default": "logo-a",
+          "action": "$mafu-dashboard"
+        },
+        {
+          "id": "shell_controls",
+          "kind": "key",
+          "label": "Controles rápidos",
+          "default": "logo-n",
+          "action": "$mafu-controls"
+        },
+        {
+          "id": "shell_logout",
+          "kind": "key",
+          "label": "Sair da sessão",
+          "default": "logo-shift-e",
+          "action": "$mafu-logout"
+        },
+        {
+          "id": "session_terminal",
+          "kind": "key",
+          "label": "Terminal de recuperação",
+          "default": "ctrl-alt-Return",
+          "action": "$mafu-recovery"
+        },
+        {
+          "id": "shell_notices",
+          "kind": "key",
+          "label": "Central de notificações",
+          "default": "logo-shift-v",
+          "action": "$mafu-notices"
+        },
+        {
+          "id": "shell_capture",
+          "kind": "key",
+          "label": "Capturar tela",
+          "default": "Print",
+          "action": "$mafu-capture"
+        },
+        {
+          "id": "shell_region",
+          "kind": "key",
+          "label": "Capturar região",
+          "default": "logo-shift-s",
+          "action": "$mafu-region"
+        },
+        {
+          "id": "shell_clipboard",
+          "kind": "key",
+          "label": "Histórico da área de transferência",
+          "default": "logo-v",
+          "action": "$mafu-clipboard"
+        },
+        {
+          "id": "shell_display",
+          "kind": "key",
+          "label": "Brilho e cor",
+          "default": "",
+          "action": "$mafu-display"
+        },
+        {
+          "id": "shell_brighter",
+          "kind": "key",
+          "label": "Aumentar brilho",
+          "default": "XF86MonBrightnessUp",
+          "action": "$mafu-brighter"
+        },
+        {
+          "id": "shell_darker",
+          "kind": "key",
+          "label": "Diminuir brilho",
+          "default": "XF86MonBrightnessDown",
+          "action": "$mafu-darker"
+        },
+        {
+          "id": "shell_lock",
+          "kind": "key",
+          "label": "Bloquear a sessão",
+          "default": "logo-l",
+          "action": "$mafu-lock"
+        },
+        {
+          "id": "shell_settings",
+          "kind": "key",
+          "label": "Mostrar configurações",
+          "default": "logo-Escape",
+          "action": "$mafu-settings"
+        },
+        {
+          "id": "shell_keys",
+          "kind": "key",
+          "label": "Ver atalhos",
+          "default": "logo-slash",
+          "action": "$mafu-keys"
+        },
+        {
+          "id": "shell_overview",
+          "kind": "key",
+          "label": "Visão das janelas",
+          "default": "logo-Tab",
+          "action": "$mafu-overview"
+        },
+        {
+          "id": "shell_widgets",
+          "kind": "key",
+          "label": "Mostrar widgets",
+          "default": "logo-g",
+          "action": "$mafu-widgets"
+        },
+        {
+          "id": "shell_bar",
+          "kind": "key",
+          "label": "Mostrar a barra",
+          "default": "logo-j",
+          "action": "$mafu-bar"
+        },
+        {
+          "id": "shell_media",
+          "kind": "key",
+          "label": "Controles de música",
+          "default": "logo-m",
+          "action": "$mafu-media"
+        },
+        {
+          "id": "toggle_fullscreen",
+          "kind": "key",
+          "label": "Tela cheia",
+          "default": "logo-f",
+          "action": "toggle-fullscreen"
+        },
+        {
+          "id": "toggle_floating",
+          "kind": "key",
+          "label": "Flutuante ou em mosaico",
+          "default": "alt-logo-space",
+          "action": "toggle-floating"
+        },
+        {
+          "id": "toggle_mono",
+          "kind": "key",
+          "label": "Alternar abas",
+          "default": "alt-m",
+          "action": "toggle-mono"
+        },
+        {
+          "id": "toggle_split",
+          "kind": "key",
+          "label": "Mudar direção da divisão",
+          "default": "alt-t",
+          "action": "toggle-split"
+        },
+        {
+          "id": "toggle_float_pinned",
+          "kind": "key",
+          "label": "Fixar janela flutuante",
+          "default": "logo-p",
+          "action": "toggle-float-pinned"
+        },
+        {
+          "id": "focus_left",
+          "kind": "key",
+          "label": "Focar à esquerda",
+          "default": "logo-Left",
+          "action": "focus-left"
+        },
+        {
+          "id": "move_left",
+          "kind": "key",
+          "label": "Mover à esquerda",
+          "default": "logo-shift-Left",
+          "action": "move-left"
+        },
+        {
+          "id": "focus_right",
+          "kind": "key",
+          "label": "Focar à direita",
+          "default": "logo-Right",
+          "action": "focus-right"
+        },
+        {
+          "id": "move_right",
+          "kind": "key",
+          "label": "Mover à direita",
+          "default": "logo-shift-Right",
+          "action": "move-right"
+        },
+        {
+          "id": "focus_up",
+          "kind": "key",
+          "label": "Focar acima",
+          "default": "logo-Up",
+          "action": "focus-up"
+        },
+        {
+          "id": "move_up",
+          "kind": "key",
+          "label": "Mover acima",
+          "default": "logo-shift-Up",
+          "action": "move-up"
+        },
+        {
+          "id": "focus_down",
+          "kind": "key",
+          "label": "Focar abaixo",
+          "default": "logo-Down",
+          "action": "focus-down"
+        },
+        {
+          "id": "move_down",
+          "kind": "key",
+          "label": "Mover abaixo",
+          "default": "logo-shift-Down",
+          "action": "move-down"
+        },
+        {
+          "id": "close",
+          "kind": "key",
+          "label": "Fechar janela",
+          "default": "logo-q",
+          "action": "close"
+        },
+        {
+          "id": "shell_close_alt",
+          "kind": "key",
+          "label": "Fechar janela · alternativo",
+          "default": "alt-F4",
+          "action": "$mafu-close-alt"
+        },
+        {
+          "id": "open_control_center",
+          "kind": "key",
+          "label": "Central do Jay",
+          "default": "alt-c",
+          "action": "open-control-center"
+        },
+        {
+          "id": "reload_config_toml",
+          "kind": "key",
+          "label": "Recarregar preferências",
+          "default": "alt-shift-r",
+          "action": "reload-config-toml"
+        },
+        {
+          "id": "shell_terminal",
+          "kind": "key",
+          "label": "Abrir terminal",
+          "default": "logo-t",
+          "action": "$mafu-terminal"
+        },
+        {
+          "id": "shell_term_alt",
+          "kind": "key",
+          "label": "Terminal · alternativo",
+          "default": "logo-Return",
+          "action": "$mafu-term-alt"
+        },
+        {
+          "id": "shell_files",
+          "kind": "key",
+          "label": "Gerenciador de arquivos",
+          "default": "logo-e",
+          "action": "$mafu-files"
+        },
+        {
+          "id": "shell_browser",
+          "kind": "key",
+          "label": "Navegador",
+          "default": "logo-w",
+          "action": "$mafu-browser"
+        },
+        {
+          "id": "shell_editor",
+          "kind": "key",
+          "label": "Editor de texto",
+          "default": "logo-x",
+          "action": "$mafu-editor"
+        },
+        {
+          "id": "shell_code",
+          "kind": "key",
+          "label": "Editor de código",
+          "default": "alt-logo-c",
+          "action": "$mafu-code"
+        },
+        {
+          "id": "shell_colors",
+          "kind": "key",
+          "label": "Cores e aparência",
+          "default": "logo-i",
+          "action": "$mafu-colors"
+        },
+        {
+          "id": "shell_wall_alt",
+          "kind": "key",
+          "label": "Escolher fundo · alternativo",
+          "default": "ctrl-logo-t",
+          "action": "$mafu-wall-alt"
+        },
+        {
+          "id": "shell_music_next",
+          "kind": "key",
+          "label": "Próxima música",
+          "default": "logo-shift-n",
+          "action": "$mafu-music-next"
+        },
+        {
+          "id": "shell_music_prev",
+          "kind": "key",
+          "label": "Música anterior",
+          "default": "logo-shift-b",
+          "action": "$mafu-music-prev"
+        },
+        {
+          "id": "shell_music_toggle",
+          "kind": "key",
+          "label": "Reproduzir ou pausar",
+          "default": "logo-shift-p",
+          "action": "$mafu-music-toggle"
+        },
+        {
+          "id": "shell_mute",
+          "kind": "key",
+          "label": "Silenciar som",
+          "default": "logo-shift-m",
+          "action": "$mafu-mute"
+        },
+        {
+          "id": "shell_mic",
+          "kind": "key",
+          "label": "Silenciar microfone",
+          "default": "alt-logo-m",
+          "action": "$mafu-mic"
+        },
+        {
+          "id": "slot_1",
+          "kind": "key",
+          "label": "Favorito 1",
+          "default": "",
+          "action": "$mafu-slot-1"
+        },
+        {
+          "id": "slot_2",
+          "kind": "key",
+          "label": "Favorito 2",
+          "default": "",
+          "action": "$mafu-slot-2"
+        },
+        {
+          "id": "slot_3",
+          "kind": "key",
+          "label": "Favorito 3",
+          "default": "",
+          "action": "$mafu-slot-3"
+        },
+        {
+          "id": "slot_4",
+          "kind": "key",
+          "label": "Favorito 4",
+          "default": "",
+          "action": "$mafu-slot-4"
+        },
+        {
+          "id": "slot_5",
+          "kind": "key",
+          "label": "Favorito 5",
+          "default": "",
+          "action": "$mafu-slot-5"
+        },
+        {
+          "id": "slot_6",
+          "kind": "key",
+          "label": "Favorito 6",
+          "default": "",
+          "action": "$mafu-slot-6"
+        },
+        {
+          "id": "slot_7",
+          "kind": "key",
+          "label": "Favorito 7",
+          "default": "",
+          "action": "$mafu-slot-7"
+        },
+        {
+          "id": "slot_8",
+          "kind": "key",
+          "label": "Favorito 8",
+          "default": "",
+          "action": "$mafu-slot-8"
+        },
+        {
+          "id": "shell_space_1",
+          "kind": "key",
+          "label": "Focar espaço 1",
+          "default": "logo-1",
+          "action": "$mafu-space-1"
+        },
+        {
+          "id": "shell_send_1",
+          "kind": "key",
+          "label": "Mandar para o espaço 1",
+          "default": "alt-logo-1",
+          "action": "$mafu-send-1"
+        },
+        {
+          "id": "shell_follow_1",
+          "kind": "key",
+          "label": "Mover e ir ao espaço 1",
+          "default": "logo-shift-1",
+          "action": "$mafu-follow-1"
+        },
+        {
+          "id": "shell_space_2",
+          "kind": "key",
+          "label": "Focar espaço 2",
+          "default": "logo-2",
+          "action": "$mafu-space-2"
+        },
+        {
+          "id": "shell_send_2",
+          "kind": "key",
+          "label": "Mandar para o espaço 2",
+          "default": "alt-logo-2",
+          "action": "$mafu-send-2"
+        },
+        {
+          "id": "shell_follow_2",
+          "kind": "key",
+          "label": "Mover e ir ao espaço 2",
+          "default": "logo-shift-2",
+          "action": "$mafu-follow-2"
+        },
+        {
+          "id": "shell_space_3",
+          "kind": "key",
+          "label": "Focar espaço 3",
+          "default": "logo-3",
+          "action": "$mafu-space-3"
+        },
+        {
+          "id": "shell_send_3",
+          "kind": "key",
+          "label": "Mandar para o espaço 3",
+          "default": "alt-logo-3",
+          "action": "$mafu-send-3"
+        },
+        {
+          "id": "shell_follow_3",
+          "kind": "key",
+          "label": "Mover e ir ao espaço 3",
+          "default": "logo-shift-3",
+          "action": "$mafu-follow-3"
+        },
+        {
+          "id": "shell_space_4",
+          "kind": "key",
+          "label": "Focar espaço 4",
+          "default": "logo-4",
+          "action": "$mafu-space-4"
+        },
+        {
+          "id": "shell_send_4",
+          "kind": "key",
+          "label": "Mandar para o espaço 4",
+          "default": "alt-logo-4",
+          "action": "$mafu-send-4"
+        },
+        {
+          "id": "shell_follow_4",
+          "kind": "key",
+          "label": "Mover e ir ao espaço 4",
+          "default": "logo-shift-4",
+          "action": "$mafu-follow-4"
+        },
+        {
+          "id": "shell_space_5",
+          "kind": "key",
+          "label": "Focar espaço 5",
+          "default": "logo-5",
+          "action": "$mafu-space-5"
+        },
+        {
+          "id": "shell_send_5",
+          "kind": "key",
+          "label": "Mandar para o espaço 5",
+          "default": "alt-logo-5",
+          "action": "$mafu-send-5"
+        },
+        {
+          "id": "shell_follow_5",
+          "kind": "key",
+          "label": "Mover e ir ao espaço 5",
+          "default": "logo-shift-5",
+          "action": "$mafu-follow-5"
+        },
+        {
+          "id": "shell_space_6",
+          "kind": "key",
+          "label": "Focar espaço 6",
+          "default": "logo-6",
+          "action": "$mafu-space-6"
+        },
+        {
+          "id": "shell_send_6",
+          "kind": "key",
+          "label": "Mandar para o espaço 6",
+          "default": "alt-logo-6",
+          "action": "$mafu-send-6"
+        },
+        {
+          "id": "shell_follow_6",
+          "kind": "key",
+          "label": "Mover e ir ao espaço 6",
+          "default": "logo-shift-6",
+          "action": "$mafu-follow-6"
+        },
+        {
+          "id": "shell_space_7",
+          "kind": "key",
+          "label": "Focar espaço 7",
+          "default": "logo-7",
+          "action": "$mafu-space-7"
+        },
+        {
+          "id": "shell_send_7",
+          "kind": "key",
+          "label": "Mandar para o espaço 7",
+          "default": "alt-logo-7",
+          "action": "$mafu-send-7"
+        },
+        {
+          "id": "shell_follow_7",
+          "kind": "key",
+          "label": "Mover e ir ao espaço 7",
+          "default": "logo-shift-7",
+          "action": "$mafu-follow-7"
+        },
+        {
+          "id": "shell_space_8",
+          "kind": "key",
+          "label": "Focar espaço 8",
+          "default": "logo-8",
+          "action": "$mafu-space-8"
+        },
+        {
+          "id": "shell_send_8",
+          "kind": "key",
+          "label": "Mandar para o espaço 8",
+          "default": "alt-logo-8",
+          "action": "$mafu-send-8"
+        },
+        {
+          "id": "shell_follow_8",
+          "kind": "key",
+          "label": "Mover e ir ao espaço 8",
+          "default": "logo-shift-8",
+          "action": "$mafu-follow-8"
+        },
+        {
+          "id": "shell_space_9",
+          "kind": "key",
+          "label": "Focar espaço 9",
+          "default": "logo-9",
+          "action": "$mafu-space-9"
+        },
+        {
+          "id": "shell_send_9",
+          "kind": "key",
+          "label": "Mandar para o espaço 9",
+          "default": "alt-logo-9",
+          "action": "$mafu-send-9"
+        },
+        {
+          "id": "shell_follow_9",
+          "kind": "key",
+          "label": "Mover e ir ao espaço 9",
+          "default": "logo-shift-9",
+          "action": "$mafu-follow-9"
+        },
+        {
+          "id": "shell_space_10",
+          "kind": "key",
+          "label": "Focar espaço 10",
+          "default": "logo-0",
+          "action": "$mafu-space-10"
+        },
+        {
+          "id": "shell_send_10",
+          "kind": "key",
+          "label": "Mandar para o espaço 10",
+          "default": "alt-logo-0",
+          "action": "$mafu-send-10"
+        },
+        {
+          "id": "shell_follow_10",
+          "kind": "key",
+          "label": "Mover e ir ao espaço 10",
+          "default": "logo-shift-0",
+          "action": "$mafu-follow-10"
+        }
+      ]
+    },
+    {
+      "id": "spaces",
+      "title": "Espaços",
+      "icon": "workspaces",
+      "help": "Navegação e barra nativa",
+      "fields": [
+        {
+          "id": "workspace_display_order",
+          "kind": "choice",
+          "label": "Ordem dos espaços",
+          "default": "manual",
+          "path": "workspace-display-order",
+          "choices": [
+            {
+              "value": "manual",
+              "label": "Manual"
+            },
+            {
+              "value": "sorted",
+              "label": "Ordenada"
+            }
+          ]
+        },
+        {
+          "id": "focus_history_only_visible",
+          "kind": "bool",
+          "label": "Voltar só a janelas visíveis",
+          "default": false,
+          "path": "focus-history.only-visible",
+          "help": ""
+        },
+        {
+          "id": "focus_history_same_workspace",
+          "kind": "bool",
+          "label": "Limitar ao espaço atual",
+          "default": false,
+          "path": "focus-history.same-workspace",
+          "help": ""
+        },
+        {
+          "id": "show_bar",
+          "kind": "bool",
+          "label": "Barra integrada do Jay",
+          "default": false,
+          "path": "show-bar",
+          "help": "Deixe desligada para usar só os grupos flutuantes."
+        },
+        {
+          "id": "theme_bar_position",
+          "kind": "choice",
+          "label": "Posição da barra do Jay",
+          "default": "top",
+          "path": "theme.bar-position",
+          "choices": [
+            {
+              "value": "top",
+              "label": "Em cima"
+            },
+            {
+              "value": "bottom",
+              "label": "Embaixo"
+            }
+          ]
+        },
+        {
+          "id": "theme_bar_height",
+          "kind": "range",
+          "label": "Altura da barra do Jay",
+          "default": 28,
+          "path": "theme.bar-height",
+          "min": 16,
+          "max": 60,
+          "unit": " px",
+          "step": 1
+        },
+        {
+          "id": "theme_bar_separator_width",
+          "kind": "range",
+          "label": "Espessura do separador",
+          "default": 1,
+          "path": "theme.bar-separator-width",
+          "min": 0,
+          "max": 8,
+          "unit": " px",
+          "step": 1
+        }
+      ]
+    },
+    {
+      "id": "theme",
+      "title": "Cores",
+      "icon": "palette",
+      "help": "Bordas e superfícies",
+      "fields": [
+        {
+          "id": "theme_focused_border_color",
+          "kind": "color",
+          "label": "Borda em foco",
+          "default": "#c1c1ff",
+          "path": "theme.focused-border-color",
+          "role": "primary"
+        },
+        {
+          "id": "theme_border_color",
+          "kind": "color",
+          "label": "Demais bordas",
+          "default": "#35343a",
+          "path": "theme.border-color",
+          "role": "surface_container_highest"
+        },
+        {
+          "id": "theme_focused_title_bg_color",
+          "kind": "color",
+          "label": "Aba ativa",
+          "default": "#404178",
+          "path": "theme.focused-title-bg-color",
+          "role": "primary_container"
+        },
+        {
+          "id": "theme_focused_title_text_color",
+          "kind": "color",
+          "label": "Texto da aba ativa",
+          "default": "#e5e1e9",
+          "path": "theme.focused-title-text-color",
+          "role": "on_surface"
+        },
+        {
+          "id": "theme_unfocused_title_bg_color",
+          "kind": "color",
+          "label": "Outras abas",
+          "default": "#35343a",
+          "path": "theme.unfocused-title-bg-color",
+          "role": "surface_container_highest"
+        },
+        {
+          "id": "theme_unfocused_title_text_color",
+          "kind": "color",
+          "label": "Texto das outras abas",
+          "default": "#c6c4dd",
+          "path": "theme.unfocused-title-text-color",
+          "role": "secondary"
+        },
+        {
+          "id": "theme_bg_color",
+          "kind": "color",
+          "label": "Plano de fundo",
+          "default": "#131318",
+          "path": "theme.bg-color",
+          "role": "surface"
+        },
+        {
+          "id": "theme_bar_bg_color",
+          "kind": "color",
+          "label": "Barra do Jay",
+          "default": "#131318",
+          "path": "theme.bar-bg-color",
+          "role": "surface"
+        },
+        {
+          "id": "theme_bar_status_text_color",
+          "kind": "color",
+          "label": "Texto de status",
+          "default": "#c1c1ff",
+          "path": "theme.bar-status-text-color",
+          "role": "primary"
+        },
+        {
+          "id": "theme_highlight_color",
+          "kind": "color",
+          "label": "Destaque",
+          "default": "#e9b9d3",
+          "path": "theme.highlight-color",
+          "role": "tertiary"
+        }
+      ]
+    },
+    {
+      "id": "system",
+      "title": "Sistema",
+      "icon": "tune",
+      "help": "Comportamento e compatibilidade",
+      "fields": [
+        {
+          "id": "xwayland_enabled",
+          "kind": "bool",
+          "label": "Ativar XWayland",
+          "default": true,
+          "path": "xwayland.enabled",
+          "help": "Compatibilidade com aplicativos X11."
+        },
+        {
+          "id": "xwayland_scaling_mode",
+          "kind": "choice",
+          "label": "Escala de apps X11",
+          "default": "default",
+          "path": "xwayland.scaling-mode",
+          "choices": [
+            {
+              "value": "default",
+              "label": "Padrão"
+            },
+            {
+              "value": "downscaled",
+              "label": "Alta resolução"
+            }
+          ]
+        },
+        {
+          "id": "ui_drag_enabled",
+          "kind": "bool",
+          "label": "Arrastar entre abas",
+          "default": true,
+          "path": "ui-drag.enabled",
+          "help": ""
+        },
+        {
+          "id": "ui_drag_threshold",
+          "kind": "range",
+          "label": "Distância para arrastar",
+          "default": 8,
+          "path": "ui-drag.threshold",
+          "min": 1,
+          "max": 40,
+          "unit": " px",
+          "step": 1
+        },
+        {
+          "id": "color_management_enabled",
+          "kind": "bool",
+          "label": "Gerenciamento de cores",
+          "default": false,
+          "path": "color-management.enabled",
+          "help": ""
+        },
+        {
+          "id": "use_hardware_cursor",
+          "kind": "bool",
+          "label": "Cursor por hardware",
+          "default": true,
+          "path": "use-hardware-cursor",
+          "help": ""
+        },
+        {
+          "id": "auto_reload",
+          "kind": "bool",
+          "label": "Recarregar ao salvar",
+          "default": true,
+          "path": "auto-reload",
+          "help": "O Jay observa as mudanças nas preferências."
+        }
+      ]
+    },
+    {
+      "id": "clock",
+      "title": "Data e hora",
+      "icon": "schedule",
+      "help": "Relógio e fuso horário",
+      "fields": []
+    }
+  ]
+}

@@ -1,10 +1,11 @@
 """Exercise the installer without invoking a package manager or a real login."""
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import os
 from pathlib import Path
 import re
+from string import Formatter
 import subprocess
 import sys
 import tempfile
@@ -193,6 +194,11 @@ class InstallTests(unittest.TestCase):
         self.assertGreater((lum("violet") + .05) / (lum("selected") + .05), 4.5)
 
     def test_dimensions_and_color_fallback(self):
+        for language in ("en", "pt"):
+            with self.subTest(language=language), patch.object(ui.i18n, "language", language):
+                self.check_layout(" F2 Português  " if language == "en" else " F2 English  ")
+
+    def check_layout(self, switch):
         for w, h in ((36, 10), (42, 13), (43, 15), (58, 22), (68, 22),
                      (79, 24), (80, 19), (80, 25), (108, 27), (156, 60)):
             for inv in (inventory(), inventory("ubuntu", blocked=["quickshell"])):
@@ -203,8 +209,10 @@ class InstallTests(unittest.TestCase):
                         self.assertEqual(any("\x1b" in row for row in rows), color)
                         plain = [re.sub(r"\x1b\[[0-9;]*m", "", r) for r in rows]
                         self.assertTrue(all(len(r) <= w for r in plain), (w, h, plain))
-                        if w >= 42 and review and scroll:
-                            self.assertNotIn("I  Atualizar", rows[-1])
+                        if w >= 42:
+                            self.assertTrue(any(r.endswith(switch) for r in plain), (w, h, plain))
+                        if review and scroll:
+                            self.assertNotIn("I  " + ui.tr("Atualizar"), rows[-1])
 
     def test_review_requires_separate_confirmation_and_can_go_back(self):
         def interact(keys):
@@ -217,3 +225,116 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(interact([" ", "\r", "left", "j", " ", "\r", "i"]),
                          set(pkgs.DEFAULT) - {"media", "capture"})
         self.assertIn("base", interact(["k", " ", "\r", "i"]))
+
+
+class InstallerLanguageTests(unittest.TestCase):
+    def setUp(self):
+        self.inventory = inventory("arch")
+        scan = patch.object(pkgs.Inventory, "scan", return_value=self.inventory)
+        scan.start()
+        self.addCleanup(scan.stop)
+        self.empty = tempfile.TemporaryDirectory()
+        self.addCleanup(self.empty.cleanup)
+        env = patch.dict(os.environ, {"HOME": self.empty.name, "LC_ALL": "C.UTF-8"}, clear=True)
+        env.start()
+        self.addCleanup(env.stop)
+
+    def output(self, *argv):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(ui.main(["instalar", *argv]), 0)
+        return out.getvalue()
+
+    def test_locale_precedence_and_explicit_overrides(self):
+        cases = [
+            ({}, "Selected features"),
+            ({"LANG": "pt_BR.UTF-8"}, "Recursos selecionados"),
+            ({"LANG": "pt_PT", "LANGUAGE": "en_GB:pt"}, "Selected features"),
+            ({"LANGUAGE": "en", "LC_MESSAGES": "pt-BR"}, "Recursos selecionados"),
+            ({"LC_ALL": "en_US.UTF-8", "LC_MESSAGES": "pt"}, "Selected features"),
+            ({"LANG": "fr_FR"}, "Selected features"),
+        ]
+        for env, expected in cases:
+            with self.subTest(env=env), patch.dict(os.environ, dict(env, HOME=self.empty.name), clear=True):
+                self.assertIn(expected, self.output("--plan"))
+                self.assertIn("Selected features", self.output("--plano", "--lang", "en"))
+                self.assertIn("Recursos selecionados", self.output("--idioma=pt-BR", "--plan"))
+                self.assertIn(expected, self.output("--lang=auto", "--plan"))
+
+    def test_aliases_keep_json_commands_and_nix_output_identical(self):
+        with patch.object(pkgs, "run_packages") as run, patch.object(ui.user_install, "install") as save:
+            for output in ("--json", "--nix"):
+                en = self.output("--lang=en", "--minimal", "--with-jay", "--no-color", output)
+                pt = self.output("--idioma", "pt", "--minimo", "--com-jay", "--sem-cor", output)
+                self.assertEqual(en, pt)
+                if output == "--json":
+                    self.assertEqual(json.loads(en)["features"], ["base", "jay"])
+            run.assert_not_called()
+            save.assert_not_called()
+
+    def test_help_in_both_languages_even_after_help_flag(self):
+        for code, title, flag in (("en", "Install Ananta", "--plan"), ("pt", "Instala a Ananta", "--plano")):
+            out = io.StringIO()
+            with self.assertRaises(SystemExit) as result, redirect_stdout(out):
+                ui.main(["instalar", "--help", "--lang", code])
+            self.assertEqual(result.exception.code, 0)
+            self.assertIn(title, out.getvalue())
+            self.assertIn(flag, out.getvalue())
+            self.assertIn("F2", out.getvalue())
+            self.assertIn("options:" if code == "en" else "opções:", out.getvalue())
+            self.assertTrue(out.getvalue().startswith("usage:" if code == "en" else "uso:"))
+
+    def test_invalid_language_stops_before_any_changes(self):
+        previous = ui.i18n.language
+        with patch.object(pkgs.Inventory, "scan") as scan, patch.object(ui.user_install, "install") as save:
+            for bad in ("fr", "pt-", "en-garbage", "en:pt", ""):
+                err = io.StringIO()
+                with self.subTest(bad=bad), self.assertRaises(SystemExit) as result, redirect_stderr(err):
+                    ui.main(["instalar", "--yes", "--lang=" + bad])
+                self.assertEqual(result.exception.code, 2)
+                self.assertIn("Choose en, pt or auto.", err.getvalue())
+            scan.assert_not_called()
+            save.assert_not_called()
+        self.assertEqual(ui.i18n.language, previous)
+
+    def test_catalog_covers_features_and_preserves_format_fields(self):
+        def fields(text):
+            return sorted(key for _, key, _, _ in Formatter().parse(text) if key is not None)
+
+        for title, detail in pkgs.FEATURES.values():
+            self.assertIn(title, ui.i18n.EN)
+            self.assertIn(detail, ui.i18n.EN)
+        for source, english in ui.i18n.EN.items():
+            self.assertEqual(fields(source), fields(english), source)
+
+    def test_progress_and_warnings(self):
+        with patch.object(pkgs, "run_packages") as packages, \
+             patch.object(pkgs, "verify_runtime", return_value=["grim"]), \
+             patch.object(ui.user_install, "install", return_value="ok") as install:
+            out = self.output("--lang", "en", "--yes", "--source", self.empty.name)
+        packages.assert_called_once_with(self.inventory.plan(pkgs.DEFAULT))
+        self.assertEqual(install.call_args.kwargs["source"], Path(self.empty.name))
+        for part in ("System packages", "Checking dependencies", "Creating shortcuts",
+                     "grim", "ananta-hyprland servir", "ananta-hyprland verificar"):
+            self.assertIn(part, out)
+        self.assertNotIn("instalação", out)
+
+    def test_english_plan_and_errors(self):
+        with patch.object(pkgs.Inventory, "scan", return_value=inventory("ubuntu", blocked=["quickshell"])):
+            out = self.output("--lang=en", "--plan")
+            self.assertIn("quickshell", out)
+            self.assertIn("No packages will be installed", out)
+            with self.assertRaisesRegex(pkgs.InstallError, "Missing from the local package catalog: quickshell"), \
+                 redirect_stdout(io.StringIO()):
+                ui.main(["instalar", "--yes", "--lang=en"])
+        with patch.object(sys.stdin, "isatty", return_value=False), self.assertRaisesRegex(pkgs.InstallError, "--plan "):
+            ui.main(["instalar", "--lang=en"])
+
+    def test_interruption_uses_selected_language_and_resets_it(self):
+        previous = ui.i18n.language
+        err = io.StringIO()
+        with patch.object(pkgs, "run_packages", side_effect=KeyboardInterrupt), \
+             redirect_stdout(io.StringIO()), redirect_stderr(err):
+            self.assertEqual(ui.main(["instalar", "--lang=en", "--yes"]), 130)
+        self.assertIn("Installation interrupted.", err.getvalue())
+        self.assertEqual(ui.i18n.language, previous)

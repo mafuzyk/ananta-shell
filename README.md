@@ -23,16 +23,18 @@
 
 ## Install
 
-You’ll need Git and Python 3.11 or newer. Run these commands as your own user. Use `--plano` to see what’s missing before opening the installer.
+You’ll need Git and Python 3.11 or newer. Run these commands as your own user. Use `--plan` to see what’s missing before opening the installer.
 
 ```sh
 git clone https://github.com/mafuzyk/ananta-shell.git
 cd ananta-shell
-./instalar --plano
+./instalar --plan
 ./instalar
 ```
 
-The installer is in Portuguese. Use **↑ ↓** to move, **Space** to toggle a feature and **Enter** to review the plan. Scroll to the end and press **I** to install, or **Esc** to cancel. Only the system package manager needs elevated privileges.
+The installer uses Brazilian Portuguese on Portuguese-language systems and English everywhere else. Press **F2** to switch languages without losing your selections. You can also start with `./instalar --lang en` or `./instalar --lang pt`.
+
+Use **↑ ↓** to move, **Space** to toggle a feature and **Enter** to review the plan. Scroll to the end and press **I** to install, or **Esc** to cancel. Only the system package manager needs elevated privileges.
 
 Ananta installs to `~/.local/bin/ananta-hyprland` and adds three application shortcuts. Your current desktop and login settings stay as they are.
 
@@ -45,10 +47,10 @@ The installer has package lists for aerynOS, Arch Linux, Fedora and Ubuntu. Avai
 
 | From the checkout | What it does |
 | --- | --- |
-| `./instalar --minimo` | Start with just the Hyprland essentials selected. |
-| `./instalar --com-jay` | Include Jay for the windowed preview. |
+| `./instalar --minimal` | Start with just the Hyprland essentials selected. |
+| `./instalar --with-jay` | Include Jay for the windowed preview. |
 | `./instalar --local` | Install only the shell and shortcuts if you already have the dependencies. |
-| `./instalar --sim` | Skip the menu. The package manager still asks for confirmation. |
+| `./instalar --yes` | Skip the menu. The package manager still asks for confirmation. |
 | `./ananta-hyprland diagnostico` | Check essential and optional tools without starting a session. |
 
 Quickshell and Qt run the interface. Matugen extracts wallpaper colors. Video wallpapers use Qt Multimedia, FFmpeg and ffprobe. Screenshots use grim, Cairo and wl-copy, plus ImageMagick for JPEG and WebP. Screen recording uses wf-recorder.

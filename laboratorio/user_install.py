@@ -16,6 +16,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "laboratorio"))
 import daily_install as deploy
+import installer_i18n as i18n
+from installer_i18n import tr
 from daily_install import Conflict, require
 
 COMMANDS = {"instalar", "atualizar", "reverter", "remover", "versao"}
@@ -37,14 +39,14 @@ def _read(path: Path) -> bytes | str | None:
     if not os.path.lexists(path):
         return None
     if path.is_symlink():
-        require(path.lstat().st_uid == os.getuid(), f"Vínculo de outra conta em {path}.")
+        require(path.lstat().st_uid == os.getuid(), tr("Vínculo de outra conta em {path}.").format(path=path))
         return os.readlink(path)
-    return deploy._read_owned_regular(path, "Arquivo ausente.", f"Arquivo indireto ou inseguro em {path}.")[2]
+    return deploy._read_owned_regular(path, "Arquivo ausente.", tr("Arquivo indireto ou inseguro em {path}.").format(path=path))[2]
 
 
 def _write(path: Path, before, after) -> None:
     def check():
-        require(_read(path) == before, f"O arquivo mudou durante a instalação. Confira {path}.")
+        require(_read(path) == before, tr("O arquivo mudou durante a instalação. Confira {path}.").format(path=path))
 
     if after is None:
         check()
@@ -61,7 +63,7 @@ def _write(path: Path, before, after) -> None:
 
 def _apply(changes):
     for path, before, _ in changes:
-        require(_read(path) == before, f"Conteúdo inesperado em {path}. O arquivo foi preservado.")
+        require(_read(path) == before, tr("Conteúdo inesperado em {path}. O arquivo foi preservado.").format(path=path))
     for path, before, after in changes:
         if before != after:
             _write(path, before, after)
@@ -181,11 +183,11 @@ def has_installation(env) -> bool:
 def _removable(folder: Path):
     """Limit deletion to exact releases we created, including the file list."""
     deploy.checked_folder(folder)
-    require(deploy.version(folder) == folder.name, f"A cópia em {folder} mudou e foi preservada.")
+    require(deploy.version(folder) == folder.name, tr("A cópia em {folder} mudou e foi preservada.").format(folder=folder))
     files = {src for _, src in deploy.payload(folder)}
     expected = files | {p for f in files for p in f.parents if p.is_relative_to(folder)}
     require(set(folder.rglob("*")) == expected - {folder},
-            f"Há arquivos adicionais em {folder}. A pasta foi preservada.")
+            tr("Há arquivos adicionais em {folder}. A pasta foi preservada.").format(folder=folder))
 
 
 @contextmanager
@@ -227,7 +229,7 @@ def _recover(home, apps, base):
     for path in wanted.keys() | interrupted.keys():
         found = _read(path)
         require(found in (wanted.get(path), interrupted.get(path)),
-                f"Uma alteração externa em {path} impede a recuperação.")
+                tr("Uma alteração externa em {path} impede a recuperação.").format(path=path))
         edits.append((path, found, wanted.get(path)))
     _apply(edits)
     # A release can only be discarded if the operation itself created it, or
@@ -281,7 +283,7 @@ def install(command, env, source=ROOT):
         raw = _read(base / "instalacao.json")
         versions, owned = _read_state(raw, apps)
         if not versions and command == "remover":
-            return "A Ananta já está desinstalada nesta conta."
+            return tr("A Ananta já está desinstalada nesta conta.")
         if command == "instalar" and versions:
             require(versions[-1] == deploy.version(source), "Já existe uma instalação. Use atualizar.")
         if command != "instalar":
@@ -293,13 +295,13 @@ def install(command, env, source=ROOT):
             _check_removal(env)
             folders = [releases / v for v in sorted(owned)]
             for path, value in old.items():
-                require(_read(path) == value, f"Há um arquivo diferente em {path}. Ele foi preservado.")
+                require(_read(path) == value, tr("Há um arquivo diferente em {path}. Ele foi preservado.").format(path=path))
             with _unused(folders):
                 _commit(home, apps, base, raw, None)
                 for folder in folders:
                     shutil.rmtree(folder)
                 (base / "pendente.json").unlink()
-            return "Ananta removida. O perfil, os dados e as cópias de recuperação foram mantidos."
+            return tr("Ananta removida. O perfil, os dados e as cópias de recuperação foram mantidos.")
 
         if command == "reverter":
             require(len(versions) > 1, "Ainda não há uma versão anterior.")
@@ -311,7 +313,7 @@ def install(command, env, source=ROOT):
         target = releases / digest
         new = _entry_points(home, apps, target)
         for path in new:
-            require(_read(path) == old.get(path), f"Há um arquivo diferente em {path}. Ele foi preservado.")
+            require(_read(path) == old.get(path), tr("Há um arquivo diferente em {path}. Ele foi preservado.").format(path=path))
         created = not os.path.lexists(target)
         stage_step = None
         if command == "reverter":
@@ -323,14 +325,14 @@ def install(command, env, source=ROOT):
             owned.add(digest)
         data = json.dumps({"atalhos": str(apps), "versoes": versions, "criadas": sorted(owned)}).encode()
         _commit(home, apps, base, raw, data, stage_step=stage_step)
-        return (f"Ananta {digest[:12]} em {home}/.local/bin/ananta-hyprland. "
-                "A sessão atual e o início automático continuam como estavam.")
+        return tr("Ananta {version} em {launcher}. A sessão atual e o início automático continuam como estavam.").format(
+            version=digest[:12], launcher=home / ".local/bin/ananta-hyprland")
 
 
 def main(argv):
     os.umask(0o077)
     if not argv or argv[0] not in COMMANDS:
-        print("Consulte ananta-hyprland ajuda.", file=sys.stderr)
+        print(tr("Consulte ananta-hyprland ajuda."), file=sys.stderr)
         return 2
     command = argv[0]
     source = ROOT
@@ -339,7 +341,7 @@ def main(argv):
         if command in ("instalar", "atualizar") and len(rest) == 2 and rest[0] == "--origem" and rest[1]:
             source = Path(rest[1])
         else:
-            print("Consulte ananta-hyprland ajuda.", file=sys.stderr)
+            print(tr("Consulte ananta-hyprland ajuda."), file=sys.stderr)
             return 2
     try:
         if command == "versao":
@@ -348,9 +350,10 @@ def main(argv):
             print(install(command, os.environ, source=source))
         return 0
     except (Conflict, OSError, ValueError, KeyError) as exc:
-        print(f"Ananta: {exc}", file=sys.stderr)
+        print("Ananta: " + tr(str(exc)), file=sys.stderr)
         return 1
 
 
 if __name__ == "__main__":
+    i18n.language = i18n.detect()
     sys.exit(main(sys.argv[1:]))

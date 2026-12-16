@@ -324,12 +324,17 @@ class HyprGuestBinariesTests(unittest.TestCase):
                             '  *) exec /usr/bin/stat "$@" ;;\n'
                             'esac\n', encoding="utf-8")
         stat_cmd.chmod(0o755)
-        result = subprocess.run([str(launcher), "fixar"], stdin=subprocess.DEVNULL,
-                                capture_output=True, text=True, timeout=5,
-                                env={"PATH": f"{fake}:/usr/bin:/bin", "HOME": "/nonexistent",
-                                     "LC_ALL": "C.UTF-8"})
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Instale o Python 3.11 ou mais recente em um diretório do sistema.", result.stderr)
+        for locale, message in (
+            ("C.UTF-8", "Install Python 3.11 or newer in a system directory."),
+            ("pt_BR.UTF-8", "Instale o Python 3.11 ou mais recente em um diretório do sistema."),
+        ):
+            with self.subTest(locale=locale):
+                result = subprocess.run([str(launcher), "fixar"], stdin=subprocess.DEVNULL,
+                                        capture_output=True, text=True, timeout=5,
+                                        env={"PATH": f"{fake}:/usr/bin:/bin", "HOME": "/nonexistent",
+                                             "LANG": locale})
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
 
 
 if __name__ == "__main__":

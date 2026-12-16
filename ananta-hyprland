@@ -1,6 +1,43 @@
 #!/usr/bin/env bash
 set -euo pipefail
 base="$(cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)"
+
+# Match installer_i18n.py even before a usable Python is available.
+_installer_language() {
+    local locale="${LC_ALL:-${LC_MESSAGES:-${LANGUAGE:-${LANG:-}}}}" fallback=en value
+    local LC_ALL=C  # Match Python's ASCII-only language codes in every locale.
+    case "${locale,,}" in pt|pt[-_.:@]*) fallback=pt ;; esac
+    installer_lang=$fallback
+    allow_bootstrap=false
+    case "${1:-}" in
+        instalar) allow_bootstrap=true ;;
+        atualizar) ;;
+        *) return 0 ;;
+    esac
+    shift
+    # Only a plain interactive install may offer to install Python. Flags
+    # such as --plan or --help must never trigger a package transaction.
+    while (( $# )); do
+        case "$1" in
+            --lang|--idioma)
+                if (( $# < 2 )); then allow_bootstrap=false; break; fi
+                shift
+                value=$1 ;;
+            --lang=*|--idioma=*) value=${1#*=} ;;
+            *) allow_bootstrap=false; shift; continue ;;
+        esac
+        value=${value,,}
+        if [[ "$value" == auto ]]; then
+            installer_lang=$fallback
+        elif [[ "$value" =~ ^(en|pt)([-_][a-z]{2})?(\.[a-z0-9-]+)?$ ]]; then
+            installer_lang=${BASH_REMATCH[1]}
+        else
+            allow_bootstrap=false
+        fi
+        shift
+    done
+}
+
 _trusted_python() {
     local cand="$1" real mode uid
     [[ -n "$cand" && "$cand" = /* && -f "$cand" && -x "$cand" ]] || return 1
@@ -46,22 +83,37 @@ _bootstrap_python() {
         fedora) install=(dnf install python3) ;;
         ubuntu)
             if ! _ubuntu_python_supported; then
-                printf 'A Ananta precisa de Python 3.11 ou mais recente.\nO pacote python3 desta versão do Ubuntu é anterior a 3.11; instale um Python 3.11+ em um diretório do sistema e tente novamente.\n' >&2
+                if [[ "$installer_lang" == pt ]]; then
+                    printf 'O pacote python3 desta versão do Ubuntu é anterior a 3.11.\n' >&2
+                else
+                    printf 'This Ubuntu release ships with a version of Python older than 3.11.\n' >&2
+                fi
                 return 1
             fi
             install=(apt-get install python3) ;;
         *) return 1 ;;
     esac
-    printf 'A Ananta precisa de Python 3.11 ou mais recente.\n  sudo %s\n' "${install[*]}" >&2
-    [[ $EUID != 0 && -t 0 && -t 1 && $# == 1 ]] || return 1
-    read -r -p 'Instalar o Python para abrir o instalador? [s/N] ' answer || return 1
-    [[ "$answer" == [sS] ]] || return 1
+    if [[ "$installer_lang" == pt ]]; then
+        printf 'A Ananta precisa de Python 3.11 ou mais recente.\n  sudo %s\n' "${install[*]}" >&2
+    else
+        printf 'Ananta needs Python 3.11 or newer.\n  sudo %s\n' "${install[*]}" >&2
+    fi
+    [[ $allow_bootstrap == true && $EUID != 0 && -t 0 && -t 1 ]] || return 1
+    if [[ "$installer_lang" == pt ]]; then
+        read -r -p 'Instalar o Python para abrir o instalador? [s/N] ' answer || return 1
+        [[ "$answer" == [sS] ]] || return 1
+    else
+        read -r -p 'Install Python to open the installer? [y/N] ' answer || return 1
+        [[ "$answer" == [yY] ]] || return 1
+    fi
     sudo -- "${install[@]}"
 }
 
+_installer_language "$@"
 case "${1:-}" in
     --help|-h|ajuda|"")
-        cat <<'HELP'
+        if [[ "$installer_lang" == pt ]]; then
+            cat <<'HELP'
 Ananta Shell para Hyprland
 
   diagnostico [--json]    Confere programas disponíveis, sem abrir a sessão
@@ -76,13 +128,39 @@ Ananta Shell para Hyprland
   testar [--brilho]       Troca temporariamente o end4-pC pela Ananta
   estado | voltar         Consulta ou encerra a troca atual
   fixar | desfazer        Configura ou remove o início automático
+
+  ./instalar --idioma pt  Abre o instalador em português (F2 troca o idioma)
 HELP
+        else
+            cat <<'HELP'
+Ananta Shell for Hyprland
+
+  diagnostico [--json]    Check available programs without starting the session
+  instalar                Open the interactive installer (--plan to review first)
+  atualizar [--source D]  Apply this folder's version (or D) on the next start
+  reverter                Return to the previously installed version
+  remover                 Remove the local installation and keep your profile
+  versao                  Show the version and the file identifier
+  personalizar | previa   Open the editor or a disposable window with Jay
+  servir [--brilho]       Start the interface on a Hyprland session without another shell
+  verificar               Check whether the end4-pC session accepts the swap
+  testar [--brilho]       Temporarily swap end4-pC for Ananta
+  estado | voltar         Check or end the current swap
+  fixar | desfazer        Set up or remove automatic startup
+
+  ./instalar --lang en    Open the installer in English (F2 switches languages)
+HELP
+        fi
         exit 0 ;;
 esac
 
 if ! _find_python "${1:-}"; then
-    if [[ "${1:-}" != instalar ]] || ! _bootstrap_python "$@" || ! _find_python instalar; then
-        echo "Instale o Python 3.11 ou mais recente em um diretório do sistema." >&2
+    if [[ "${1:-}" != instalar ]] || ! _bootstrap_python || ! _find_python instalar; then
+        if [[ "$installer_lang" == pt ]]; then
+            echo "Instale o Python 3.11 ou mais recente em um diretório do sistema." >&2
+        else
+            echo "Install Python 3.11 or newer in a system directory." >&2
+        fi
         exit 1
     fi
 fi

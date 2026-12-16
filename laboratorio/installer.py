@@ -16,6 +16,8 @@ import tty
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import installer_i18n as i18n
+from installer_i18n import tr
 import install_packages as packages
 from install_packages import FEATURES, DEFAULT, InstallError, command_text
 import user_install
@@ -88,17 +90,27 @@ class Canvas:
         wide = self.width >= 68 and self.height >= 22
         if wide:
             self.blank()
-            for i, name in enumerate((action + "  /  " + VERSION, system)):
+            for i, name in enumerate((tr(action) + "  /  " + VERSION, system)):
                 pad = self.width - len(MARK[i]) - len(name) - 4
                 self.line(self.paint("  " + MARK[i], ("rose", "violet")[i], strong=True),
                           self.paint(" " * pad + name + "  ", ("ink", "muted")[i]))
             self.blank()
         else:
-            self.text(f"ANANTA   /   {system}   /   {action}", "violet", bold=True)
-        self.line(self.paint("  01  Recursos", "green" if review else "violet", strong=not review),
-                  self.paint("  ──  ", "line"),
-                  self.paint("02  Revisão", "violet" if review else "muted", strong=review),
-                  self.paint("  ──  03  Instalar" if self.width >= 50 else "", "muted"))
+            self.text(f"ANANTA   /   {system}   /   {tr(action)}", "violet", bold=True)
+        switch = "F2 English" if i18n.language == "pt" else "F2 Português"
+        first = "  01  " + tr("Recursos")
+        second = "02  " + tr("Revisão")
+        third = "  ──  03  " + tr(action)
+        space = self.width - len(first + second + switch) - 2
+        separator = "  ──  " if space >= 8 else " · "
+        space -= len(separator)
+        if space < len(third) + 2:
+            third = ""
+        self.line(self.paint(first, "green" if review else "violet", strong=not review),
+                  self.paint(separator, "line"),
+                  self.paint(second, "violet" if review else "muted", strong=review),
+                  self.paint(third, "muted"),
+                  self.paint(" " * (space - len(third)) + switch + "  ", "green", strong=True))
         self.text("─" * (self.width - 4), "line")
 
     def footer(self, text):
@@ -112,9 +124,9 @@ def feature_status(inv, key):
     if not items or inv.os_id == "nixos":
         return ""
     if any(p in inv.unavailable for p in items):
-        return "ver aviso"
+        return tr("ver aviso")
     count = sum(p not in inv.present for p in items)
-    return f"+{count}" if count else "pronto"
+    return f"+{count}" if count else tr("pronto")
 
 
 def components(c, inv, selected, focus):
@@ -124,27 +136,27 @@ def components(c, inv, selected, focus):
     side = c.width >= 80 and c.height >= 19
     spacious = side and c.height >= 25
     left = c.width // 2 if side else c.width
-    hint = FEATURES[key][1]
+    hint = tr(FEATURES[key][1])
     detail = []
     if c.height >= 19:
-        count = f"{len(selected)} de {len(FEATURES)}"
-        c.line(c.paint("  " + _fit("Escolha os recursos", left - len(count) - 5), "ink", strong=True),
+        count = tr("{n} de {total}").format(n=len(selected), total=len(FEATURES))
+        c.line(c.paint("  " + _fit(tr("Escolha os recursos"), left - len(count) - 5), "ink", strong=True),
                c.paint(count + "   ", "muted"),
-               c.paint("  " + FEATURES[key][0] if side else "", "violet", strong=True))
+               c.paint("  " + tr(FEATURES[key][0]) if side else "", "violet", strong=True))
         c.blank()
     if side:
         width = c.width - left - 5
         detail = [(line, "ink") for line in textwrap.wrap(hint, width)]
         detail.append(("", "muted"))
         if inv.os_id == "nixos":
-            detail.append(("Módulo do NixOS", "green"))
+            detail.append((tr("Módulo do NixOS"), "green"))
             if package_list:
                 detail += [(line, "muted") for line in _package_lines(package_list, width)]
         elif not package_list:
-            detail.append(("Dependências manuais", "warn"))
+            detail.append((tr("Dependências manuais"), "warn"))
         else:
             ready = sum(p in inv.present for p in package_list)
-            detail.append((f"{ready} de {len(package_list)} pacotes detectados",
+            detail.append((tr("{n} de {total} pacotes detectados").format(n=ready, total=len(package_list)),
                            "green" if ready == len(package_list) else "warn"))
             groups = (("warn", [p for p in package_list if p not in inv.present]),
                       ("muted", [p for p in package_list if p in inv.present]))
@@ -156,14 +168,14 @@ def components(c, inv, selected, focus):
         active = index == focus
         fg, bg = ("selected", "violet") if active and c.color else ("ink", "panel")
         state = "◆" if item == "base" else "●" if item in selected else "○"
-        label = (" › " if active else "   ") + state + "  " + name
-        right = "base" if item == "base" else feature_status(inv, item)
+        label = (" › " if active else "   ") + state + "  " + tr(name)
+        right = tr("base") if item == "base" else feature_status(inv, item)
         for gap in range(2 if spacious and index < len(FEATURES) - 1 else 1):
             width = left - 5
             if gap:
                 row = c.paint(" " * (width + 1))
             else:
-                suffix = fg if active else "green" if right == "pronto" else "muted"
+                suffix = fg if active else "green" if right == tr("pronto") else "muted"
                 row = c.paint(_fit(label, width - len(right) - 1), fg, bg, active)
                 row += c.paint(" " + right + " ", suffix, bg, active)
             spans = [c.paint("  "), row]
@@ -180,52 +192,52 @@ def components(c, inv, selected, focus):
         c.blank()
     if len(c.lines) + 1 < c.height:
         count = len(plan["missing"])
-        status = f"{count} pacote" + ("s" if count != 1 else "") + " para baixar"
+        status = tr("1 pacote para baixar") if count == 1 else tr("{n} pacotes para baixar").format(n=count)
         if inv.os_id == "nixos":
-            status = "NixOS usa um módulo de configuração"
+            status = tr("NixOS usa um módulo de configuração")
         elif not plan["packages"]:
-            status = "Instalação manual das dependências"
+            status = tr("Instalação manual das dependências")
         elif plan["blockers"]:
-            status = "Fora do catálogo  ·  " + ", ".join(plan["blockers"])
+            status = tr("Fora do catálogo") + "  ·  " + ", ".join(plan["blockers"])
         elif plan["unavailable"] and count == 0:
-            status = "Indisponível  ·  " + ", ".join(plan["unavailable"])
+            status = tr("Indisponível") + "  ·  " + ", ".join(plan["unavailable"])
         elif count == 0:
-            status = "Pacotes selecionados já disponíveis"
+            status = tr("Pacotes selecionados já disponíveis")
         if len(c.lines) + 3 < c.height:
             c.text("─" * (c.width - 4), "line")
         c.text(status, "warn" if plan["unavailable"] else "green", bold=True)
         if count and len(c.lines) + 1 < c.height and not plan["blockers"]:
             c.text("  ·  ".join(plan["missing"]), "muted")
-    c.footer("↑↓  Mover    Espaço  Alternar    Enter  Revisar    Esc  Sair" if c.width >= 62
-             else "↑↓ Mover   Espaço Marcar   Enter →   Esc")
+    c.footer(tr("↑↓  Mover    Espaço  Alternar    Enter  Revisar    Esc  Sair") if c.width >= 62
+             else tr("↑↓ Mover   Espaço Marcar   Enter →   Esc"))
 
 
 def summary(plan, action):
-    rows = [("Recursos selecionados", "violet"),
-            ("  ·  ".join(FEATURES[k][0] for k in plan["features"]), "ink"),
-            ("", "ink"), (action + " nesta conta", "violet"),
-            ("Comando em ~/.local/bin/ananta-hyprland e três atalhos no menu de aplicativos.", "muted"),
-            ("A sessão atual e o próximo login continuam como estão.", "muted")]
+    rows = [(tr("Recursos selecionados"), "violet"),
+            ("  ·  ".join(tr(FEATURES[k][0]) for k in plan["features"]), "ink"),
+            ("", "ink"), (tr("Atualizar nesta conta") if action == "Atualizar" else tr("Instalar nesta conta"), "violet"),
+            (tr("Comando em ~/.local/bin/ananta-hyprland e três atalhos no menu de aplicativos."), "muted"),
+            (tr("A sessão atual e o próximo login continuam como estão."), "muted")]
     if plan["unavailable"]:
-        rows.extend([("", "ink"), ("Fora do catálogo local", "warn"),
+        rows.extend([("", "ink"), (tr("Fora do catálogo local"), "warn"),
                      (", ".join(plan["unavailable"]), "warn")])
     if plan["blockers"]:
-        rows.append(("Disponibilize os pacotes indicados e tente de novo. Nenhum pacote será instalado.", "warn"))
+        rows.append((tr("Disponibilize os pacotes indicados e tente de novo. Nenhum pacote será instalado."), "warn"))
     elif plan["command"]:
-        rows.extend([("", "ink"), ("O gerenciador vai pedir confirmação", "green"), (command_text(plan), "ink")])
+        rows.extend([("", "ink"), (tr("O gerenciador vai pedir confirmação"), "green"), (command_text(plan), "ink")])
     elif plan["distribution"] == "NixOS":
-        rows.append(("Use ./instalar --nix para gerar o módulo. Aplique-o antes de continuar.", "warn"))
+        rows.append((tr("Use ./instalar --nix para gerar o módulo. Aplique-o antes de continuar."), "warn"))
     elif plan["packages"] and not plan["unavailable"]:
-        rows.append(("Nenhum pacote para baixar.", "green"))
+        rows.append((tr("Nenhum pacote para baixar."), "green"))
     elif not plan["packages"]:
-        rows.append(("Sem gerenciador compatível. Confira as dependências com ./ananta-hyprland diagnostico.", "warn"))
+        rows.append((tr("Sem gerenciador compatível. Confira as dependências com ./ananta-hyprland diagnostico."), "warn"))
     return rows
 
 
 def draw(width, height, inv, selected, focus, review, scroll, action, color):
     c = Canvas(width, height, color)
     if width < 42 or height < 13:
-        for row in ("Ananta", "Amplie para 42 × 13.", "Esc para sair.")[:height]:
+        for row in ("Ananta", tr("Amplie para 42 × 13."), tr("Esc para sair."))[:height]:
             c.text(row, "violet")
         return c.lines, 0
     c.header(inv.name, review, action)
@@ -240,13 +252,13 @@ def draw(width, height, inv, selected, focus, review, scroll, action, color):
         for line, tone in lines[pos:pos + room]:
             c.text(line, tone)
         if maximum:
-            c.text(f"↑↓  Rolar    {pos+1}–{min(len(lines),pos+room)} / {len(lines)}", "muted")
+            c.text(f"↑↓  {tr('Rolar')}    {pos+1}–{min(len(lines),pos+room)} / {len(lines)}", "muted")
         if plan["blockers"]:
-            c.footer("←  Voltar    Esc  Sair")
+            c.footer(tr("←  Voltar    Esc  Sair"))
         elif pos < maximum:
-            c.footer("↓  Ver todo o plano    ←  Voltar    Esc")
+            c.footer(tr("↓  Ver todo o plano    ←  Voltar    Esc"))
         else:
-            c.footer("I  " + action + "    ←  Voltar    Esc  Sair")
+            c.footer("I  " + tr(action) + "    " + tr("←  Voltar    Esc  Sair"))
     else:
         components(c, inv, selected, focus)
     return c.lines, maximum
@@ -287,7 +299,13 @@ def _key(fd):
     if seq not in (b"[", b"O") or not select.select([fd], [], [], .045)[0]:
         return ""
     seq += os.read(fd, 1)
-    return {b"[A": "k", b"[B": "j", b"[C": "right", b"[D": "left",
+    # F2 is SS3 Q on xterm, CSI 12~ on some terminals and CSI [B on the Linux console.
+    while seq in (b"[1", b"[12", b"[["):
+        if not select.select([fd], [], [], .045)[0]:
+            return ""
+        seq += os.read(fd, 1)
+    return {b"OQ": "language", b"[12~": "language", b"[[B": "language",
+            b"[A": "k", b"[B": "j", b"[C": "right", b"[D": "left",
             b"OA": "k", b"OB": "j", b"OC": "right", b"OD": "left"}.get(seq, "")
 
 
@@ -298,7 +316,7 @@ def choose(inv, selected, action, color):
         previous = None
         while True:
             width, height = os.get_terminal_size(fd)
-            state = (width, height, focus, review, scroll, frozenset(selected))
+            state = (width, height, focus, review, scroll, frozenset(selected), i18n.language)
             if state != previous:
                 lines, maximum = draw(width, height, inv, selected, focus, review, scroll, action, color)
                 scroll = min(scroll, maximum)
@@ -311,6 +329,11 @@ def choose(inv, selected, action, color):
             key = _key(fd)
             if key == "q":
                 return None
+            if key == "language":
+                i18n.language = "en" if i18n.language == "pt" else "pt"
+                # A different language may wrap the command onto different lines.
+                scroll = 0
+                continue
             if key is None or width < 42 or height < 13:
                 continue
             if review:
@@ -340,40 +363,96 @@ def nix_module(groups):
 def perform(inv, groups, command, source=user_install.ROOT):
     """The package manager owns its own transaction. Change the local pin only afterwards."""
     plan = inv.plan(groups)
-    print("  1/3  Dependências do sistema", flush=True)
+    print("  1/3  " + tr("Dependências do sistema"), flush=True)
     if inv.os_id == "nixos":
-        print("       No NixOS, gere e aplique o módulo com ./instalar --nix antes de continuar.", flush=True)
+        print("       " + tr("No NixOS, gere e aplique o módulo com ./instalar --nix antes de continuar."), flush=True)
     elif plan["command"] and not plan["blockers"]:
         print("       " + command_text(plan), flush=True)
     packages.run_packages(plan)
-    print("  2/3  Conferindo a instalação", flush=True)
+    print("  2/3  " + tr("Conferindo a instalação"), flush=True)
     warnings = packages.verify_runtime(groups) or []
-    print("  3/3  Preparando os atalhos e a versão local", flush=True)
+    print("  3/3  " + tr("Preparando os atalhos e a versão local"), flush=True)
     print(user_install.install(command, os.environ, source=source))
     if warnings:
-        print("Recursos selecionados ainda sem ferramenta detectada: " + ", ".join(warnings))
+        print(tr("Recursos selecionados ainda sem ferramenta detectada") + ": " + ", ".join(warnings))
     if plan["unavailable"]:
-        print("Recursos sem pacote disponível nesta distribuição: " + ", ".join(plan["unavailable"]))
-    print("\nPara começar no Hyprland sem outra shell, execute ~/.local/bin/ananta-hyprland servir")
-    print("Se você já usa end4-pC, comece por ~/.local/bin/ananta-hyprland verificar")
+        print(tr("Recursos sem pacote disponível nesta distribuição") + ": " + ", ".join(plan["unavailable"]))
+    print("\n" + tr("Para começar no Hyprland sem outra shell, execute ~/.local/bin/ananta-hyprland servir"))
+    print(tr("Se você já usa end4-pC, comece por ~/.local/bin/ananta-hyprland verificar"))
+
+
+def language_option(value):
+    if value.lower() == "auto":
+        return i18n.detect()
+    if not re.fullmatch(r"(en|pt)([-_][a-z]{2})?(\.[a-z0-9-]+)?", value, re.I | re.ASCII):
+        raise argparse.ArgumentTypeError(tr("Escolha en, pt ou auto."))
+    return i18n.normalize(value)
+
+
+class InstallerHelp(argparse.HelpFormatter):
+    def add_usage(self, usage, actions, groups, prefix=None):
+        super().add_usage(usage, actions, groups, prefix or tr("uso: "))
+
+
+def _parser(argv):
+    # Parse the language before constructing help, even for --help --lang en.
+    i18n.language = i18n.detect()
+    lang = argparse.ArgumentParser(prog="./instalar", allow_abbrev=False, add_help=False,
+                                   formatter_class=InstallerHelp)
+    lang.add_argument("--lang", "--idioma", type=language_option)
+    language, _ = lang.parse_known_args(argv)
+    if language.lang:
+        i18n.language = language.lang
+
+    def flags(pt, en):
+        return (en, pt) if i18n.language == "en" else (pt, en)
+
+    parser = argparse.ArgumentParser(prog="./instalar", allow_abbrev=False, add_help=False,
+                                     formatter_class=InstallerHelp,
+                                     description=tr("Instala a Ananta para a sua conta."),
+                                     epilog=tr("Troque o idioma com F2 sem perder a seleção."))
+    parser.add_argument("command", choices=("instalar", "atualizar"), nargs="?", default="instalar",
+                        help=argparse.SUPPRESS)
+    options = parser.add_argument_group(tr("opções"))
+    options.add_argument("-h", "--help", action="help", help=tr("mostra esta ajuda e sai"))
+    options.add_argument(*flags("--idioma", "--lang"), metavar="{en,pt,auto}", type=language_option,
+                         help=tr("idioma do instalador (padrão: sistema)"))
+    action = options.add_mutually_exclusive_group()
+    action.add_argument(*flags("--plano", "--plan"), dest="plano", action="store_true",
+                        help=tr("mostra as mudanças sem instalar"))
+    action.add_argument("--json", action="store_true", help=tr("imprime o plano em JSON, sem instalar"))
+    action.add_argument("--nix", action="store_true", help=tr("imprime o módulo de pacotes para NixOS"))
+    action.add_argument(*flags("--sim", "--yes"), dest="sim", action="store_true",
+                        help=tr("pula a TUI e mantém a confirmação do gerenciador"))
+    action.add_argument("--local", action="store_true",
+                        help=tr("copia só a Ananta e os atalhos, sem instalar pacotes"))
+    options.add_argument(*flags("--minimo", "--minimal"), dest="minimo", action="store_true",
+                         help=tr("seleciona apenas os componentes básicos"))
+    options.add_argument(*flags("--com-jay", "--with-jay"), dest="com_jay", action="store_true",
+                         help=tr("seleciona também a prévia com Jay"))
+    options.add_argument(*flags("--sem-cor", "--no-color"), dest="sem_cor", action="store_true",
+                         help=tr("usa o tema monocromático"))
+    options.add_argument(*flags("--origem", "--source"), dest="origem", metavar=tr("PASTA"),
+                         help=tr("usa PASTA como origem ao instalar ou atualizar"))
+    return parser
 
 
 def main(argv):
+    previous = i18n.language
+    try:
+        return _run(argv)
+    except user_install.Conflict as error:
+        raise user_install.Conflict(tr(str(error))) from error
+    except KeyboardInterrupt:
+        print("\n" + tr("Instalação interrompida."), file=sys.stderr)
+        return 130
+    finally:
+        i18n.language = previous
+
+
+def _run(argv):
     os.umask(0o077)
-    parser = argparse.ArgumentParser(prog="./instalar", allow_abbrev=False,
-                                     description="Instala a Ananta para a sua conta.")
-    parser.add_argument("command", choices=("instalar", "atualizar"), nargs="?", default="instalar",
-                        help=argparse.SUPPRESS)
-    action = parser.add_mutually_exclusive_group()
-    action.add_argument("--plano", action="store_true", help="mostra as mudanças sem instalar")
-    action.add_argument("--json", action="store_true", help="imprime o plano em JSON, sem instalar")
-    action.add_argument("--nix", action="store_true", help="imprime o módulo de pacotes para NixOS")
-    action.add_argument("--sim", action="store_true", help="pula a TUI e mantém a confirmação do gerenciador")
-    action.add_argument("--local", action="store_true", help="copia só a Ananta e os atalhos, sem instalar pacotes")
-    parser.add_argument("--minimo", action="store_true", help="seleciona apenas os componentes básicos")
-    parser.add_argument("--com-jay", action="store_true", help="seleciona também a prévia com Jay")
-    parser.add_argument("--sem-cor", action="store_true", help="usa o tema monocromático")
-    parser.add_argument("--origem", metavar="PASTA", help="usa PASTA como origem ao instalar ou atualizar")
+    parser = _parser(argv)
     args = parser.parse_args(argv)
     groups = {"base"} if args.minimo else set(DEFAULT)
     if args.com_jay:
@@ -392,7 +471,7 @@ def main(argv):
     label = "Atualizar" if command == "atualizar" else "Instalar"
     if args.local:
         if args.minimo or args.com_jay:
-            parser.error("--local não altera os pacotes do sistema")
+            parser.error(tr("--local não altera os pacotes do sistema"))
         local_argv = [command] + (["--origem", str(source)] if args.origem else [])
         return user_install.main(local_argv)
     inv = packages.Inventory.scan()
@@ -403,18 +482,18 @@ def main(argv):
         else:
             print(f"Ananta {VERSION}  /  {inv.name}\n")
             for key in plan["features"]:
-                print(f"  {FEATURES[key][0]:<25} {feature_status(inv, key)}")
+                print(f"  {tr(FEATURES[key][0]):<25} {feature_status(inv, key)}")
             print()
             print("\n".join(text for text, _ in summary(plan, label)))
         return 0
     if os.getuid() == 0:
-        raise InstallError("Abra o instalador na sua conta, sem sudo.")
+        raise InstallError(tr("Abra o instalador na sua conta, sem sudo."))
     if not args.sim:
         if not sys.stdin.isatty() or not sys.stdout.isatty() or os.environ.get("TERM") == "dumb":
-            raise InstallError("Abra ./instalar em um terminal ou use --plano para ver os pacotes.")
+            raise InstallError(tr("Abra ./instalar em um terminal ou use --plano para ver os pacotes."))
         groups = choose(inv, groups, label, not (args.sem_cor or "NO_COLOR" in os.environ))
         if groups is None:
-            print("Instalação cancelada. Nenhuma alteração.")
+            print(tr("Instalação cancelada. Nenhuma alteração."))
             return 0
     perform(inv, groups, command, source=source)
     return 0
@@ -423,9 +502,6 @@ def main(argv):
 if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
-    except KeyboardInterrupt:
-        print("\nInstalação interrompida.", file=sys.stderr)
-        sys.exit(130)
     except (InstallError, user_install.Conflict, OSError, ValueError) as error:
         print("Ananta  ·  " + _safe(error), file=sys.stderr)
         sys.exit(1)

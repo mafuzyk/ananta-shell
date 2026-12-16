@@ -1,0 +1,177 @@
+"""Terminal messages only. Package IDs, config keys and commands stay unchanged."""
+from __future__ import annotations
+
+import os
+import re
+
+# Set at CLI entry, before argparse handles --help. A running TUI can change it.
+language = "pt"
+
+
+def normalize(value):
+    return re.split(r"[-_.@:]", value.lower(), maxsplit=1)[0]
+
+
+def detect(env=None):
+    env = os.environ if env is None else env
+    for key in ("LC_ALL", "LC_MESSAGES", "LANGUAGE", "LANG"):
+        if env.get(key):
+            return "pt" if normalize(env[key]) == "pt" else "en"
+    return "en"
+
+
+def tr(source):
+    return EN.get(source, source) if language == "en" else source
+
+
+EN = {
+    "Instalar": "Install",
+    "Atualizar": "Update",
+    "Recursos": "Features",
+    "Revisão": "Review",
+    "Escolha os recursos": "Choose features",
+    "{n} de {total}": "{n} of {total}",
+    "{n} de {total} pacotes detectados": "{n} of {total} packages found",
+    "Módulo do NixOS": "NixOS module",
+    "Dependências manuais": "Manual setup",
+    "ver aviso": "see note",
+    "pronto": "ready",
+    "base": "core",
+    "Ananta e Hyprland": "Ananta and Hyprland",
+    "Quickshell, Qt, bloqueio e serviços da sessão.": "Quickshell, Qt, screen lock and session services.",
+    "Música e vídeo": "Music and video",
+    "Som, visualizador e papéis de parede animados.": "Audio, music visualizer and video wallpapers.",
+    "Captura e gravação": "Screen capture",
+    "Recorte congelado, anotações e gravação de tela.": "Freeze the screen, annotate a screenshot or record a video.",
+    "Telas e histórico": "Displays and history",
+    "Brilho, luz noturna e histórico da área de transferência.": "Brightness, night light and clipboard history.",
+    "Integrações": "Integrations",
+    "Cores do fundo, QR, rede, bateria e Bluetooth.": "Wallpaper colors, QR codes, network, battery and Bluetooth.",
+    "Prévia com Jay": "Jay preview",
+    "Outro compositor para testar a Ananta em uma janela.": "Try Ananta in a window using the Jay compositor.",
+    "1 pacote para baixar": "1 package to download",
+    "{n} pacotes para baixar": "{n} packages to download",
+    "NixOS usa um módulo de configuração": "NixOS uses a configuration module",
+    "Instalação manual das dependências": "Install dependencies manually",
+    "Fora do catálogo": "Missing from catalog",
+    "Indisponível": "Unavailable",
+    "Pacotes selecionados já disponíveis": "All selected packages are available",
+    "↑↓  Mover    Espaço  Alternar    Enter  Revisar    Esc  Sair":
+        "↑↓  Move    Space  Toggle    Enter  Review    Esc  Exit",
+    "↑↓ Mover   Espaço Marcar   Enter →   Esc": "↑↓ Move  Space Toggle  Enter Review  Esc",
+    "Recursos selecionados": "Selected features",
+    "Instalar nesta conta": "Install for this account",
+    "Atualizar nesta conta": "Update for this account",
+    "Comando em ~/.local/bin/ananta-hyprland e três atalhos no menu de aplicativos.":
+        "The installer sets up ~/.local/bin/ananta-hyprland and three application shortcuts.",
+    "A sessão atual e o próximo login continuam como estão.":
+        "Your current session and login settings stay the same.",
+    "Fora do catálogo local": "Missing from the local package catalog",
+    "Disponibilize os pacotes indicados e tente de novo. Nenhum pacote será instalado.":
+        "Make the listed packages available and try again. No packages will be installed.",
+    "O gerenciador vai pedir confirmação": "Your package manager will ask for confirmation",
+    "Use ./instalar --nix para gerar o módulo. Aplique-o antes de continuar.":
+        "Run ./instalar --nix to generate the module. Apply it before continuing.",
+    "Nenhum pacote para baixar.": "No packages to download.",
+    "Sem gerenciador compatível. Confira as dependências com ./ananta-hyprland diagnostico.":
+        "No supported package manager found. Check dependencies with ./ananta-hyprland diagnostico.",
+    "Amplie para 42 × 13.": "Resize to at least 42 × 13.",
+    "Esc para sair.": "Press Esc to exit.",
+    "Rolar": "Scroll",
+    "←  Voltar    Esc  Sair": "←  Back    Esc  Exit",
+    "↓  Ver todo o plano    ←  Voltar    Esc": "↓  Read full plan    ←  Back    Esc",
+    "Dependências do sistema": "System packages",
+    "No NixOS, gere e aplique o módulo com ./instalar --nix antes de continuar.":
+        "On NixOS, generate the module with ./instalar --nix and apply it first.",
+    "Conferindo a instalação": "Checking dependencies",
+    "Preparando os atalhos e a versão local": "Creating shortcuts and installing Ananta",
+    "Recursos selecionados ainda sem ferramenta detectada": "Tools still missing for the selected features",
+    "Recursos sem pacote disponível nesta distribuição": "Packages unavailable on this distribution",
+    "Para começar no Hyprland sem outra shell, execute ~/.local/bin/ananta-hyprland servir":
+        "To start Ananta on Hyprland with no other shell running, run ~/.local/bin/ananta-hyprland servir",
+    "Se você já usa end4-pC, comece por ~/.local/bin/ananta-hyprland verificar":
+        "If you use end4-pC, start with ~/.local/bin/ananta-hyprland verificar",
+    "Instalação cancelada. Nenhuma alteração.": "Installation canceled. No changes made.",
+    "Instalação interrompida.": "Installation interrupted.",
+    "Abra o instalador na sua conta, sem sudo.": "Run the installer as your own user without sudo.",
+    "Abra ./instalar em um terminal ou use --plano para ver os pacotes.":
+        "Run ./instalar in a terminal or use --plan to see the packages.",
+    "Faltam no catálogo local {packages}.": "Missing from the local package catalog: {packages}.",
+    "Para instalar os pacotes, disponibilize sudo e {manager}.":
+        "You need sudo and {manager} to install packages.",
+    "O gerenciador saiu com código {code}. Confira a mensagem acima.":
+        "The package manager exited with code {code}. Check the message above.",
+    "Ainda falta {tools}. Consulte o diagnóstico.":
+        "Still missing: {tools}. Run ./ananta-hyprland diagnostico for details.",
+
+    # Errors shared with the release manager. Translate at the CLI boundary.
+    "A pasta de instalação precisa ser direta.": "The installation directory cannot be a symbolic link.",
+    "Vínculo de outra conta em {path}.": "The link at {path} belongs to another account.",
+    "Arquivo ausente.": "File not found.",
+    "Arquivo indireto ou inseguro em {path}.": "The file at {path} is a link or has unsafe permissions.",
+    "O arquivo mudou durante a instalação. Confira {path}.": "The file changed during installation. Check {path}.",
+    "Conteúdo inesperado em {path}. O arquivo foi preservado.": "Unexpected contents at {path}. The file was kept.",
+    "O caminho do diretório pessoal não é compatível com atalhos de desktop.":
+        "The home directory path contains characters that desktop shortcuts cannot use.",
+    "O registro da instalação não confere. Nenhum arquivo foi removido.":
+        "The installation record is invalid. No files were removed.",
+    "Use o mesmo XDG_DATA_HOME da instalação original.": "Use the same XDG_DATA_HOME as the original installation.",
+    "Remova primeiro o início automático com ananta-hyprland desfazer.":
+        "Disable autostart first with ananta-hyprland desfazer.",
+    "Encerre a Ananta com ananta-hyprland voltar antes de remover.":
+        "Stop Ananta with ananta-hyprland voltar before uninstalling.",
+    "A cópia em {folder} mudou e foi preservada.": "The copy in {folder} has changed and was kept.",
+    "Há arquivos adicionais em {folder}. A pasta foi preservada.": "Extra files found in {folder}. The folder was kept.",
+    "Feche a prévia e o editor da Ananta antes de remover.": "Close the Ananta preview and editor before uninstalling.",
+    "Registro de atualização inválido.": "Invalid update record.",
+    "O registro mudou após a interrupção. Os arquivos foram preservados.":
+        "The installation record changed after the interruption. Your files were kept.",
+    "Uma alteração externa em {path} impede a recuperação.": "Another program changed {path}. Recovery stopped.",
+    "Use a sua conta, sem sudo.": "Use your own account without sudo.",
+    "A Ananta já está desinstalada nesta conta.": "Ananta is already uninstalled for this account.",
+    "Já existe uma instalação. Use atualizar.": "Ananta is already installed. Use atualizar to update it.",
+    "Instale a Ananta antes de usar esse comando.": "Install Ananta before using this command.",
+    "Há um arquivo diferente em {path}. Ele foi preservado.": "A different file exists at {path}. It was kept.",
+    "Ananta removida. O perfil, os dados e as cópias de recuperação foram mantidos.":
+        "Ananta removed. Your profile, data and backups were kept.",
+    "Ainda não há uma versão anterior.": "There is no previous version yet.",
+    "A versão anterior mudou. A instalação foi mantida.": "The previous version changed. Your installation was kept.",
+    "Ananta {version} em {launcher}. A sessão atual e o início automático continuam como estavam.":
+        "Ananta {version} installed at {launcher}. Your current session and autostart settings are unchanged.",
+    "Consulte ananta-hyprland ajuda.": "Run ananta-hyprland ajuda for help.",
+    "Caminho da versão inválido.": "Invalid release directory.",
+    "Metadados indiretos na versão.": "Release metadata cannot be a symbolic link.",
+    "Arquivo indireto ou inesperado na versão.": "The release contains a link or an unexpected file.",
+    "A versão está incompleta.": "The release is incomplete.",
+    "Iniciador ausente ou não executável.": "The launcher is missing or is not executable.",
+    "Item inesperado na versão.": "Unexpected item in the release.",
+    "Caminho de usuário ausente, indireto ou gravável por terceiros.":
+        "A user directory is missing, is a link or is writable by others.",
+    "A versão mudou após a entrada. Teste a versão nova antes de fixar.":
+        "The release changed since startup. Test the new version before enabling autostart.",
+    "Os arquivos mudaram durante a cópia.": "Files changed during the copy.",
+    "A cópia instalada não corresponde à versão testada.": "The installed files do not match the tested release.",
+    "Trava inválida.": "Invalid lock file.",
+    "O arquivo mudou durante a leitura.": "The file changed while it was being read.",
+    "Arquivo inválido.": "Invalid file.",
+
+    # Command-line help and validation.
+    "uso: ": "usage: ",
+    "opções": "options",
+    "Instala a Ananta para a sua conta.": "Install Ananta for your account.",
+    "Troque o idioma com F2 sem perder a seleção.": "Press F2 to switch languages without losing your selection.",
+    "mostra esta ajuda e sai": "show this help and exit",
+    "idioma do instalador (padrão: sistema)": "installer language (default: system)",
+    "mostra as mudanças sem instalar": "show the plan without installing anything",
+    "imprime o plano em JSON, sem instalar": "print the plan as JSON without installing anything",
+    "imprime o módulo de pacotes para NixOS": "print the NixOS package module",
+    "pula a TUI e mantém a confirmação do gerenciador": "skip the menu but keep package manager confirmation",
+    "copia só a Ananta e os atalhos, sem instalar pacotes": "install only Ananta and its shortcuts, without system packages",
+    "seleciona apenas os componentes básicos": "select only the essentials",
+    "seleciona também a prévia com Jay": "include the Jay preview",
+    "usa o tema monocromático": "use a monochrome theme",
+    "PASTA": "DIR",
+    "usa PASTA como origem ao instalar ou atualizar": "install or update from DIR",
+    "--local não altera os pacotes do sistema": "--local cannot change system packages",
+    "Escolha en, pt ou auto.": "Choose en, pt or auto.",
+}

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import socket
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -236,13 +237,32 @@ class UserInstallTests(unittest.TestCase):
         self.assertEqual((second / "VERSION").read_text(), "3")
         self.run_cmd("remover")
 
+    def test_local_install_and_update_can_use_different_languages(self):
+        import installer
+        import io
+        out = io.StringIO()
+        with patch.dict(os.environ, self.env, clear=True), patch("sys.stdout", out), \
+             patch.object(installer.packages.Inventory, "scan") as scan:
+            self.assertEqual(installer.main(["instalar", "--lang=en", "--local", "--source", str(self.src)]), 0)
+            self.assertIn(f"installed at {self.bin}", out.getvalue())
+            original = self.bin.resolve()
+            self.assertTrue(original.is_file())
+            out.seek(0)
+            out.truncate()
+            self.assertEqual(installer.main(["atualizar", "--idioma=pt", "--local", "--origem", str(self.src)]), 0)
+            self.assertIn(f"em {self.bin}", out.getvalue())
+            self.assertEqual(self.bin.resolve(), original)
+            scan.assert_not_called()
+
     def test_installer_atualizar_without_install_aborts_before_packages(self):
         import installer
         with patch.dict(os.environ, self.env, clear=False), \
              patch.object(installer.packages.Inventory, "scan") as scan_mock, \
              patch.object(installer.packages, "run_packages") as run_mock:
             with self.assertRaisesRegex(Conflict, "Instale a Ananta"):
-                installer.main(["atualizar", "--sim"])
+                installer.main(["atualizar", "--sim", "--lang", "pt"])
+            with self.assertRaisesRegex(Conflict, "Install Ananta"):
+                installer.main(["atualizar", "--yes", "--lang", "en"])
         scan_mock.assert_not_called()
         run_mock.assert_not_called()
 
@@ -265,14 +285,13 @@ class UserInstallTests(unittest.TestCase):
 
 class LauncherScriptTests(unittest.TestCase):
     def test_help_works_without_python_and_ubuntu_check_filters_old_candidates(self):
-        import subprocess
         launcher = ui.ROOT / "ananta-hyprland"
         help_res = subprocess.run(
             ["/usr/bin/env", "-i", "PATH=/usr/bin:/bin", "bash", str(launcher), "--help"],
             capture_output=True, text=True, check=False,
         )
         self.assertEqual(help_res.returncode, 0, help_res.stderr)
-        self.assertIn("atualizar [--origem D]", help_res.stdout)
+        self.assertIn("atualizar [--source D]", help_res.stdout)
 
         script = launcher.read_text(encoding="utf-8")
         fn_start = script.index("_ubuntu_python_supported()")
@@ -292,3 +311,115 @@ class LauncherScriptTests(unittest.TestCase):
                     capture_output=True, text=True, check=False,
                 )
                 self.assertEqual(res.returncode, expected, candidate)
+
+    def test_launcher_help_uses_system_language(self):
+        for env, expected, flag in (
+            ({"LANG": "pt_BR.UTF-8"}, "Ananta Shell para Hyprland", "--plano"),
+            ({"LANG": "pt", "LC_ALL": "C.UTF-8"}, "Ananta Shell for Hyprland", "--plan"),
+            ({"LANG": "en", "LANGUAGE": "pt:en"}, "Ananta Shell para Hyprland", "--plano"),
+            ({"LC_MESSAGES": "pt-BR", "LANGUAGE": "en"}, "Ananta Shell para Hyprland", "--plano"),
+            ({"LANGUAGE": "fr:pt"}, "Ananta Shell for Hyprland", "--plan"),
+        ):
+            with self.subTest(env=env):
+                result = subprocess.run(["bash", str(ui.ROOT / "ananta-hyprland"), "--help"],
+                                        capture_output=True, text=True, check=True, timeout=5,
+                                        env={"PATH": "/usr/bin:/bin", **env})
+                self.assertIn(expected, result.stdout)
+                self.assertIn(flag, result.stdout)
+                self.assertIn("atualizar", result.stdout)
+
+    def launcher(self, args, *, lang="C.UTF-8", answer=None, distro="arch", python=False):
+        """Run the entry point with a disposable os-release, no real Python or sudo."""
+        source = (ui.ROOT / "ananta-hyprland").read_text()
+        marker = '\ncase "${1:-}" in\n    --help|-h|ajuda|"")'
+        self.assertIn(marker, source)
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            release = directory / "os-release"
+            release.write_text(f'ID={distro}\n')
+            fake = directory / "python"
+            fake.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+            fake.chmod(0o700)
+            hooks = """
+_find_python() { [[ -n "$TEST_PY" ]] || return 1; python_bin=$TEST_PY; }
+sudo() { printf 'mock sudo %s\\n' "$*"; }
+_ubuntu_python_supported() { return 1; }
+"""
+            code = source.replace("/etc/os-release", '"$TEST_OS"').replace(marker, hooks + marker, 1)
+            cmd = ["bash", "-c", code, str(directory / "ananta-hyprland"), *args]
+            env = {"LANG": lang, "PATH": "/usr/bin:/bin", "TEST_OS": str(release),
+                   "TEST_PY": str(fake) if python else ""}
+            if answer is None:
+                result = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                        stderr=subprocess.STDOUT, env=env, text=True, timeout=5)
+                return result.returncode, result.stdout
+            try:
+                master, slave = os.openpty()
+            except FileNotFoundError:
+                self.skipTest("requires /dev/pts")
+            try:
+                # The bootstrap reads one answer and emits only a few lines.
+                os.write(master, (answer + "\n").encode())
+                result = subprocess.run(cmd, stdin=slave, stdout=slave, stderr=slave, env=env, timeout=5)
+                os.set_blocking(master, False)
+                return result.returncode, os.read(master, 8192).decode()
+            finally:
+                os.close(master)
+                os.close(slave)
+
+    def test_missing_python_language_and_precedence(self):
+        for lang, args, expected in (
+            ("pt_BR.UTF-8", ["--plan", "--lang", "en"], "Install Python"),
+            ("pt", ["--idioma=en_US.UTF-8"], "Install Python"),
+            ("C.UTF-8", ["--lang=pt-BR"], "Instale o Python"),
+            ("C.UTF-8", ["--lang=pt", "--lang=auto"], "Install Python"),
+            ("pt_BR.UTF-8", ["--lang", "en", "--idioma", "auto"], "Instale o Python"),
+        ):
+            with self.subTest(lang=lang, args=args):
+                code, out = self.launcher(["instalar", *args], lang=lang)
+                self.assertEqual(code, 1)
+                self.assertIn(expected, out)
+                self.assertNotIn("mock sudo", out)
+        for lang, msg in (("pt", "anterior a 3.11"), ("en", "older than 3.11")):
+            code, out = self.launcher(["instalar", "--lang", lang], distro="ubuntu")
+            self.assertEqual(code, 1)
+            self.assertIn(msg, out)
+            self.assertNotIn("mock sudo", out)
+
+    def test_prompt_accepts_only_localized_confirmation(self):
+        for lang, prompt, answer, accepted in (
+            ("en", "[y/N]", "Y", True), ("pt_BR.UTF-8", "[s/N]", "s", True),
+            ("en", "[y/N]", "s", False), ("pt", "[s/N]", "y", False),
+            ("en", "[y/N]", "", False), ("pt", "[s/N]", "n", False),
+        ):
+            code, out = self.launcher(["instalar", "--lang", lang], answer=answer)
+            with self.subTest(lang=lang, answer=answer):
+                self.assertIn(prompt, out)
+                self.assertEqual("mock sudo -- pacman -S --needed python" in out, accepted)
+                self.assertEqual(code, 1)  # The fake Python is still absent.
+
+    def test_dry_run_and_bad_flags_never_prompt_or_install_python(self):
+        for args in (["--lang", "pt", "--plan"], ["--plano"], ["--help"], ["--json"], ["--nix"],
+                     ["--yes"], ["--local"], ["--source", "/tmp/test"], ["--lang"],
+                     ["--lang=fr"], ["--idioma="], ["--lang=en-garbage"], ["--lang=pt-"],
+                     ["--lang", "pt", "--unknown"]):
+            code, out = self.launcher(["instalar", *args], answer="y")
+            with self.subTest(args=args):
+                self.assertEqual(code, 1)
+                self.assertNotIn("mock sudo", out)
+                self.assertNotIn("/N]", out)
+        for args in (["atualizar", "--lang", "pt"], ["instalar", "--lang=pt-çé"]):
+            code, out = self.launcher(args, answer="s", lang="pt_BR.UTF-8")
+            self.assertEqual(code, 1)
+            self.assertNotIn("mock sudo", out)
+            self.assertNotIn("/N]", out)
+
+    def test_installer_arguments_reach_python_intact(self):
+        for command in ("instalar", "atualizar"):
+            args = [command, "--idioma=en-US", "--source", "/tmp/source with spaces", "--plan"]
+            code, out = self.launcher(args, python=True)
+            self.assertEqual(code, 0)
+            flags, script, *forwarded = out.splitlines()
+            self.assertEqual(flags, "-ISB")
+            self.assertTrue(script.endswith("/laboratorio/installer.py"))
+            self.assertEqual(forwarded, args)

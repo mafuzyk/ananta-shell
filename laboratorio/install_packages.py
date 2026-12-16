@@ -9,6 +9,7 @@ import subprocess
 
 import binaries
 import dependencies
+from installer_i18n import tr
 
 # Each row has the same order as the screen. Jay is a second compositor, opt in.
 FEATURES = {
@@ -192,18 +193,18 @@ def command_text(plan):
 def run_packages(plan):
     """Leave the real terminal with sudo and the distro. Do not collect credentials."""
     if plan["blockers"]:
-        raise InstallError("Faltam no catálogo local " + ", ".join(plan["blockers"]) + ".")
+        raise InstallError(tr("Faltam no catálogo local {packages}.").format(packages=", ".join(plan["blockers"])))
     if not plan["command"]:
         return
     sudo = binaries.resolve("sudo")
     manager, *args = plan["command"]
     executable = binaries.resolve(manager)
     if not sudo or not executable:
-        raise InstallError(f"Para instalar os pacotes, disponibilize sudo e {manager}.")
+        raise InstallError(tr("Para instalar os pacotes, disponibilize sudo e {manager}.").format(manager=manager))
     env = dict(os.environ, PATH=binaries.trusted_path())
     result = subprocess.run([sudo, "--", executable, *args], env=env, cwd="/")
     if result.returncode:
-        raise InstallError(f"O gerenciador saiu com código {result.returncode}. Confira a mensagem acima.")
+        raise InstallError(tr("O gerenciador saiu com código {code}. Confira a mensagem acima.").format(code=result.returncode))
 
 
 _OPTIONAL_RUNTIME = {
@@ -222,7 +223,7 @@ def verify_runtime(groups):
     if "jay" in groups:
         missing.update(dependencies.check("jay")["missingEssential"])
     if missing:
-        raise InstallError("Ainda falta " + ", ".join(sorted(missing)) + ". Consulte o diagnóstico.")
+        raise InstallError(tr("Ainda falta {tools}. Consulte o diagnóstico.").format(tools=", ".join(sorted(missing))))
     statuses = {item["id"]: item["status"] for item in report["requirements"]}
     warnings = []
     for group, ids in _OPTIONAL_RUNTIME.items():

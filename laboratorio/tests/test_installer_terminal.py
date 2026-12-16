@@ -13,7 +13,9 @@ CHOOSER = """
 import sys
 sys.path.insert(0, sys.argv[1])
 import installer
+import installer_i18n as i18n
 from install_packages import DEFAULT, Inventory
+i18n.language = sys.argv[3]
 fixture = Inventory("arch", frozenset(), frozenset(), frozenset())
 try:
     selection = installer.choose(fixture, DEFAULT, "Instalar", sys.argv[2] == "color")
@@ -24,7 +26,7 @@ print("SELECTION", ",".join(sorted(selection)) if selection else "cancel")
 
 
 class TerminalTests(unittest.TestCase):
-    def start(self, rows=30, cols=108, color=True):
+    def start(self, rows=30, cols=108, color=True, language="pt"):
         try:
             self.master, self.slave = os.openpty()
         except FileNotFoundError:
@@ -35,7 +37,7 @@ class TerminalTests(unittest.TestCase):
         self.before = termios.tcgetattr(self.slave)
         self.output = bytearray()
         self.process = subprocess.Popen(
-            [sys.executable, "-ISB", "-c", CHOOSER, str(LAB), "color" if color else "mono"],
+            [sys.executable, "-ISB", "-c", CHOOSER, str(LAB), "color" if color else "mono", language],
             stdin=self.slave, stdout=self.slave, stderr=self.slave,
             env={"HOME": "/nonexistent", "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"})
         self.addCleanup(self.process.wait, timeout=3)
@@ -90,3 +92,33 @@ class TerminalTests(unittest.TestCase):
         self.process.terminate()
         self.read_until("\x1b[?1049l")
         self.restored(130)
+
+    def test_switch_language_without_losing_focus_or_selection(self):
+        self.start(language="en")
+        initial = self.read_until("Esc  Exit")
+        self.assertIn(b"Choose features", initial)
+        self.assertIn("F2 Português".encode(), initial)
+        os.write(self.master, b"\x1b[B \x1bOQ")
+        pt = self.read_until("Esc  Sair")
+        self.assertIn("Recorte congelado".encode(), pt)
+        os.write(self.master, b"\r")
+        self.read_until("I  Instalar")
+        os.write(self.master, b"\x1b[12~")
+        review = self.read_until("I  Install")
+        self.assertIn(b"Selected features", review)
+        self.assertIn(b"sudo pacman -S --needed", review)
+        self.assertNotIn(b"wf-recorder", review)
+        os.write(self.master, b"i")
+        self.read_until("SELECTION base,desktop,display,media")
+        self.restored(0)
+
+    def test_small_english_terminal_requires_full_review(self):
+        self.start(13, 42, False, "en")
+        self.read_until("Space")
+        os.write(self.master, b"\ri")
+        self.read_until("Read full plan")
+        os.write(self.master, b"\x1b[[B")
+        self.read_until("Ver todo o plano")
+        os.write(self.master, b"q")
+        self.read_until("SELECTION cancel")
+        self.restored(0)

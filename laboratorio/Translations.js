@@ -49,6 +49,7 @@ const en = {
     "Sem confirmação. Última leitura: %1%.": "Unconfirmed. Last reading: %1%.",
     "O monitor não confirmou o brilho.": "The monitor did not confirm the brightness.",
     "Não foi possível iniciar o histórico no Hyprland.": "Could not start clipboard history on Hyprland.",
+    "Não foi possível limpar o histórico.": "Could not clear clipboard history.",
     "O Hyprlock não confirmou o bloqueio. Confira a sessão.": "Hyprlock could not confirm the lock. Check your session.",
     "A prévia é da Ananta. O bloqueio da sessão usa o Hyprlock.": "Ananta shows the preview. Hyprlock locks your session.",
     "Confira o grim e a permissão do Hyprland.": "Check grim and Hyprland permissions.",

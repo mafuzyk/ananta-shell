@@ -194,7 +194,7 @@ def run():
             profile.parent.mkdir(mode=0o700, exist_ok=True)
             profile.write_text(json.dumps({"version":1,"reduceMotion":True,"deviceOptions":{"clipHyprland":True}}))
             env.update(ANANTA_CLIP_IMAGES="1",ANANTA_TEST_PARENT=str(os.getpid()))
-            probes=[("ClipProbe",i) for i in range(6)]
+            probes=[("ClipProbe",i) for i in range(12)]
         elif os.environ.get("ANANTA_SEARCH_TEST") == "1":
             probes = [("SurfaceProbe", 1), ("SurfaceProbe", 5)]
         elif os.environ.get("ANANTA_LAUNCHER_TEST") == "1":
@@ -262,6 +262,16 @@ def run():
                 profile.parent.mkdir(mode=0o700, exist_ok=True)
                 profile.write_text(json.dumps({"version":1,"notes":["Original","B"],"reduceMotion":True,
                                                "deviceOptions":{"noteAutosave":False}}))
+            if probe == "ClipProbe":
+                saved = json.loads(profile.read_text())
+                options = saved.setdefault("deviceOptions", {})
+                if index == 7:
+                    options["clipAutoStart"] = "off"
+                elif index in (6, 8, 10, 11):
+                    options["clipAutoStart"] = "text"
+                profile.write_text(json.dumps(saved))
+                if index == 11:
+                    (root / "runtime/fail-clear").write_text("1")
             if probe in ("IconProbe","ClipProbe"):
                 # Reuse the tuning harness's synthetic palette/profile and recursive lookup.
                 reference=(LAB/"tests"/"TuningProbe.qml").read_text()
@@ -305,12 +315,15 @@ def run():
             log = result.stdout.decode(errors="replace")
             if probe == "ClipProbe" and "PANELS_OK" in log:
                 mode=json.loads(profile.read_text()).get("deviceOptions",{}).get("clipAutoStart","off")
-                assert mode==["images","images","text","text","off","off"][index],mode
+                assert mode==["images","images","text","text","off","off","text","text","text","text","text","text"][index],mode
                 assert "second line" not in profile.read_text() and "base64" not in profile.read_text()
                 if index==1:
                     assert (root/"runtime/copied-original").exists()
-                if index>=4:
+                if index in (4,5):
                     assert not (root/"runtime/clipboard.sock").exists()
+                if index==11:
+                    attempts=(root/"runtime/clear-attempts").read_text().splitlines()
+                    assert attempts[-2:]==["failed","ok"] and attempts.count("failed")==1,attempts
             if probe == "PresetProbe" and "PANELS_OK" in log:
                 saved = json.loads(profile.read_text())
                 if index == 5:

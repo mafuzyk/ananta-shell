@@ -71,10 +71,33 @@ def clipboard_roundtrip(g,env,output):
     # The synthetic login in this namespace has its own Wayland selection.
     daily=isolated()
     session=daily.desktop_env(env)
+    # Stand-in for the Quickshell process that spawns the real clipboard agent
+    # in production: publishes its own PID as a Quickshell IPC instance and
+    # keeps the reader as its child, so holder authentication is exercised.
+    fake_qs=ROOT/"clipboard-fake-qs"
+    state=ROOT/"clipboard-fake-qs.pid"
+    config=str(ROOT/"clipboard-fake-qs-config"/"shell.qml")
+    fake_qs.write_text("\n".join([
+        "#!/usr/bin/python3",
+        "import json,os,subprocess,sys",
+        "STATE="+repr(str(state)),"CONFIG="+repr(config),
+        "if sys.argv[1:]==['list','--all','--json']:",
+        "    try: pid=int(open(STATE).read())",
+        "    except Exception: pid=0",
+        "    print(json.dumps([{'pid':pid,'config_path':CONFIG}])); sys.exit(0)",
+        "open(STATE,'w').write(str(os.getpid()))",
+        "child=subprocess.Popen(sys.argv[1:])",
+        "try: code=child.wait()",
+        "except BaseException:",
+        "    child.terminate(); code=child.wait()",
+        "sys.exit(code)",
+    ])+"\n")
+    fake_qs.chmod(0o700)
+    session["ANANTA_QS"]=str(fake_qs)
     @contextmanager
     def reader(expected_exit=0):
         pending=bytearray()
-        helper=sp.Popen(["python3","-B",str(LAB/"clipboard.py"),"--images"],env=session,
+        helper=sp.Popen([str(fake_qs),"python3","-B",str(LAB/"clipboard.py"),"--images"],env=session,
                         stdin=sp.PIPE,stdout=sp.PIPE,bufsize=0)
         def read(event, *, exact=False):
             deadline=time.monotonic()+8
@@ -171,12 +194,16 @@ def clipboard_roundtrip(g,env,output):
         send(b"listen 3\n")
         read("ready")
         text()
-    with reader(1) as (_,read,previous):
+    with reader() as (send,read,active):
         read("resumed")
-        with reader() as (_,read,_):
-            read("resumed")
-            g.require(previous.wait(timeout=3)==1,"O leitor substituído reiniciaria em ciclo.")
-    sp.run(["python3","-B",str(LAB/"clipboard.py"),"--clear-session"],env=session,check=True,timeout=4)
+        # A concurrent reader must be refused without disturbing the active
+        # one; only the holder's own lock signal or an explicit forget ends it.
+        with reader(1) as (_,_,second):
+            g.require(second.wait(timeout=4)==1,"O leitor concorrente foi aceito.")
+        send(b"listen 4\n")
+        read("ready")
+        text()
+    sp.run([str(fake_qs),"python3","-B",str(LAB/"clipboard.py"),"--clear-session"],env=session,check=True,timeout=4)
     print("[ok] Bloqueio com leitor ativo, recusa durante o bloqueio, favoritos apagados e nova cópia após desbloquear.")
 
 

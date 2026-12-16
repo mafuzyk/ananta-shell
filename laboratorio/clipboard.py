@@ -367,8 +367,9 @@ def reader_path(env):
 if __name__ == "__main__":
     if sys.argv[1:] == ["--clear-session"]:
         info = clip_session.endpoint(os.environ)
-        if info:
-            clip_session.forget(info[0])
+        if not info:
+            raise SystemExit(1)
+        clip_session.forget(info[0])
         raise SystemExit(0)
     path = reader_path(os.environ)
     if not os.path.isabs(path):

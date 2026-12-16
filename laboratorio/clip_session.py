@@ -3,6 +3,12 @@
 The holder has no clipboard reader. Only the foreground clipboard agent can
 offer a snapshot, after the UI has applied its privacy and retention rules.
 The sole filesystem entry is a private Unix socket, never a history file.
+Clients must be children of the Quickshell instance that created the holder,
+as published by Quickshell's own IPC registry, and cannot displace an active
+reader. A same-UID process that controls the shell's installation or its
+Quickshell IPC is outside this boundary. Without an independent lock signal
+(Jay, older Hyprland without the notifier), the holder never keeps data after
+its reader disconnects.
 """
 from __future__ import annotations
 
@@ -83,7 +89,10 @@ def attach(env):
                 if env.get("ANANTA_SESSION_BACKEND") == "hyprland":
                     watch = {k: env[k] for k in ("ANANTA_CLIPBOARD_HELPER", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR",
                              "ANANTA_SESSION_PID", "ANANTA_SESSION_ROLE", "ANANTA_SESSION_BACKEND", "ANANTA_DESKTOP")}
-                return Channel.open(path, lifetime, watch)
+                # Identity comes from the launching Quickshell's own IPC registry,
+                # never from a path or token that another process could read.
+                tools = {k: env[k] for k in ("ANANTA_QS", "XDG_RUNTIME_DIR") if env.get(k)}
+                return Channel.open(path, lifetime, watch, tools)
             finally:
                 os.close(lifetime)
         except (KeyError, OSError, AttributeError):
@@ -113,6 +122,44 @@ def endpoint(env):
 def _owned(sock):
     _, uid, _ = struct.unpack("3i", sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
     return uid == os.getuid()
+
+
+def _parent(pid):
+    try:
+        raw = (Path("/proc") / str(pid) / "stat").read_text()
+        return int(raw[raw.rindex(")") + 2:].split()[1])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def _qs_config(parent, binary, runtime):
+    """The parent must be a live Quickshell instance, as published by Quickshell itself."""
+    try:
+        if not os.path.isabs(binary) or not os.access(binary, os.X_OK):
+            return None
+        env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8", "HOME": "/nonexistent",
+               "XDG_RUNTIME_DIR": runtime}
+        output = subprocess.run([binary, "list", "--all", "--json"], env=env, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=3,
+                                check=True).stdout
+        rows = json.loads(output)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    if not isinstance(rows, list):
+        return None
+    matches = [row.get("config_path") for row in rows
+               if isinstance(row, dict) and row.get("pid") == parent
+               and isinstance(row.get("config_path"), str) and row.get("config_path")]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _hung_up(sock):
+    try:
+        if not select.select([sock], [], [], 0)[0]:
+            return False
+        return sock.recv(1, socket.MSG_PEEK) == b""
+    except OSError:
+        return True
 
 
 def _connect(path):
@@ -164,7 +211,7 @@ class Channel:
         self.child = child
 
     @classmethod
-    def open(cls, path, lifetime, watch=None):
+    def open(cls, path, lifetime, watch=None, tools=None):
         child = None
         try:
             return cls(_connect(path), None)
@@ -183,8 +230,8 @@ class Channel:
                 child = subprocess.Popen(
                     [sys.executable, "-ISB", str(Path(__file__).resolve()), str(listener.fileno()), str(lifetime)],
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                    env={"LC_ALL":"C", "PATH":"/usr/bin:/bin", **(watch or {})}, cwd="/", start_new_session=True,
-                    pass_fds=(listener.fileno(), lifetime))
+                    env={"LC_ALL":"C", "PATH":"/usr/bin:/bin", **(tools or {}), **(watch or {})}, cwd="/",
+                    start_new_session=True, pass_fds=(listener.fileno(), lifetime))
                 return cls(_connect(path), child)
             except BaseException:
                 path.unlink(missing_ok=True)
@@ -302,6 +349,44 @@ def _hold(listener, lifetime, monitor):
     client = None
     locked = False
     initial = monitor is not None
+    # A holder created by a real desktop shell proves each later client from the
+    # parent Quickshell's own IPC registry. Harnesses without one (direct unit
+    # tests) may only reuse the same parent process.
+    binary = os.environ.get("ANANTA_QS") or ""
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or ""
+    identity = None
+    anchor = None
+
+    def drop(reset=False):
+        nonlocal client
+        if client:
+            if reset:
+                with contextlib.suppress(OSError):
+                    client.sendall(b"reset")
+            client.close()
+            client = None
+
+    def authorize(peer):
+        nonlocal identity, anchor
+        pid, uid, _ = struct.unpack("3i", peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+        if uid != os.getuid() or pid <= 1:
+            return False
+        parent = _parent(pid)
+        if parent is None or parent <= 1:
+            return False
+        if binary:
+            if not runtime:
+                return False
+            config = _qs_config(parent, binary, runtime)
+            if not config:
+                return False
+            if identity is None:
+                identity = config
+            return config == identity
+        if anchor is None:
+            anchor = parent
+        return parent == anchor
+
     try:
         while True:
             watching = [lifetime] if initial else [listener, lifetime] + ([client] if client else [])
@@ -312,65 +397,88 @@ def _hold(listener, lifetime, monitor):
                 continue
             if lifetime in ready:
                 return
-            if monitor in ready:
+            if monitor is not None and monitor in ready:
                 initial = False
                 event = os.read(monitor, 1)
                 if event == b"N":
-                    # Older compositors rely on the shell's login lock guard.
+                    # Without an independent lock signal, never keep data while
+                    # the shell is absent (crash, update or external lock).
                     monitor = None
-                elif event not in (b"L", b"U"):
+                    snapshot.clear()
+                    drop(reset=True)
+                    continue
+                if event not in (b"L", b"U"):
+                    # The lock monitor died: discard everything and let a new
+                    # holder start a fresh independent monitor.
+                    drop(reset=True)
                     return
                 locked = event == b"L"
                 if locked:
                     snapshot.clear()
                 # Drop the previous reader, including an in-flight copy. A new
                 # reader has to load again and cannot start while locked.
-                if client:
-                    with contextlib.suppress(OSError):
-                        client.sendall(b"reset")
-                    client.close()
-                    client = None
+                drop(reset=True)
+                continue
+            if client is not None and client in ready:
+                try:
+                    data, incoming = _receive(client)
+                    if not data and not incoming:
+                        drop()
+                        if monitor is None:
+                            # No independent lock source (Jay, older Hyprland):
+                            # history does not outlive the reader/shell.
+                            snapshot.clear()
+                            return
+                        continue
+                    if data == b"forget":
+                        _close(incoming)
+                        snapshot.clear()
+                        listener.close()
+                        if os.path.samestat(original, path.lstat()):
+                            path.unlink()
+                        with contextlib.suppress(OSError):
+                            client.sendall(b"ok")
+                        return
+                    if data == b"load":
+                        _close(incoming)
+                        if locked:
+                            client.sendall(b"locked")
+                        else:
+                            snapshot.send(client)
+                    elif not locked and data.startswith(b"["):
+                        snapshot.replace(data, incoming)
+                        client.sendall(b"ok")
+                    else:
+                        _close(incoming)
+                        raise ConnectionResetError("clipboard protocol")
+                except (OSError, ValueError, TypeError, RecursionError):
+                    drop()
+                    if monitor is None:
+                        snapshot.clear()
+                        return
                 continue
             if listener in ready:
                 peer, _ = listener.accept()
-                if not _owned(peer):
+                peer.settimeout(2)
+                if client is not None:
+                    # A new connection must never displace the active reader.
+                    # If the reader already hung up, reap it first.
+                    if not _hung_up(client):
+                        peer.close()
+                        continue
+                    drop()
+                    if monitor is None:
+                        snapshot.clear()
+                        peer.close()
+                        return
+                if not authorize(peer):
                     peer.close()
                     continue
-                if client:
-                    client.close()
                 client = peer
-                client.settimeout(2)
                 continue
-            try:
-                data, incoming = _receive(client)
-                if data == b"forget":
-                    _close(incoming)
-                    snapshot.clear()
-                    listener.close()
-                    if os.path.samestat(original, path.lstat()):
-                        path.unlink()
-                    client.sendall(b"ok")
-                    return
-                if data == b"load":
-                    _close(incoming)
-                    if locked:
-                        client.sendall(b"locked")
-                    else:
-                        snapshot.send(client)
-                elif not locked and data.startswith(b"["):
-                    snapshot.replace(data, incoming)
-                    client.sendall(b"ok")
-                else:
-                    _close(incoming)
-                    client.close()
-                    client = None
-            except (OSError, ValueError, TypeError, RecursionError):
-                client.close()
-                client = None
     finally:
         snapshot.clear()
-        if client:
-            client.close()
+        drop()
         with contextlib.suppress(FileNotFoundError):
             if os.path.samestat(original, path.lstat()):
                 path.unlink()

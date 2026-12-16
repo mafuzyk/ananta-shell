@@ -532,6 +532,7 @@ Item {
                     width: parent.width-24; x: 12; y: 143; wrapMode: Text.WordWrap; maximumLineCount: 4
                     horizontalAlignment: Text.AlignHCenter; font.pixelSize: 14; lineHeight: 1.18; color: ui.secondary
                     text: !ui.history.available ? I18n.t("O histórico requer suporte a ext-data-control.") :
+                        ui.history.failed && ui.history.erasePending ? I18n.t("Não foi possível limpar o histórico.") :
                         ui.history.canIncludeImages ? I18n.t("A Ananta lembra sua escolha. Até %1 itens, incluindo 8 imagens, ficam na memória até bloquear a tela ou sair. Pause antes de copiar dados privados.",[ui.tools.prefs.setup.clipLimit]) :
                         I18n.t("A Ananta lembra sua escolha. Até %1 textos ficam na memória até bloquear a tela ou sair. Pause antes de copiar dados privados.",[ui.tools.prefs.setup.clipLimit])
                 }
@@ -703,14 +704,15 @@ Item {
                         Label {
                             width: parent.width; horizontalAlignment: Text.AlignHCenter; color: ui.secondary
                             maximumLineCount: 3; wrapMode: Text.WordWrap
-                            text: ui.history.failed ? (ui.history.attached ? I18n.t("Não foi possível iniciar o histórico no Hyprland.") :
+                            text: ui.history.failed ? (ui.history.erasePending ? I18n.t("Não foi possível limpar o histórico.") :
+                                ui.history.attached ? I18n.t("Não foi possível iniciar o histórico no Hyprland.") :
                                 I18n.t("O Jay não autorizou o histórico.")) :
                                 field.text ? I18n.t("Nenhum item encontrado.") : ui.history.paused ? I18n.t("Histórico pausado") :
                                 !ui.history.ready ? I18n.t("Conectando…") :
                                 ui.history.images ? I18n.t("Copie um texto ou uma imagem para ver aqui.") : I18n.t("Copie um texto para ele aparecer aqui.")
                         }
-                        Command { visible: ui.history.failed; text: I18n.t("Tentar de novo"); anchors.horizontalCenter: parent.horizontalCenter
-                            onClicked: ui.history.failed = false }
+                        Command { objectName:"utility-retry"; visible: ui.history.failed; text: I18n.t("Tentar de novo"); anchors.horizontalCenter: parent.horizontalCenter
+                            onClicked: ui.history.retry() }
                     }
                 }
                 RowLayout {

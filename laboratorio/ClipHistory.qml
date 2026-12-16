@@ -33,30 +33,52 @@ Scope {
     property string lastFilter:""
     readonly property string autoStartMode: String(setup?.clipAutoStart || "off")
     property bool optedIn: available && ["text","images"].includes(autoStartMode)
+    readonly property bool prefsReady: tools.prefs.ready === true
+    readonly property bool clipboardSession: attached ||
+        (tools.host.jayServices === true && binary.startsWith("/")) || tools.host.hyprlandDaily === true
+    readonly property bool hyprlandOff: hyprland && !setup.clipHyprland
     property bool paused: false
     property bool restored: false
     property bool sessionMemory: false
     property bool erasing: false
+    property bool erasePending: false
+    property string wantedMode: ""
     property var restoring: []
     readonly property bool requestImages: autoStartMode==="images" && canIncludeImages
     onAutoStartModeChanged: {
-        failed = false
-        if (autoStartMode==="off" && tools.prefs.ready) forget()
+        if (!prefsReady) return
+        if (autoStartMode === "off") {
+            wantedMode = ""
+            requestErase()
+        } else if (!erasePending) {
+            wantedMode = ""
+            failed = false
+        }
     }
     onRequestImagesChanged: {
         if (agent.running) disconnectReader()
         if (active) reconcile.restart()
     }
-    onLockedChanged: if (locked && autoStartMode !== "off") forget()
-    readonly property bool hyprlandOff: hyprland && !setup.clipHyprland
-    onHyprlandOffChanged: if (hyprlandOff && tools.prefs.ready && autoStartMode !== "off") forget()
+    onPrefsReadyChanged: {
+        if (!prefsReady) return
+        if (erasePending) requestErase()
+        else reconcileErase()
+    }
+    onClipboardSessionChanged: {
+        if (!clipboardSession) return
+        if (erasePending) requestErase()
+        else reconcileErase()
+    }
+    onLockedChanged: if (locked) reconcileErase()
+    onHyprlandOffChanged: if (hyprlandOff) reconcileErase()
+    Component.onCompleted: reconcileErase()
     property bool ready: false
     property bool failed: false
     property bool stopping: false
     property bool connected: false
     readonly property bool canIncludeImages: available && Quickshell.env("ANANTA_CLIP_IMAGES") === "1"
     property bool images: false
-    readonly property bool active: available && optedIn && !suspended && !failed && !erasing
+    readonly property bool active: available && optedIn && !suspended && !failed && !erasing && !erasePending
     readonly property bool listening: active && !paused && !excluded
     property var entries: []
     property int serial: 0
@@ -116,6 +138,12 @@ Scope {
     function enable(value: bool, includeImages: bool): void {
         if (value && !available) return
         const mode = !value ? "off" : includeImages && canIncludeImages ? "images" : "text"
+        if (mode !== "off" && (erasePending || erasing)) {
+            // Keep the saved mode at off until the holder confirms the erase.
+            wantedMode = mode
+            requestErase()
+            return
+        }
         tools.prefs.setTune("clipAutoStart",mode)
     }
     function checkpoint(): void {
@@ -124,12 +152,42 @@ Scope {
         send("keep " + JSON.stringify([rows,paused,60000*setup.clipAge,!!setup.clipKeepPins,lastToken]))
     }
     onEntriesChanged: checkpoint()
-    function forget(): void {
+    function needsErase(): bool {
+        return clipboardSession && prefsReady && (locked || autoStartMode === "off" || hyprlandOff)
+    }
+    function reconcileErase(): void {
+        if (!clipboardSession || !prefsReady) return
+        if (erasePending || needsErase()) requestErase()
+    }
+    function requestErase(): void {
+        if (!clipboardSession || !prefsReady) return
         lastFilter = ""
-        erasing = true
+        erasePending = true
         paused = false
+        if (eraser.running) return
         failed = false
-        if (!stopping && !eraser.running) eraser.running = true
+        erasing = true
+        // Stop the reader first: the eraser must be able to take the holder
+        // and no fresh connection may displace a live reader.
+        if (agent.running) disconnectReader()
+        if (!agent.running && !stopping) eraser.running = true
+    }
+    function retry(): void {
+        if (erasePending) {
+            if (!eraser.running) requestErase()
+            return
+        }
+        failed = false
+    }
+    function applyWanted(): void {
+        if (!wantedMode) return
+        const mode = wantedMode
+        wantedMode = ""
+        if (available && (mode === "text" || (mode === "images" && canIncludeImages)))
+            tools.prefs.setTune("clipAutoStart", mode)
+    }
+    function forget(): void {
+        requestErase()
     }
     function disconnectReader(): void {
         ready = restored = sessionMemory = false
@@ -239,9 +297,21 @@ Scope {
         id: eraser
         command: [(Quickshell.env("ANANTA_PYTHON") || "python3"), "-B", Quickshell.shellPath("clipboard.py"), "--clear-session"]
         onExited: code => {
-            history.failed = code !== 0
             history.erasing = false
+            if (code === 0) {
+                history.erasePending = false
+                history.failed = false
+                history.applyWanted()
+            } else {
+                history.failed = true
+                if (history.erasePending) eraseRetry.restart()
+            }
         }
+    }
+    Timer {
+        id: eraseRetry
+        interval: 4000
+        onTriggered: if (history.erasePending && history.clipboardSession && history.prefsReady && !history.erasing) history.requestErase()
     }
     Timer {
         id: reconcile
@@ -273,7 +343,7 @@ Scope {
             history.ready = history.connected = false
             if (history.stopping) {
                 history.stopping = false
-                if (history.erasing) eraser.running = true
+                if (history.erasing) { if (!eraser.running) eraser.running = true }
                 else if (history.active) reconcile.restart()
             } else if (history.active && code===75) {
                 history.disconnectReader()

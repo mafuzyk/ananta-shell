@@ -66,9 +66,11 @@ class ImageTests(unittest.TestCase):
     def test_data_gate(self):
         for path in ("", "/bin/false", "wl-copy"):
             self.assertFalse(clip.supported({"ANANTA_WL_COPY": path}))
-        run = subprocess.run([sys.executable, "-B", str(LAB / "clipboard.py")], env={},
-                             capture_output=True, timeout=4)
-        self.assertEqual((run.returncode, run.stdout, run.stderr), (2, b"", b""))
+        for args in ([], ["--clear-session"]):
+            run = subprocess.run([sys.executable, "-B", str(LAB / "clipboard.py"), *args], env={},
+                                 capture_output=True, timeout=4)
+            self.assertEqual(run.returncode, 2 if not args else 1)
+            self.assertEqual((run.stdout, run.stderr), (b"", b""))
 
     def test_limits_evict_oldest_image_and_deduplicate(self):
         originals = clip.Originals()

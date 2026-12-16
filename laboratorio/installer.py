@@ -394,23 +394,31 @@ class InstallerHelp(argparse.HelpFormatter):
         super().add_usage(usage, actions, groups, prefix or tr("uso: "))
 
 
+class InstallerParser(argparse.ArgumentParser):
+    def __init__(self, **kwargs):
+        super().__init__(prog="./instalar", allow_abbrev=False, add_help=False,
+                         formatter_class=InstallerHelp, **kwargs)
+
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(2, f"{self.prog}: {tr('erro')}: {_safe(i18n.parser_message(message))}\n")
+
+
 def _parser(argv):
-    # Parse the language before constructing help, even for --help --lang en.
+    # Apply each override as it is read, so even a later malformed flag uses it.
+    def select_language(value):
+        i18n.language = language_option(value)
+
     i18n.language = i18n.detect()
-    lang = argparse.ArgumentParser(prog="./instalar", allow_abbrev=False, add_help=False,
-                                   formatter_class=InstallerHelp)
-    lang.add_argument("--lang", "--idioma", type=language_option)
-    language, _ = lang.parse_known_args(argv)
-    if language.lang:
-        i18n.language = language.lang
+    lang = InstallerParser()
+    lang.add_argument("--lang", "--idioma", type=select_language)
+    lang.parse_known_args(argv)
 
     def flags(pt, en):
         return (en, pt) if i18n.language == "en" else (pt, en)
 
-    parser = argparse.ArgumentParser(prog="./instalar", allow_abbrev=False, add_help=False,
-                                     formatter_class=InstallerHelp,
-                                     description=tr("Instala a Ananta para a sua conta."),
-                                     epilog=tr("Troque o idioma com F2 sem perder a seleção."))
+    parser = InstallerParser(description=tr("Instala a Ananta para a sua conta."),
+                             epilog=tr("Troque o idioma com F2 sem perder a seleção."))
     parser.add_argument("command", choices=("instalar", "atualizar"), nargs="?", default="instalar",
                         help=argparse.SUPPRESS)
     options = parser.add_argument_group(tr("opções"))

@@ -11,7 +11,7 @@ _installer_language() {
     allow_bootstrap=false
     case "${1:-}" in
         instalar) allow_bootstrap=true ;;
-        atualizar) ;;
+        atualizar|--help|-h|ajuda) ;;
         *) return 0 ;;
     esac
     shift

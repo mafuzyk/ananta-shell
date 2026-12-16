@@ -24,6 +24,27 @@ def tr(source):
     return EN.get(source, source) if language == "en" else source
 
 
+def parser_message(message):
+    """Localize argparse's diagnostics without translating user values or option names."""
+    if language != "pt":
+        return message
+    if message.startswith("unrecognized arguments: "):
+        return "Argumentos não reconhecidos: " + message.removeprefix("unrecognized arguments: ")
+    if not message.startswith("argument "):
+        return message
+    option, _, detail = message.removeprefix("argument ").partition(": ")
+    if detail == "expected one argument":
+        return f"A opção {option} exige um valor."
+    if detail.startswith("not allowed with argument "):
+        other = detail.removeprefix("not allowed with argument ")
+        return f"A opção {option} não pode ser usada com {other}."
+    if detail.startswith("ignored explicit argument "):
+        return f"A opção {option} não aceita valor."
+    if detail.startswith("invalid choice: "):
+        return "Use instalar ou atualizar."
+    return f"{option}: {detail}"
+
+
 EN = {
     "Instalar": "Install",
     "Atualizar": "Update",
@@ -156,6 +177,7 @@ EN = {
     "Arquivo inválido.": "Invalid file.",
 
     # Command-line help and validation.
+    "erro": "error",
     "uso: ": "usage: ",
     "opções": "options",
     "Instala a Ananta para a sua conta.": "Install Ananta for your account.",

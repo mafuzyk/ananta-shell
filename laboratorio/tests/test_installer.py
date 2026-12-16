@@ -297,6 +297,38 @@ class InstallerLanguageTests(unittest.TestCase):
             save.assert_not_called()
         self.assertEqual(ui.i18n.language, previous)
 
+    def test_parser_errors_follow_the_selected_language(self):
+        cases = (
+            (["--plan", "--json"], "não pode ser usada com", "not allowed with", "--plan", "--json"),
+            (["--source"], "exige um valor", "expected one argument", "--source"),
+            (["--plan=yes"], "não aceita valor", "ignored explicit argument", "--plan"),
+            (["--unknown"], "Argumentos não reconhecidos", "unrecognized arguments", "--unknown"),
+            (["--local", "--minimal"], "não altera os pacotes", "cannot change system packages", "--local"),
+            (["--lang"], "exige um valor", "expected one argument", "--lang"),
+            (["--idioma=fr"], "Escolha en, pt ou auto.", "Choose en, pt or auto.", "--idioma"),
+        )
+        before = ui.i18n.language
+        with patch.object(pkgs.Inventory, "scan") as scan, patch.object(ui.user_install, "install") as save:
+            for option, locale, usage, prefix in (
+                (["--idioma", "pt"], "C.UTF-8", "uso:", "erro:"),
+                (["--lang=en"], "pt_BR.UTF-8", "usage:", "error:"),
+            ):
+                for argv, pt, en, *flags in cases:
+                    with self.subTest(option=option, argv=argv), patch.dict(os.environ, LC_ALL=locale):
+                        err = io.StringIO()
+                        with self.assertRaises(SystemExit) as result, redirect_stderr(err):
+                            ui.main(["instalar", *option, *argv])
+                        self.assertEqual(result.exception.code, 2)
+                        self.assertTrue(err.getvalue().startswith(usage), err.getvalue())
+                        line = err.getvalue().splitlines()[-1]
+                        self.assertTrue(line.startswith("./instalar: " + prefix), line)
+                        self.assertIn(pt if prefix == "erro:" else en, line)
+                        for flag in flags:
+                            self.assertIn(flag, line)
+                        self.assertEqual(ui.i18n.language, before)
+            scan.assert_not_called()
+            save.assert_not_called()
+
     def test_catalog_covers_features_and_preserves_format_fields(self):
         def fields(text):
             return sorted(key for _, key, _, _ in Formatter().parse(text) if key is not None)

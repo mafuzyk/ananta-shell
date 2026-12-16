@@ -328,6 +328,19 @@ class LauncherScriptTests(unittest.TestCase):
                 self.assertIn(flag, result.stdout)
                 self.assertIn("atualizar", result.stdout)
 
+    def test_launcher_help_honors_language_flags_without_python(self):
+        for lang, args, expected in (
+            ("pt_BR.UTF-8", ["--help", "--lang", "en"], "Ananta Shell for Hyprland"),
+            ("C.UTF-8", ["ajuda", "--idioma", "pt"], "Ananta Shell para Hyprland"),
+            ("C.UTF-8", ["-h", "--lang=pt-BR"], "Ananta Shell para Hyprland"),
+            ("pt_BR.UTF-8", ["--help", "--idioma=en", "--lang=auto"], "Ananta Shell para Hyprland"),
+        ):
+            with self.subTest(args=args):
+                code, out = self.launcher(args, lang=lang)
+                self.assertEqual(code, 0)
+                self.assertEqual(out.splitlines()[0], expected)
+                self.assertNotIn("mock sudo", out)
+
     def launcher(self, args, *, lang="C.UTF-8", answer=None, distro="arch", python=False):
         """Run the entry point with a disposable os-release, no real Python or sudo."""
         source = (ui.ROOT / "ananta-hyprland").read_text()

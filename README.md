@@ -32,7 +32,7 @@ cd ananta-shell
 ./instalar
 ```
 
-The installer uses Brazilian Portuguese on Portuguese-language systems and English everywhere else. Press **F2** to switch languages without losing your selections. You can also start with `./instalar --lang en` or `./instalar --lang pt`.
+The installer defaults to Brazilian Portuguese on Portuguese-language systems and English elsewhere. Press **F2** to switch languages without losing your selections. To choose a language at startup, run `./instalar --lang en` or `./instalar --lang pt`. Both `--lang` and `--idioma` accept `auto` to follow your system language.
 
 Use **↑ ↓** to move, **Space** to toggle a feature and **Enter** to review the plan. Scroll to the end and press **I** to install, or **Esc** to cancel. Only the system package manager needs elevated privileges.
 

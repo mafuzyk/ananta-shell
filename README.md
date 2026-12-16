@@ -1,119 +1,178 @@
-# Ananta Shell
+<div align="center">
 
-A Ananta é uma shell em Quickshell para Hyprland e Jay, na versão `0.1.0-beta.1`. O caminho principal é o Hyprland, com instalação por terminal e sessão diária. O Jay fica em um caminho separado, para prévia em janela e sessão dedicada.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/ananta-mark-inverse.svg">
+  <img src=".github/assets/ananta-mark.svg" width="132" alt="Ananta’s coiled serpent in halftone">
+</picture>
 
-## Requisitos
+<h1>Ananta Shell</h1>
 
-A Ananta precisa de Python 3.11 ou mais recente, Quickshell com os módulos Qt usados pela interface e, no caminho principal, Hyprland. O Jay é necessário para a prévia e para a sessão dedicada. O diagnóstico lista o que falta e separa os requisitos essenciais dos recursos opcionais.
+<p>A Quickshell desktop for Hyprland and Jay. Pick a wallpaper, build a layout around it, and save the whole look as a preset.</p>
+
+<p><a href="#install"><strong>Install</strong></a> · <a href="#try-it-in-a-window">Try it in a window</a> · <a href="#make-it-yours">Make it yours</a> · <a href="#shortcuts">Shortcuts</a> · <a href="#updates-and-recovery">Updates and recovery</a></p>
+
+<a href=".github/assets/Ananta-Hyprland-V3.mp4?raw=true">
+  <img src=".github/assets/desktop.webp" width="960" alt="Ananta on Hyprland with a live audio visualizer, the radial launcher, a lock screen preview and the style picker">
+</a>
+
+<p><sub><a href=".github/assets/Ananta-Hyprland-V3.mp4?raw=true"><strong>Full demo with sound</strong></a> · Hyprland · 1:06 · 1080p MP4 · 19 MB</sub></p>
+
+</div>
+
+**[0.1.0-beta.1](VERSION)** · Hyprland is the main desktop. If you want to try the launcher, widgets and themes while keeping your current desktop running, open Ananta in a window with Jay.
+
+## Install
+
+You’ll need Git and Python 3.11 or newer. Run these commands as your own user. Use `--plano` to see what’s missing before opening the installer.
 
 ```sh
-./ananta-hyprland diagnostico
-./ananta-hyprland diagnostico --json
+git clone https://github.com/mafuzyk/ananta-shell.git
+cd ananta-shell
+./instalar --plano
+./instalar
 ```
 
-A validação usou Quickshell 0.3.2, Jay 1.15.0 e Python 3.11 ou posterior. A janela de prévia do Jay precisa de uma sessão Wayland e de `dbus-run-session`.
+The installer is in Portuguese. Use **↑ ↓** to move, **Space** to toggle a feature and **Enter** to review the plan. Scroll to the end and press **I** to install, or **Esc** to cancel. Only the system package manager needs elevated privileges.
 
-### Dependências por recurso
+Ananta installs to `~/.local/bin/ananta-hyprland` and adds three application shortcuts. Your current desktop and login settings stay as they are.
 
-| Recurso | Componentes usados |
+<details>
+<summary>Installer preview, distributions and optional packages</summary>
+
+<img src=".github/assets/installer.png" width="860" alt="The terminal installer on aerynOS showing six feature groups and the two packages missing on this machine">
+
+The installer has package lists for aerynOS, Arch Linux, Fedora and Ubuntu. Availability varies by distribution and enabled repositories. If an essential package is missing from the local catalog, the installer stops before the transaction. On NixOS, run `./instalar --nix` and apply the generated module first.
+
+| From the checkout | What it does |
 | --- | --- |
-| Ajudantes nativos | Compilador C, pkg-config, wayland-scanner e wayland-client. |
-| Cores dinâmicas | Matugen. |
-| Captura de tela | grim, wl-copy e Cairo. JPEG e WebP exigem ImageMagick. |
-| Histórico com imagens | wl-copy, ffmpeg com libwebp e ffprobe. |
-| Papel de parede em vídeo | Qt Multimedia, ffprobe e FFmpeg com libx264 e AAC. VA-API é opcional. |
-| Brilho | ddcutil para DDC/CI e sysfs ou brightnessctl no painel interno. |
-| Miniaturas de janela | libpng e os protocolos de captura por janela do Wayland. |
-| Exportar ícone em SVG | FFmpeg com librsvg. |
+| `./instalar --minimo` | Start with just the Hyprland essentials selected. |
+| `./instalar --com-jay` | Include Jay for the windowed preview. |
+| `./instalar --local` | Install only the shell and shortcuts if you already have the dependencies. |
+| `./instalar --sim` | Skip the menu. The package manager still asks for confirmation. |
+| `./ananta-hyprland diagnostico` | Check essential and optional tools without starting a session. |
 
-## Hyprland
+Quickshell and Qt run the interface. Matugen extracts wallpaper colors. Video wallpapers use Qt Multimedia, FFmpeg and ffprobe. Screenshots use grim, Cairo and wl-copy, plus ImageMagick for JPEG and WebP. Screen recording uses wf-recorder.
 
-### Instalação
+</details>
 
-Na pasta do projeto, execute `./instalar`. O instalador interativo roda no terminal, mostra o plano, pede confirmação e deixa a transação de pacotes com o gerenciador da distribuição. O script [instalar](instalar) chama [ananta-hyprland](ananta-hyprland) por baixo. Python 3.11 ou mais recente é obrigatório.
+## Try it in a window
 
-| Comando | O que faz |
+With Jay and `dbus-run-session` installed, run this from a Wayland desktop.
+
+```sh
+~/.local/bin/ananta-hyprland previa
+```
+
+The window has its own profile and clipboard. Closing it discards the changes and screenshots saved inside it. If your compositor catches a shortcut first, use the buttons on the bar.
+
+For experimental window thumbnails, run `./abrir.sh --janela --miniaturas` from the checkout. To start a dedicated Jay session, run `./abrir.sh --sessao` from a TTY.
+
+## Start on Hyprland
+
+With **no other desktop shell running**, start Ananta from a terminal inside Hyprland.
+
+```sh
+~/.local/bin/ananta-hyprland servir
+```
+
+Add `--brilho` to enable brightness, gamma and night light controls on supported hardware. You can stop Ananta with `~/.local/bin/ananta-hyprland voltar`.
+
+<details>
+<summary>Already running end4-pC?</summary>
+
+Save anything you keep in end4-pC’s temporary history first. The check leaves your session alone. If it passes, the second command closes the end4-pC interface and starts Ananta. Hyprland and your apps stay open.
+
+```sh
+~/.local/bin/ananta-hyprland verificar && ~/.local/bin/ananta-hyprland testar
+```
+
+Run `~/.local/bin/ananta-hyprland voltar` to bring end4-pC back. To try the display controls during the swap, add `--brilho` to `testar`.
+
+</details>
+
+**Start at login.** Once you’re happy with the running version, use `~/.local/bin/ananta-hyprland fixar`. With a standalone setup, this adds a managed block to an existing `hyprland.conf`. Without that file, it uses the systemd user service and requires a session that starts `graphical-session.target`. Use `desfazer` to undo autostart.
+
+## Make it yours
+
+Both desktops below are Ananta running on Hyprland. Switching styles changes the launcher, bar and dock together. You can keep the layout and change just the colors, too.
+
+| macOS Sonoma · Launchpad and glass dock | KDE Plasma 6 · Kickoff and floating panel |
+| :---: | :---: |
+| [![Full-screen app grid above a centered dock](.github/assets/launchpad.webp)](.github/assets/launchpad.webp) | [![Category menu open above the bottom panel on a sunset desktop](.github/assets/kickoff.webp)](.github/assets/kickoff.webp) |
+
+**Start with the wallpaper.** Choose a fixed palette or let Matugen sample the image. **Export preview** opens a local page where you can compare all nine palettes against the same wallpaper.
+
+**Save a layout.** Move the bar, arrange your widgets and try the radial launcher. In **Styles**, choose **Save as new** to keep the old layout alongside it. Exporting a profile leaves your notes, tasks and launcher favorites on your machine.
+
+**Video wallpapers** start muted. Turn on sound and set a separate volume in **Fine-tuning**. You can pause playback on battery or while an app is fullscreen.
+
+**Catch a moving frame.** Start a region screenshot and the desktop freezes. Take your time selecting the area, then annotate, copy or save the frame you saw when you pressed the shortcut.
+
+## Shortcuts
+
+When `fixar` adds bindings to `hyprland.conf`, it skips combinations it finds already assigned there. Other setups can use the [Quickshell shortcut names](laboratorio/daily_install.py#L54-L74) in their own bindings.
+
+| Keys | Action |
 | --- | --- |
-| `./instalar` | Abre o instalador interativo no terminal. |
-| `./instalar --plano` | Mostra as mudanças e os pacotes sem instalar nada. |
-| `./instalar --nix` | Imprime o módulo de pacotes para NixOS. |
-| `./instalar --local` | Copia só a Ananta e os atalhos, sem instalar pacotes do sistema. |
-| `./instalar --sim` | Pula a interface do instalador e mantém a confirmação do gerenciador de pacotes. |
+| Super + I | Open settings |
+| Super + W | Pick a wallpaper |
+| Super + Alt + T | Toggle light and dark mode |
+| Super + Tab | Show workspaces |
+| Super + V | Open clipboard history |
+| Super + M | Open media controls |
+| Super + Shift + S | Freeze the screen and select a region |
+| Super + Alt + R | Open screen recording |
 
-O instalador também aceita `--minimo`, `--com-jay`, `--sem-cor`, `--json` e `--origem PASTA`. Em NixOS, gere e aplique o módulo com `./instalar --nix` antes de continuar.
+## Updates and recovery
 
-### Comandos
+From the cloned folder, pull the new code and run the installer again. The running session keeps its current version.
 
-Todos os comandos ficam em [ananta-hyprland](ananta-hyprland), na raiz da pasta.
+```sh
+git pull --ff-only
+./instalar
+```
 
-| Comando | O que faz |
+For example, `~/.local/bin/ananta-hyprland estado` checks the running session. The command names are in Portuguese.
+
+| Command | Effect |
 | --- | --- |
-| `./ananta-hyprland diagnostico [--json]` | Confere os programas disponíveis sem abrir a sessão. |
-| `./ananta-hyprland servir [--brilho]` | Inicia a interface em um Hyprland sem outra shell. |
-| `./ananta-hyprland verificar` | Confere se a sessão end4-pC aceita a troca. |
-| `./ananta-hyprland testar [--brilho]` | Troca temporariamente o end4-pC pela Ananta. |
-| `./ananta-hyprland estado` | Consulta o estado da troca ou da sessão independente. |
-| `./ananta-hyprland voltar` | Encerra a troca atual ou a sessão independente. |
-| `./ananta-hyprland fixar` | Configura o início automático da Ananta. |
-| `./ananta-hyprland desfazer` | Remove o início automático configurado. |
-| `./ananta-hyprland atualizar [--origem PASTA]` | Aplica a versão desta pasta, ou da pasta indicada, na próxima abertura. |
-| `./ananta-hyprland reverter` | Volta para a versão instalada anteriormente. |
-| `./ananta-hyprland remover` | Remove a instalação local e mantém o perfil. |
-| `./ananta-hyprland versao` | Mostra a versão e o identificador dos arquivos. |
-| `./ananta-hyprland personalizar` | Abre o editor de preferências persistentes. |
-| `./ananta-hyprland previa` | Abre uma janela descartável com Jay. |
+| `versao` | Show the installed version and its content hash. |
+| `estado` | Check the running session. |
+| `voltar` | Stop the current session or bring end4-pC back. |
+| `desfazer` | Remove autostart for the next login. |
+| `reverter` | Switch the launcher back to the previous installed version. |
+| `remover` | Remove the local installation and keep your profile. Stop the shell, undo autostart and close the editor and preview first. |
 
-## Hyprland sozinho ou com end4-pC
+Autostart points to a specific version. After updating or rolling back, start the version you want and run `fixar` again to use it at login.
 
-### Hyprland sozinho
+<details>
+<summary>Where settings live and how to run the tests</summary>
 
-Sem outra shell configurada, `./ananta-hyprland servir [--brilho]` inicia a Ananta diretamente no Hyprland. O comando funciona em Hyprland padrão ou com configuração Lua, sem exigir end4-pC. Com a sessão independente ativa, `fixar` configura o início automático no próximo login e `desfazer` remove essa configuração. `voltar` encerra a sessão independente.
+The Hyprland session stores its settings in `~/.local/state/ananta/daily/shell.json`. The standalone editor and dedicated Jay session use `~/.local/state/jay-preview/`. The exported palette preview lives at `~/.cache/jay-preview/dashboard.html` and prepared videos at `~/.cache/ananta/wallpapers/`. Ananta respects `XDG_STATE_HOME` and `XDG_CACHE_HOME`.
 
-O brilho, o gamma e a luz noturna só são carregados com `--brilho`, e dependem do monitor e do auxiliar nativo. Em sessões com `QT_QPA_PLATFORMTHEME=kde` e aplicativos KDE 6, defina `KDE_SESSION_VERSION=6` no ambiente da sessão e do D-Bus para evitar texto escuro sobre fundo escuro no Dolphin.
+```mermaid
+flowchart LR
+    H[Hyprland] --> D[Daily session]
+    J[Jay] --> P[Dedicated session]
+    J --> W[Windowed preview]
+    D --> A[ananta/daily]
+    P --> B[jay-preview]
+    W --> C[Temporary profile]
+```
 
-### Com end4-pC
-
-Se a sessão atual usa end4-pC, `./ananta-hyprland verificar` confere Hyprland, end4, bloqueador, bandeja e notificações sem alterar nada. `./ananta-hyprland testar [--brilho]` substitui a interface do end4-pC pela Ananta dentro do mesmo Hyprland, com aplicativos e compositor abertos. `./ananta-hyprland voltar` devolve o end4-pC.
-
-O teste temporário encerra a interface do end4-pC. Salve antes qualquer dado guardado só nela, inclusive históricos temporários. Depois de conferir o teste, `./ananta-hyprland fixar` define a Ananta para o próximo login. `desfazer` devolve o próximo login ao end4-pC.
-
-## Prévia com Jay
-
-O Jay é um compositor separado e continua disponível como caminho de prévia. `./ananta-hyprland previa` abre uma janela descartável e equivale a `./abrir.sh --janela`. A janela usa um Jay aninhado com perfil, tela, barramento de sessão e área de transferência próprios. Ao fechar, o perfil da prévia e as capturas salvas nele são descartados. Atalhos globais que o compositor externo interceptar podem não chegar à janela, então use os botões da barra.
-
-| Comando | O que faz |
-| --- | --- |
-| `./abrir.sh` | Abre o editor de preferências persistentes. |
-| `./abrir.sh --janela` | Abre a prévia em janela com Jay aninhado. |
-| `./abrir.sh --janela --miniaturas` | Ativa miniaturas experimentais na Visão geral e no Alt+Tab da prévia. |
-| `./abrir.sh --sessao` | Inicia o Jay dedicado em um TTY, usando o perfil da Ananta. |
-| `./abrir.sh --diagnostico` | Confere as ferramentas e o ambiente sem iniciar a sessão nem alterar o perfil. |
-
-O Jay é procurado em `MAFU_JAY`, nas raízes confiáveis do sistema e no `PATH`.
-
-## Uso diário
-
-Os Ajustes concentram a personalização. O editor Material reúne estilos, cores dinâmicas do Matugen com nove esquemas em modo claro e escuro, animações, posição da barra, widgets e perfis. Perfis exportam e importam a aparência do desktop, e notas, tarefas, favoritos do lançador e opções de miniaturas ficam de fora.
-
-No Dashboard, Exportar prévia gera uma página local com o papel de parede e as nove paletas do Matugen. A exportação usa Python e o Matugen instalado, sem exigir Node.js.
-
-O editor e a sessão dedicada guardam o perfil em `$XDG_STATE_HOME/jay-preview`, com `~/.local/state/jay-preview` como padrão. A prévia exportada fica em `$XDG_CACHE_HOME/jay-preview/dashboard.html`, com `~/.cache/jay-preview/dashboard.html` como padrão. O histórico de vídeos preparados para papel de parede fica em `~/.cache/ananta/wallpapers`.
-
-A shell reúne lançador, Visão geral, barra, dock, bandeja, tela de bloqueio, menu de energia, captura de tela congelada com anotações, histórico da área de transferência, papel de parede em vídeo e exportação de temas para aplicativos KDE. Em Ajustes, todos os campos podem ser pesquisados por nome.
-
-## Validação
-
-Os testes automatizados usam dados sintéticos, e as sessões isoladas de Hyprland, Jay e máquina virtual Arch não substituem a verificação no seu hardware, como login pelo gerenciador de sessão, PAM, suspensão real, brilho físico e vários monitores.
-
-Para conferir a instalação local, use `./ananta-hyprland diagnostico`. Os testes unitários ficam em `laboratorio/tests` e podem ser executados com os comandos abaixo.
+Run the Python and JavaScript tests from the repository root with Python 3.11+ and Node.js installed.
 
 ```sh
 python3 -B -m unittest discover -s laboratorio/tests
-node --test laboratorio/tests/*.mjs
+node --test laboratorio/tests/test_*.mjs
 ```
 
-## Licença e créditos
+For hardware issues, include the compositor, distribution, monitor setup and output of `./ananta-hyprland diagnostico` in your report. Check the output for personal paths before sharing it.
 
-O código próprio e a arte original da Ananta são de Mafu e distribuídos sob a GNU GPL versão 3 ou posterior (`GPL-3.0-or-later`). O texto da licença está em [LICENSE](LICENSE). Componentes de terceiros mantêm as licenças e os créditos originais, listados em [TERCEIROS.md](TERCEIROS.md).
+</details>
 
-Quickshell, Qt, Hyprland, Jay e as ferramentas de mídia são programas separados e não acompanham a distribuição.
+## Credits and license
+
+Made by [Mafu](https://github.com/mafuzyk). Parts of the motion system and eight color schemes come from [end4-pC](https://github.com/pctrade/end4-pC). [Serpantinum](https://github.com/ilyamiro/serpantinum) inspired the welcome screen and [Caelestia](https://github.com/caelestia-dots/caelestia) inspired the terminal installer.
+
+The original code and artwork are licensed under [GPL-3.0-or-later](LICENSE). See [third-party credits](TERCEIROS.md) for the bundled fonts, icons, libraries and protocols.

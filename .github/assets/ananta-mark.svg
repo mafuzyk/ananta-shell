@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Ananta halftone serpent">
+  <defs>
+    <pattern id="screen" patternUnits="userSpaceOnUse" width="12" height="12" patternTransform="rotate(24)">
+      <circle cx="6" cy="6" r="5.6" fill="#111111"/>
+    </pattern>
+    <linearGradient id="shade" x1="0" y1="0" x2=".75" y2="1">
+      <stop stop-color="#111111"/>
+      <stop offset=".45" stop-color="#111111" stop-opacity=".06"/>
+      <stop offset=".72" stop-color="#111111" stop-opacity=".68"/>
+      <stop offset="1" stop-color="#111111" stop-opacity="0"/>
+    </linearGradient>
+    <path id="serpent" fill-rule="evenodd" d="
+      M105 86 Q163 59 212 52 L188 12 278 40
+      L303 43 322 37 317 53 343 49 354 36 394 51
+      Q393 87 360 106 L367 76 L351 84
+      L326 93 Q302 101 311 117 L324 135 349 121 355 155
+      Q326 157 299 141 L267 122 242 119 238 131 269 164
+      Q228 153 211 130 L216 106 182 85 Z
+      M251 56 L290 85 315 60 290 64 Z
+
+      M23 167 Q74 114 129 100 L178 100 200 114 197 132
+      Q172 143 154 161 L114 144 Q64 146 23 167 Z
+
+      M15 292 Q18 218 65 168 L113 161 142 174
+      Q122 198 118 223 L79 228 Q39 251 15 292 Z
+
+      M68 421 Q25 356 29 290 Q49 262 82 245 L115 240
+      Q108 271 120 302 L90 334 Q68 378 68 421 Z
+
+      M227 500 Q140 472 86 402 Q91 372 106 344 L128 319
+      Q145 359 190 383 L191 427 Q198 466 227 500 Z
+
+      M414 447 Q320 493 235 483 Q217 459 209 424 L208 391
+      Q258 409 304 390 L339 425 Q371 443 414 447 Z
+
+      M490 307 Q469 386 402 429 Q375 425 351 410 L323 383
+      Q361 365 381 330 L424 338 Q458 335 490 307 Z
+
+      M456 173 Q487 237 473 302 Q452 316 423 319 L389 312
+      Q404 280 399 248 L432 228 Q454 207 456 173 Z
+
+      M410 113 Q437 142 443 175 Q439 196 419 214 L395 229
+      Q389 205 378 187 L399 170 Q414 149 410 113 Z
+
+      M327 105 Q372 103 396 124 Q395 145 383 160 L368 172
+      Q365 147 363 124 Z"/>
+  </defs>
+  <use href="#serpent" fill="url(#screen)"/>
+  <use href="#serpent" fill="url(#shade)"/>
+</svg>

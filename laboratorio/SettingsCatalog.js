@@ -110,7 +110,7 @@ function pages(skin,hasJay = true) {
         pick("barEdge","Posição da barra",edges,"open_with"),
         toggle("barVisible","Mostrar barra","visibility"),
         pick("barTheme","Estilo da barra",families,"format_paint"),
-        pick("barStyle","Formato da barra",[["flush","Inteira"],["floating","Flutuante"],["islands","Grupos"],["clear","Livre"],["inset","Recorte"]],"view_compact"),
+        pick("barStyle","Formato da barra",[["flush","Inteira"],["floating","Flutuante"],["islands","Grupos"],["clear","Livre"],["inset","Recorte"],["concave","Côncavas"]],"view_compact"),
         scale("barHeight","Altura",26,60," px","height"),scale("barRadius","Cantos",0,28," px","rounded_corner"),
         scale("barScreenGap","Distância da tela",0,64," px","fit_screen"),
         scale("barWindowGap","Distância das janelas",0,64," px","fit_screen"),

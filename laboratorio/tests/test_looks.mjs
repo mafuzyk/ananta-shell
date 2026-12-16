@@ -408,7 +408,7 @@ test("Modo claro respeita tom explícito também no material",()=>{
 test("cornerStyle 0..6, borderless e barra vertical mapeiam para opções da barra",()=>{
     const expected = [
         [0,"islands",6,23,38], [1,"floating",8,20,40], [2,"islands",4,12,36],
-        [3,"inset",4,24,38], [4,"islands",6,24,38], [5,"flush",0,0,38], [6,"islands",6,23,38]
+        [3,"inset",4,24,38], [4,"concave",0,24,38], [5,"flush",0,0,38], [6,"concave",0,23,38]
     ]
     for (const [cornerStyle, style, margin, radius, height] of expected) {
         const record = looks.end4Look(end4Source({bar:{cornerStyle}}), bars)
@@ -430,6 +430,33 @@ test("cornerStyle 0..6, borderless e barra vertical mapeiam para opções da bar
     assert.equal(vertical.data.barStyle, "flush")
     assert.equal(vertical.data.barMargin, 0)
     assert.equal(vertical.data.barRadius, 8)
+})
+
+test("a foto de outro preset some sem apagar o avatar pessoal",()=>{
+    const gallery=[{source:{},backdrop:{avatar:"/old/avatar.jpg",portrait:"/old/portrait.png"}},
+        {backdrop:{avatar:"/my/photo.jpg"}}]
+    assert.equal(looks.presetPhoto("avatar", "/old/avatar.jpg", "/new/a.jpg",gallery),"/new/a.jpg")
+    assert.equal(looks.presetPhoto("avatar", "/old/avatar.jpg", "",gallery),"")
+    assert.equal(looks.presetPhoto("portrait", "/old/portrait.png", "",gallery),"")
+    assert.equal(looks.presetPhoto("avatar", "/my/photo.jpg", "",gallery),"/my/photo.jpg")
+    assert.equal(looks.presetPhoto("avatar", "/old/portrait.png", "",gallery),"/old/portrait.png")
+})
+
+test("Ryuko e grupos com abas se unem pela curva nas quatro bordas",()=>{
+    const bar = {cornerStyle:4, borderless:"transparent", showBackground:true, showFrame:true,
+        frameColor:"black", frameThickness:4}
+    for (const vertical of [false,true]) for (const bottom of [false,true]) {
+        const {data} = looks.end4Look(end4Source({bar:{...bar,vertical,bottom}}), bars)
+        assert.equal(data.barStyle,"concave")
+        assert.equal(data.frameSize,4)
+        assert.equal(data.barEdge,vertical ? (bottom?"right":"left") : (bottom?"bottom":"top"))
+        assert.equal(looks.barGaps(data).barScreenGap,0)
+        assert.equal(looks.clean(data,ids).barStyle,"concave")
+    }
+    assert.equal(looks.end4BarOptions({...bar,showBackground:false}).barStyle,"clear")
+    assert.equal(looks.end4BarOptions({...bar,cornerStyle:6,borderless:"segmented"}).barStyle,"concave")
+    assert.equal(looks.barGaps({barStyle:"concave",barEdge:"left",barTheme:"apple",barMargin:10}).barScreenGap,0)
+    assert.equal(looks.barGaps({barStyle:"concave",barScreenGap:7,barMargin:10}).barScreenGap,7)
 })
 
 test("Transparência, dock, relógio digital e vidro dos widgets são mapeados",()=>{

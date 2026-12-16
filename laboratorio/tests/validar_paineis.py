@@ -24,7 +24,7 @@ def stage(root):
             shutil.copyfile(source, dest)
     stage_private_binaries(app, ("qrencode", "ffmpeg"))
     # The fixture has no live gallery, home pictures, IPC, or network.
-    for name, sample in (("gallery", []), ("end4_presets", []),
+    for name, sample in (("gallery", {"ok":True, "items":[]}), ("end4_presets", []),
                          ("desktop_assets", {"ok": True, "files": {}, "local": []})):
         (app / (name + ".py")).write_text("print(" + repr(json.dumps(sample)) + ")\n")
     # Synthetic protocol peer only. The production helper is never staged.
@@ -193,7 +193,7 @@ def run():
         elif os.environ.get("ANANTA_WRITES_TEST") == "1":
             probes = [("WriteProbe", i) for i in range(5)]
         elif os.environ.get("ANANTA_WALLPAPER_TEST") == "1":
-            probes = [("WallpaperProbe", 0)]
+            probes = [("WallpaperProbe", 0)] + [("PresetProbe", i) for i in range(5)]
         elif os.environ.get("ANANTA_WIDGET_TEST")=="1":
             probes = [("SurfaceProbe", 4)]
         elif not short:
@@ -201,7 +201,8 @@ def run():
             probes.extend([("LightProbe", 0), ("TypeProbe", 0),
                            *(("EditorProbe", i) for i in range(5)),
                            *(("TuningProbe", i) for i in range(5)), ("SurfaceProbe", 0), ("SurfaceProbe", 2),
-                           ("SurfaceProbe", 3), ("SurfaceProbe", 1), ("SurfaceProbe", 5), ("SurfaceProbe", 4)])
+                           ("SurfaceProbe", 3), ("SurfaceProbe", 1), ("SurfaceProbe", 5), ("SurfaceProbe", 4),
+                           ("SurfaceProbe", 6)])
         for probe, index in probes:
             cache_dir = Path(env["XDG_CACHE_HOME"])
             shutil.rmtree(cache_dir, ignore_errors=True)
@@ -234,6 +235,18 @@ def run():
             else:
                 env.pop("ANANTA_TEST_VIDEO",None)
             code = (LAB / "tests" / (probe + ".qml")).read_text()
+            if probe == "PresetProbe":
+                profile = root / "state/jay-preview/shell.json"
+                profile.unlink(missing_ok=True)
+                for marker in app.glob("ready-*"):
+                    marker.unlink()
+                for name in ("desktop_assets.py", "gallery.py"):
+                    shutil.copyfile(LAB / "tests/presets_fixture.py", app / name)
+                for name in ("Red", "Blue", "Green", "Personal"):
+                    color = "white" if name == "Personal" else name
+                    (app / (name + " #1.svg")).write_text(
+                        '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180">'
+                        f'<rect width="320" height="180" fill="{color}"/></svg>')
             if probe == "WriteProbe":
                 profile = root / "state/jay-preview/shell.json"
                 profile.parent.mkdir(mode=0o700, exist_ok=True)
@@ -279,6 +292,15 @@ def run():
                             shutil.copyfile(p, dest / p.name)
                 raise RuntimeError((exc.output or b"").decode(errors="replace")[-3000:]) from exc
             log = result.stdout.decode(errors="replace")
+            if probe == "PresetProbe" and "PANELS_OK" in log:
+                saved = json.loads(profile.read_text())
+                assert saved["lookId"] == ("web:two" if index in (0, 3, 4) else "system:windows")
+                assert saved["wallpaper"] == str(app / "Blue #1.svg")
+                if index == 4:
+                    assert (app / "ready-failed").exists()
+                if index in (0, 3, 4):
+                    assert saved["avatarPath"] == str(app / "Green #1.svg")
+                    assert saved["portraitPath"] == str(app / "Red #1.svg")
             if probe == "WriteProbe" and "PANELS_OK" in log:
                 saved = json.loads(profile.read_text())
                 if index==0:

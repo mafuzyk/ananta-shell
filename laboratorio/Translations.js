@@ -1521,6 +1521,9 @@ const en = {
     "Coleção de papéis de parede": "Wallpaper collection",
     "Com a opção desligada, seus relógios mantêm as cidades escolhidas.": "When off, your clocks keep the cities you chose.",
     "com recorte": "inset",
+    "côncava": "concave",
+    "Côncavas": "Concave",
+    "Cantos côncavos": "Concave corners",
     "Combinar estilos": "Mix styles",
     "Compacto": "Compact",
     "Comparando com seu desktop…": "Comparing with your desktop…",
@@ -1529,6 +1532,9 @@ const en = {
     "Comparar perfil": "Compare profile",
     "Compatibilidade com aplicativos X11.": "Support for X11 apps.",
     "Completo": "Full",
+    "Só layout": "Layout only",
+    "Inclui fundo, paleta, avatar e retrato.": "Includes wallpaper, palette, avatar and portrait.",
+    "Mantém seu fundo, sua paleta e suas fotos.": "Keeps your wallpaper, palette and photos.",
     "Comportamento da barra, posição e ícones": "Taskbar behavior, position and icons",
     "Comportamento de janelas": "Window behavior",
     "Comportamento e compatibilidade": "Behavior and compatibility",
@@ -2703,7 +2709,7 @@ const diagnostics = [
     [/^arquivo não encontrado: (.+?)$/, "File not found: %1"],
     [/^formato de saída inválido: (.+?); use webp, png, jpg ou avif$/, "Invalid output format: %1. Use webp, png, jpg or avif"],
     [/^selecione no máximo (.+?) imagens por vez$/, "Select at most %1 images at a time"],
-    [/^(.+?) · barra (em grupos|inteira|flutuante|livre|com recorte) (no topo|na base|à esquerda|à direita)$/, "%1 · %2 bar %3", true],
+    [/^(.+?) · barra (em grupos|inteira|flutuante|livre|com recorte|côncava) (no topo|na base|à esquerda|à direita)$/, "%1 · %2 bar %3", true],
     [/^(.+?) · barra oculta$/, "%1 · hidden bar"]
 ]
 

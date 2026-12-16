@@ -65,7 +65,7 @@ CHOICES = {
     "notificationPlace": ["auto", "topRight", "topCenter", "bottomCenter", "bottomRight", "topLeft", "bottomLeft"],
     "lockClock": ["wide", "stack", "slim"],
     "barEdge": ["top", "left", "right", "bottom"],
-    "barStyle": ["islands", "floating", "flush", "clear", "inset"],
+    "barStyle": ["islands", "floating", "flush", "clear", "inset", "concave"],
     "spaceStyle": ["dots", "icons", "names"],
     "launcherMode": ["radial", "list", "grid", "kickoff", "start", "launchpad", "overview", "spaces"],
     "overviewGrid": ["5x2", "10x1", "2x5"],
@@ -722,7 +722,7 @@ def _summary_of(shell_data: dict, backdrop: dict | None, jay_data: dict) -> dict
 
     edge = {"top": "no topo", "bottom": "na base", "left": "à esquerda", "right": "à direita"}
     shape = {"islands": "em grupos", "floating": "flutuante", "flush": "inteira",
-             "clear": "livre", "inset": "com recorte"}
+             "clear": "livre", "inset": "com recorte", "concave": "côncava"}
     location = edge[shell_data.get("barEdge", "top")]
     kind = shape[shell_data.get("barStyle", "islands")]
     description = f"barra {kind} {location}" if shell_data.get("barVisible", True) else "barra oculta"
@@ -1077,7 +1077,8 @@ def _plan(path_str: str, include_backdrop: bool, include_jay: bool, connector: s
             {"barScreenGap", "barWindowGap"} & shell_updates.keys()):
         bar = {**current, **shell_updates}
         margin = 0 if bar["barStyle"] == "flush" else bar["barMargin"]
-        attached = (bar["barStyle"] == "inset" and bar.get("barTheme", "material") == "material"
+        attached = bar["barStyle"] == "concave" or (
+                    bar["barStyle"] == "inset" and bar.get("barTheme", "material") == "material"
                     and bar.get("barEdge", "top") in ("top", "bottom"))
         shell_updates["barScreenGap"] = 0 if attached else margin
         shell_updates["barWindowGap"] = 2 * margin if attached else margin

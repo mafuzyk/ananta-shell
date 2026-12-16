@@ -456,7 +456,7 @@ Scope {
         if (key === "wallpaper") { open("wallpaper",pointer); return }
         if (key === "wallpaper-random") { prefs.cycleWallpaper(1, true); return }
         if (key === "bar-style-cycle") {
-            const styles = ["islands", "floating", "flush", "clear", "inset"]
+            const styles = ["islands", "floating", "flush", "clear", "inset", "concave"]
             const idx = styles.indexOf(prefs.barStyle)
             prefs.setOption("barStyle", styles[(idx + 1) % styles.length])
             return

@@ -98,6 +98,7 @@ Item {
         property bool chosen:false
         property bool quiet:false
         property bool launcher:false
+        property bool curvedIcon:false
         property int curve:height/2
         property string glyph:""
         property string hint:text
@@ -116,6 +117,16 @@ Item {
         contentItem:Item {
             Row {
                 id:label; anchors.centerIn:parent; spacing:7
+                Loader {
+                    active:button.curvedIcon;visible:active;width:32;height:16;anchors.verticalCenter:parent.verticalCenter
+                    sourceComponent:Item {
+                        Rectangle { width:32;height:2;radius:1;color:button.foreground }
+                        ConcavePlate {
+                            width:20;height:13;x:6;y:1
+                            edge:"top";radius:6;fill:button.foreground
+                        }
+                    }
+                }
                 Preview {visible:button.launcher;ink:button.foreground;width:Math.min(24,button.width-4)}
                 Symbol { visible:!!text && !button.launcher; text:button.glyph; color:button.foreground; anchors.verticalCenter:parent.verticalCenter }
                 Title { visible:!!text; text:button.text; font.pixelSize:14; weight:615; color:button.foreground; anchors.verticalCenter:parent.verticalCenter }
@@ -179,7 +190,29 @@ Item {
     Rectangle {
         width:534;height:parent.height;radius:24
         color:Qt.darker(editor.theme.base,3.05)
-        Title { x:20;y:17; text:I18n.t("Barra flutuante"); font.pixelSize:22;weight:640 }
+        Title { x:20;y:17; text:I18n.t("Barra"); font.pixelSize:22;weight:640 }
+        Pill {
+            id: curved
+            objectName:"bar-concave"
+            x:166;y:11;width:174
+            curvedIcon:true
+            text:I18n.t("Côncavas")
+            hint:I18n.t("Cantos côncavos")
+            chosen:editor.prefs.barStyle==="concave"
+            Accessible.checkable:true; Accessible.checked:chosen
+            property string priorStyle:"islands"
+            property int priorGap:editor.prefs.barMargin
+            onClicked:{
+                if (chosen) {
+                    editor.prefs.barScreenGap=priorGap
+                    editor.prefs.setOption("barStyle",priorStyle)
+                } else {
+                    priorStyle=editor.prefs.barStyle
+                    priorGap=editor.prefs.barScreenGap
+                    editor.prefs.setOption("barStyle","concave")
+                }
+            }
+        }
         Pill {
             x:352;y:11;width:110
             text:editor.prefs.barVisible?I18n.t("Visível"):I18n.t("Oculta");chosen:editor.prefs.barVisible

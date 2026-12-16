@@ -141,14 +141,14 @@ Item {
         Label {text:line.label;width:144;height:parent.height;font.pixelSize:16;weight:580}
         Rectangle {
             anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter
-            height:48;width:414;radius:24;color:Qt.alpha(sheet.theme.ink,.07)
+            height:48;width:line.options.length>=6?468:414;radius:24;color:Qt.alpha(sheet.theme.ink,.07)
             Row {
                 anchors.centerIn:parent;spacing:2
                 Repeater {
                     model:line.visible ? line.options : []
                     Pill {
                         required property var modelData
-                        width:(406-2*(line.options.length-1))/line.options.length
+                        width:((line.options.length>=6?460:406)-2*(line.options.length-1))/line.options.length
                         text:modelData[1]
                         hint:line.label+", "+text
                         quiet:true
@@ -276,7 +276,7 @@ Item {
         ListView {
             id:library
             x:12;y:sheet.category===2?168:104;width:309
-            height:sheet.category===2?(sheet.operation?155:171):(sheet.operation?225:241)
+            height:(sheet.operation ? 334 : modeRow.y-8) - y
             spacing:6;clip:true;boundsBehavior:Flickable.StopAtBounds
             model:sheet.listing
             currentIndex:sheet.listing.findIndex(p=>p.id===sheet.prefs.lookId)
@@ -293,7 +293,7 @@ Item {
                 readonly property bool needsData:!!modelData.source && (!modelData.data || (!!modelData.system && !modelData.backdrop.wallpaper && sheet.prefs.includeBackdrop))
                 readonly property int indent:hasPreview?110:64
                 width:library.width-4;height:sheet.category===3?55:75;hoverEnabled:true
-                enabled:!needsData || !sheet.prefs.downloading
+                enabled:sheet.prefs.downloading!==modelData.id
                 readonly property string displayName:Looks.lookName(modelData,I18n)
                 readonly property string description:Looks.lookNote(modelData,I18n)
                 Accessible.name:displayName+", "+description;Accessible.selected:active
@@ -321,23 +321,32 @@ Item {
             }
         }
         Column {
+            id: modeRow
             visible:!sheet.operation
-            x:15;y:351;spacing:7
-            Item {
-                width:303;height:45
-                Label {
-                    width:303;height:45;wrapMode:Text.Wrap;maximumLineCount:2;font.pixelSize:13;color:sheet.theme.faint
-                    text:I18n.message(sheet.prefs.error || sheet.prefs.styleNotice)
-                    visible:!!text
+            x:15;y:450-height;spacing:7
+            Row {
+                spacing:5
+                Repeater {
+                    model:[I18n.t("Completo"),I18n.t("Só layout")]
+                    Chip {
+                        required property int index
+                        required property string modelData
+                        objectName:index===0?"look-full":"look-layout"
+                        width:149;height:32
+                        text:modelData
+                        active:sheet.prefs.includeBackdrop===(index===0)
+                        Accessible.role:Accessible.RadioButton
+                        onClicked:sheet.set("includeBackdrop",index===0)
+                    }
                 }
-                Pill {
-                    visible:!sheet.prefs.error && !sheet.prefs.styleNotice
-                    width:303;height:42;rounding:15
-                    glyph:sheet.prefs.includeBackdrop?"check":"wallpaper"
-                    text:sheet.prefs.includeBackdrop?I18n.t("Incluir fundo e paleta"):I18n.t("Manter meu fundo e paleta")
-                    Accessible.checkable:true;Accessible.checked:sheet.prefs.includeBackdrop
-                    onClicked:sheet.set("includeBackdrop",!sheet.prefs.includeBackdrop)
-                }
+            }
+            Label {
+                width:303;height:Math.max(18,implicitHeight)
+                wrapMode:Text.Wrap;maximumLineCount:2;font.pixelSize:13
+                color:sheet.theme.faint;horizontalAlignment:Text.AlignHCenter
+                text:I18n.message(sheet.prefs.error || sheet.prefs.styleNotice) ||
+                     (sheet.prefs.includeBackdrop?I18n.t("Inclui fundo, paleta, avatar e retrato."):
+                        I18n.t("Mantém seu fundo, sua paleta e suas fotos."))
             }
             Row {
                 spacing:6
@@ -392,7 +401,7 @@ Item {
         Column {
             visible:sheet.section===0;x:20;y:78;spacing:11
             Segment {label:I18n.t("Barra");field:"barEdge";options:[["top",I18n.t("Topo")],["left",I18n.t("Esquerda")],["bottom",I18n.t("Base")],["right",I18n.t("Direita")]]}
-            Segment {label:I18n.t("Formato");field:"barStyle";options:[["islands",I18n.t("Grupos")],["floating",I18n.t("Solta")],["flush",I18n.t("Inteira")],["clear",I18n.t("Livre")],["inset",I18n.t("Recorte")]]}
+            Segment {label:I18n.t("Formato");field:"barStyle";options:[["islands",I18n.t("Grupos")],["floating",I18n.t("Solta")],["flush",I18n.t("Inteira")],["clear",I18n.t("Livre")],["inset",I18n.t("Recorte")],["concave",I18n.t("Côncavas")]]}
             Segment {label:I18n.t("Lançador");field:"launcherMode";options:[["radial","Radial"],["list",I18n.t("Lista")],["grid",I18n.t("Grade")],["spaces",I18n.t("Visão geral")]]}
             Segment {label:"Dock";field:"dockMode";options:[["off",I18n.t("Oculto")],["hover",I18n.t("Automático")],["fixed",I18n.t("Fixo")]]}
             Segment {label:I18n.t("Espaços");field:"spaceStyle";options:[["dots",I18n.t("Pontos")],["icons",I18n.t("Ícones")],["names",I18n.t("Nomes")]]}

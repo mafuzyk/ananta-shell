@@ -241,6 +241,7 @@ Item {
         id:pick
         Controls.ComboBox {
             id:combo
+            objectName:"settings-choice-"+row.field.id
             implicitWidth:Math.min(row.width*.43,Math.max(row.skin.mac?105:144,display.implicitWidth+54))
             implicitHeight:row.skin.mac?26:row.skin.ubuntu?36:32
             model:row.field.choices.map(c=>({value:c.value,label:I18n.option(row.field.id,c.label)}))

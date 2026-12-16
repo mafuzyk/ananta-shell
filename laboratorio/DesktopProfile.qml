@@ -294,19 +294,16 @@ Scope {
         onExited: (code, signal) => {
             const key = pending
             pending = ""
+            let error = ""
             try {
                 const result = JSON.parse(systemOutput.text)
-                if (result.ok) prefs.systemFiles = result.files
+                if (result.ok && result.files) prefs.systemFiles = result.files
+                else error = result.error || "Papel de parede indisponível."
                 if (Array.isArray(result.local)) prefs.knownImages = result.local
-                if (key && key === prefs.downloading) {
-                    prefs.downloading = ""
-                    if (result.ok && result.files[key.slice(7)]) prefs.useLook(key)
-                    else prefs.styleNotice = result.error || "Papel de parede indisponível."
-                }
             } catch(e) {
-                if (key === prefs.downloading) prefs.downloading = ""
-                prefs.styleNotice = "Não consegui ler os fundos dos sistemas."
+                error = "Não consegui ler os fundos dos sistemas."
             }
+            prefs.lookupFinished("system:", key, error)
             if (refreshAfter) {
                 refreshAfter = false
                 Qt.callLater(prefs.checkImages)
@@ -331,23 +328,40 @@ Scope {
     }
     Process {
         id:catalog
+        property string pending: ""
         command:prefs.galleryCommand
         running:true
         stdout:StdioCollector {id:catalogOutput;waitForEnd:true}
         onExited:(code,signal)=>{
-            const request=prefs.downloading.startsWith("web:") ? prefs.downloading : ""
-            if(request) prefs.downloading=""
+            const key = pending
+            pending = ""
+            let error = ""
             try {
                 const result=JSON.parse(catalogOutput.text)
-                if (!result.ok) {prefs.styleNotice=result.error;return}
-                prefs.webLooks=result.items.map(s=>Looks.end4Look(s,prefs.initialBars))
-                if (request) {
-                    const done=prefs.webLooks.find(s=>s.id===request)
-                    if (done?.data) prefs.useLook(request)
-                    else prefs.styleNotice="O papel de parede deste estilo não está disponível."
-                }
-            } catch(e) { prefs.styleNotice="Não consegui abrir a galeria." }
+                if (result.ok) prefs.webLooks=result.items.map(s=>Looks.end4Look(s,prefs.initialBars))
+                else error = result.error || "Não consegui abrir a galeria."
+            } catch(e) { error = "Não consegui abrir a galeria." }
+            prefs.lookupFinished("web:", key, error)
         }
+    }
+    // Each helper can finish a refresh or a previous download. Keep only the
+    // most recent click and let the matching helper resume it once idle.
+    function lookupFinished(prefix: string, finished: string, error: string): void {
+        const wanted = downloading
+        if (!wanted.startsWith(prefix)) {
+            if (!wanted && !finished && !preparing && error) styleNotice = error
+            return
+        }
+        Qt.callLater(() => {
+            if (downloading !== wanted) return
+            const selected = looks.find(item => item.id === wanted)
+            if (!selected || (finished === wanted && (error || !selected.backdrop?.wallpaper))) {
+                downloading = ""
+                styleNotice = error || "O papel de parede deste estilo não está disponível."
+                return
+            }
+            useLook(wanted)
+        })
     }
     readonly property var currentLook: looks.find(l=>l.id===lookId) ||
         (lookId==="profile" ? {id:lookId,name:I18n.t("Perfil personalizado")} : looks[0])
@@ -364,7 +378,9 @@ Scope {
     // Keep dependent layout options consistent in both settings interfaces.
     function setOption(key:string,value:var):void {
         if (prefs[key]===value) return
+        if (key==="includeBackdrop") cancelLook()
         prefs[key]=value
+        if (key==="barStyle" && value==="concave") barScreenGap=0
         if (key==="dockStyle" && dockMode==="off") dockMode="fixed"
         if (key==="dockEdge" && ["left","right"].includes(value) && dockStyle==="cards") dockStyle="rail"
         if (key==="widgetLayout") positions={}
@@ -394,7 +410,7 @@ Scope {
         enabled:prefs.motion
         NumberAnimation {duration:prefs.millis(prefs.swapping?105:240);easing.type:Easing.InOutCubic}
     }
-    readonly property bool preparing: !!loader.request
+    readonly property bool preparing: !!loader.request || !!downloading
     function cancelLook(): void {
         if (loader.request) {
             loader.cancel()
@@ -414,26 +430,25 @@ Scope {
     function useLook(id: string): void {
         const selected = looks.find(item => item.id === id)
         if (!selected) return
+        cancelLook()
         if (selected.system && includeBackdrop && !selected.backdrop.wallpaper) {
-            if (files.running) return
-            cancelLook()
             downloading = id
             styleNotice = "Baixando o fundo de " + selected.name + "…"
+            if (files.running) return
             files.pending = id
             files.command = desktopCommand.concat([selected.system])
             files.running = true
             return
         }
         if (selected.source && !selected.data) {
-            if (catalog.running) return
-            cancelLook()
             downloading = id
             styleNotice = "Baixando " + selected.name + "…"
+            if (catalog.running) return
+            catalog.pending = id
             catalog.command = galleryCommand.concat([selected.source.id])
             catalog.running = true
             return
         }
-        cancelLook()
         styleNotice = "Preparando " + Looks.lookName(selected,I18n) + "…"
         const backdrop = Looks.selectBackdrop(selected.backdrop,includeBackdrop,host.schemes.map(s=>s.value))
         loader.start({
@@ -458,8 +473,8 @@ Scope {
         if (item.worldZones) worldZones = item.worldZones
         if (item.undo || item.launcherIconPath) launcherIconPath = item.launcherIconPath || ""
         if (o) {
-            if (item.undo || o.avatar) avatarPath = o.avatar
-            if (item.undo || o.portrait) portraitPath = o.portrait
+            avatarPath = item.undo ? o.avatar : Looks.presetPhoto("avatar",avatarPath,o.avatar,looks)
+            portraitPath = item.undo ? o.portrait : Looks.presetPhoto("portrait",portraitPath,o.portrait,looks)
             const follow = Looks.followsWallpaper(o, dynamicColors)
             const tone = darkFor("material") ? "dark" : "light"
             if (o.colors && (!follow || (item.undo && !palette))) host.holdPalette(o.colors)

@@ -109,7 +109,8 @@ Column {
         width:parent.width;view:gallery.view
         block:Catalog.group("",[Catalog.pick("settingsTheme","Estilo dos ajustes",Catalog.linked,"settings","Automático acompanha o estilo da barra"),
             Catalog.toggle("dynamicColors","Cores dinâmicas do papel de parede","palette","Puxa a paleta do wallpaper mesmo em presets de sistema ou end4"),
-            Catalog.toggle("includeBackdrop","Incluir fundo e paleta","wallpaper"),
+            Catalog.pick("includeBackdrop","Aplicar estilo",[[true,"Completo"],[false,"Só layout"]],"wallpaper",
+                gallery.prefs.includeBackdrop?"Inclui fundo, paleta, avatar e retrato.":"Mantém seu fundo, sua paleta e suas fotos."),
             Catalog.toggle("widgetGlass",I18n.t("Vidro nos widgets"),"blur_on"),
             Catalog.toggle("includeZones","Usar fusos do preset end4","public","Com a opção desligada, seus relógios mantêm as cidades escolhidas.")])
     }
@@ -120,8 +121,8 @@ Column {
         Button {visible:gallery.custom;text:I18n.t("Atualizar");onClicked:gallery.edit("replace")}
         Button {visible:gallery.custom;hint:I18n.t("Excluir tema");glyph:"delete";onClicked:gallery.edit("remove")}
         Button {
-            glyph:"undo";hint:I18n.t("Desfazer troca de tema");enabled:!!gallery.prefs.previousLook
-            onClicked:gallery.prefs.undoLook()
+            glyph:"undo";hint:I18n.t("Desfazer troca de tema");enabled:!!gallery.prefs.previousLook || gallery.prefs.preparing
+            onClicked:gallery.prefs.preparing ? gallery.prefs.cancelLook() : gallery.prefs.undoLook()
         }
         Button {glyph:"import_export";hint:I18n.t("Perfis da shell");onClicked:gallery.view.go("profiles","")}
     }

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
+import "Looks.js" as Looks
 
 ShellRoot {
     id:test
@@ -219,7 +220,7 @@ ShellRoot {
     property bool saving:false
     property int settle:0
     Window {
-        width:1152;height:744;visible:true
+        width:test.runIndex===6 && test.index===7 ? 480 : 1152;height:744;visible:true
         ToolTipSkin { id:sharedTip; theme:colors; suppressed:gate.locked || gate.secure }
         Rectangle {
             id:plate
@@ -228,11 +229,16 @@ ShellRoot {
                 GradientStop {position:0;color:"#626297"}
                 GradientStop {position:1;color:"#9282a4"}
             }
+            Rectangle {
+                visible:test.runIndex===6
+                anchors.fill:parent;color:"transparent"
+                border.color:colors.frameColor;border.width:prefs.frameDepth(test.output)
+            }
             BarSurface {
                 id:bar
                 host:test;theme:colors;output:test.output
-                width:prefs.vertical?prefs.barDepth:parent.width
-                height:prefs.vertical?parent.height:prefs.barDepth
+                width:prefs.vertical?prefs.barDepthFor(test.output):parent.width
+                height:prefs.vertical?parent.height:prefs.barDepthFor(test.output)
                 x:prefs.barEdge==="right"?parent.width-width:0
                 y:prefs.barEdge==="bottom"?parent.height-height:0
             }
@@ -266,7 +272,7 @@ ShellRoot {
             Loader {
                 id:quick
                 anchors.fill:parent
-                active:!test.onlyFiles && !test.onlyCatalog && test.runIndex!==4
+                active:!test.onlyFiles && !test.onlyCatalog && test.runIndex!==4 && test.runIndex!==6
                 sourceComponent:QuickControls {tools:controller}
             }
             LevelOsd {id:level;tools:controller;output:test.output}
@@ -315,6 +321,54 @@ ShellRoot {
                 Qt.callLater(gc)
             })) fail("grab")
     }
+    function checkCurves():void {
+        if (!step) {
+            prefs.reduceMotion=true
+            prefs.barVisible=true
+            prefs.barStyle="concave"
+            prefs.barTheme=index<4?"material":skins[index-3]
+            prefs.barEdge=index<4?["top","left","bottom","right"][index]:index%2?"bottom":"top"
+            prefs.barScreenGap=0
+            prefs.barMargin=index===6?10:0
+            prefs.barRadius=20
+            prefs.barBorder=index===5
+            prefs.barAlpha=index===4?75:100
+            prefs.showFrame=index!==4 && index!==6
+            prefs.frameSize=index%2?18:4
+            prefs.deviceOptions={}
+            prefs.tuning={}
+            prefs.deckStyle=0
+            prefs.bars=[[["menu","active"],["agenda","settings"],["controls","tuning"]],...prefs.initialBars.slice(1)]
+            step=1
+            return
+        }
+        const middle=find(bar,"bar-curve-1")
+        const first=find(bar,"bar-curve-0"), last=find(bar,"bar-curve-2")
+        if (!first || !middle || !last || middle.edge!==prefs.barEdge ||
+                middle.startCurve<=0 || middle.endCurve<=0 || !middle.width || !middle.height)
+            return fail("missing shoulders "+prefs.barEdge)
+        const frame=prefs.frameDepth(test.output)
+        const tip=middle.mapToItem(plate,prefs.barEdge==="right"?middle.width:0,prefs.barEdge==="bottom"?middle.height:0)
+        const distance=prefs.vertical?(bar.start?tip.x:plate.width-tip.x):(bar.start?tip.y:plate.height-tip.y)
+        if (Math.abs(distance-frame)>.01 || first.startCurve!==prefs.barMargin || last.endCurve!==prefs.barMargin)
+            return fail("curve detached from frame "+[distance,frame,first.startCurve,last.endCurve])
+        const strip=find(bar,"bar-content").item
+        const ink=prefs.barTheme==="material" || prefs.vertical ? bar.content.ink : strip.ink
+        if (Looks.contrastRatio(ink,middle.fill)<4.5) return fail("curve ink "+[ink,middle.fill])
+        if (step===1) {
+            shot("curve-"+index+"-"+prefs.barEdge)
+            step=2
+            return
+        }
+        if (index===7) {
+            tick.stop()
+            console.info("PANELS_OK concave groups, 4 edges, frame, 5 skins and compact width")
+            Qt.quit()
+            return
+        }
+        ++index
+        step=0
+    }
     TextMetrics {
         id:probeIcon
         font.family:symbols.name
@@ -327,6 +381,7 @@ ShellRoot {
         interval:65;repeat:true;running:true
         onTriggered:{
             if (!prefs.ready || test.saving) return
+            if (test.runIndex===6) return test.checkCurves()
             const title="bar-"+test.skins[test.index]
             const detail=test.kinds[test.which]
             switch(test.step) {

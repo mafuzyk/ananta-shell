@@ -98,6 +98,13 @@ ShellRoot {
                 sourceComponent:BarSettings {theme:colors;prefs:test.profile}
             }
             Loader {
+                id:looks
+                active:false
+                anchors.centerIn:parent
+                width:946;height:476
+                sourceComponent:LookSettings {theme:colors;prefs:test.profile}
+            }
+            Loader {
                 id:menuEditor
                 active:false
                 anchors.centerIn:parent
@@ -276,12 +283,47 @@ ShellRoot {
                             !test.find(material,"bar-slider-barScreenGap").enabled || prefs.barReservation!==0)
                         return test.fail("material auto-hide")
                     prefs.setTune("barHide",false)
+                    const toggle=test.find(material,"bar-concave")
+                    if (!toggle) return test.fail("missing bar shape")
+                    toggle.click()
+                    break
+                }
+                case 5: {
+                    if (prefs.barStyle!=="concave" || prefs.barScreenGap || prefs.barWindowGap!==19)
+                        return test.fail("concave spacing")
+                    test.shot("bar-concave")
+                    break
+                }
+                case 6: {
+                    test.find(material,"bar-concave").click()
+                    if (prefs.barStyle==="concave" || prefs.barScreenGap!==4) return test.fail("restore shape")
+                    material.active=false
+                    looks.active=true
+                    break
+                }
+                case 7: {
+                    const layout=test.find(looks,"look-layout")
+                    if (!layout) return test.fail("layout mode")
+                    layout.click()
+                    if (prefs.includeBackdrop) return test.fail("layout still includes wallpaper")
+                    break
+                }
+                case 8: {
+                    test.shot("preset-modes")
+                    break
+                }
+                case 9: {
+                    prefs.styleNotice="O papel de parede deste estilo não está disponível."
+                    const full=test.find(looks,"look-full")
+                    if (!full) return test.fail("missing full mode after error")
+                    full.click()
+                    if (!prefs.includeBackdrop) return test.fail("full mode ignored")
                     break
                 }
                 default:
                     if(prefs.saving) return
                     tick.stop()
-                    console.info("PANELS_OK","Material clicks + auto-hide")
+                    console.info("PANELS_OK","Material clicks, auto-hide, concave corners and preset modes")
                     Qt.quit()
                     return
                 }
@@ -382,11 +424,21 @@ ShellRoot {
                     return test.fail("update page in nested editor")
                 settings.travel(true)
                 if (settings.current!=="bar") return test.fail("back from updates")
+                settings.go("looks","")
                 break
+            case 14:
+            case 15: {
+                const mode=test.target("settings-choice-includeBackdrop")
+                if (!mode) return
+                const full=test.step===15
+                mode.activated(full?0:1)
+                if (prefs.includeBackdrop!==full) return test.fail("preset image mode")
+                break
+            }
             default:
                 if (prefs.saving) return
                 tick.stop()
-                console.info("PANELS_OK", test.skin, "drag, 6 favorites, search, icon, back, bar gaps, shell updates")
+                console.info("PANELS_OK", test.skin, "drag, 6 favorites, search, icon, back, bar gaps, shell updates, preset modes")
                 Qt.quit()
                 return
             }

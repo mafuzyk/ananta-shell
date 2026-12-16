@@ -369,6 +369,13 @@ class ShellProfileTests(unittest.TestCase):
             return current["barScreenGap"], current["barWindowGap"]
         self.assertEqual(apply({"barMargin": 12}), (1, 27))
         self.assertEqual(apply({"barMargin": 12, "barStyle": "inset"}), (0, 24))
+        self.assertEqual(apply({"barMargin": 8, "barStyle": "concave", "barTheme": "breeze",
+                                "barEdge": "right"}), (0, 16))
+        current = json.loads(sp.shell_json_path().read_text())
+        self.assertEqual(current["barStyle"], "concave")
+        self.assertIn("côncava", sp._summary_of(current, None, {})["bar"])
+        saved = tomllib.loads(Path(sp.export_profile("Curvas", include_assets=False)["path"]).read_text())
+        self.assertEqual(saved["shell"]["barStyle"], "concave")
         self.assertEqual(apply({"barMargin": 8, "barStyle": "flush"}), (0, 0))
         self.assertEqual(apply({"barMargin": 7, "barStyle": "floating"}), (7, 7))
         self.assertEqual(apply({"barWindowGap": 19}), (7, 19))

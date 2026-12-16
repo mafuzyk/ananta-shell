@@ -31,17 +31,18 @@ Item {
     readonly property var skinColors:prefs.barColors
     readonly property bool light:!nativeVertical && prefs.frameTone==="paper" && !free
     // A light wallpaper palette can still be paired with a dark bar.
-    // Preserve explicit overrides and the native and transparent skins.
+    // A concave group can take its color from the frame, even in a native skin.
     function onPlate(value:color, minimum:real):color {
-        return nativeVertical || free ? value : Looks.fitAccent(value, plate, minimum)
+        return (nativeVertical && !concave) || free ? value : Looks.fitAccent(value, plate, minimum)
     }
-    readonly property color accent:setup.activeColor || (nativeVertical ? (prefs.dynamicColors?theme.dynamicAccent(!skinColors.dark):
-        free?"#ffffff":skinColors.accent) : onPlate(light?theme.colors.surface:theme.accent,4.5))
+    readonly property color accent:setup.activeColor || onPlate(nativeVertical ? (prefs.dynamicColors?theme.dynamicAccent(!skinColors.dark):
+        free?"#ffffff":skinColors.accent) : light?theme.colors.surface:theme.accent,4.5)
     readonly property color accentText:setup.activeColor || nativeVertical?Looks.foregroundFor(accent):Looks.fitAccent(theme.accentText,accent)
-    readonly property color ink:setup.fgColor || (nativeVertical?skinColors.ink:onPlate(light?theme.colors.surface:theme.ink,7))
+    readonly property color ink:setup.fgColor || onPlate(nativeVertical?skinColors.ink:light?theme.colors.surface:theme.ink,7)
     readonly property color secondary:nativeVertical?Qt.alpha(ink,.67):onPlate(light?theme.accentText:theme.secondary,4.5)
     readonly property color tertiary:onPlate(theme.tertiary,4.5)
     readonly property bool joined:prefs.barStyle==="inset"
+    readonly property bool concave:prefs.barStyle==="concave"
     readonly property bool flush: prefs.barStyle==="flush"
     readonly property int frame: prefs.frameDepth?.(output) || 0
     readonly property real length: Math.max(1, (vertical ? height : width) - 2 * frame)
@@ -91,10 +92,10 @@ Item {
     readonly property bool compact: vertical || length<1010
     readonly property bool tiny: length<694
     readonly property int h: prefs.barHeight
-    readonly property int pad: setup.barPadding>=0?setup.barPadding:flush ? 5 : Math.max(6,Math.min(18,prefs.barMargin+3))
+    readonly property int pad: concave?prefs.barMargin:setup.barPadding>=0?setup.barPadding:flush ? 5 : Math.max(6,Math.min(18,prefs.barMargin+3))
     readonly property color nativePlate: nativeVertical ? (prefs.dynamicColors ?
         Qt.tint(skinColors.surface,Qt.alpha(theme.base,skinColors.dark?.28:.13)) : skinColors.surface) : "transparent"
-    readonly property color plate: Qt.alpha(setup.bgColor || (nativeVertical?nativePlate:light?theme.accent:joined?"#080509":
+    readonly property color plate: Qt.alpha(setup.bgColor || (concave && frame?theme.frameColor:nativeVertical?nativePlate:light?theme.accent:joined?"#080509":
         prefs.widgetLayout==="canvas" && prefs.showFrame?(prefs.frameTone==="black"?"#050407":theme.colors.surface):
         prefs.panelTone==="dark"?Qt.darker(theme.base,2.33):theme.panelColor),prefs.barAlpha/100)
     readonly property var battery:tools.energy?.battery || null
@@ -364,6 +365,7 @@ Item {
     component Island: Rectangle {
         id:block
         required property int zone
+        required property real clearance
         readonly property var keys:bar.modules[zone].filter(k=> {
             if(k==="tray")return TrayOrder.trayVisible(bar.host,bar.setup.trayEnabled)
             if(k==="battery")return !!bar.battery?.isPresent
@@ -383,6 +385,17 @@ Item {
         color:bar.islands || bar.joined ? bar.plate:"transparent"
         border.color:bar.setup.lineColor || Qt.alpha(bar.ink,.15);border.width:(bar.islands || bar.joined)?bar.outline:0
         visible:keys.length>0
+        Loader {
+            active:bar.concave && block.keys.length>0
+            anchors.fill:parent
+            sourceComponent:ConcavePlate {
+                objectName:"bar-curve-"+block.zone
+                edge:bar.prefs.barEdge;radius:block.radius;fill:bar.plate
+                leading:block.zone===0 ? bar.pad : block.clearance
+                trailing:block.zone===2 ? bar.pad : block.clearance
+                outline:bar.outline;line:block.border.color
+            }
+        }
         Grid {
             id:line;anchors.centerIn:parent;spacing:bar.setup.barSpacing>=0?bar.setup.barSpacing:2
             columns:bar.vertical?1:Math.max(1,block.keys.length)
@@ -418,7 +431,7 @@ Item {
                 width:bar.vertical?bar.h:parent.width-2*inset
                 height:bar.vertical?parent.height-2*inset:bar.h
                 readonly property int inset:bar.flush?0:Math.max(bar.prefs.barMargin,6)
-                anchors.centerIn:parent;visible:!bar.islands && !bar.free && !bar.joined
+                anchors.centerIn:parent;visible:!bar.islands && !bar.free && !bar.joined && !bar.concave
                 radius:bar.flush?0:Math.min(bar.prefs.barRadius,bar.h/2)
                 color:bar.plate;border.color:bar.setup.lineColor || Qt.alpha(bar.ink,.17)
                 border.width:bar.outline
@@ -426,12 +439,15 @@ Item {
             Item {
                 id:layout;anchors.centerIn:parent
                 readonly property real span:Math.max(1,bar.length,Math.max(start.span,end.span)*2+center.span+2*bar.pad+17)
+                readonly property real clearance:Math.max(0,((span-center.span)/2-Math.max(start.span,end.span)-bar.pad)/2)
                 width:bar.vertical?parent.width:span
                 height:bar.vertical?span:parent.height
                 scale:Math.min(1,Math.max(1,bar.length)/span)
-                Island { id:start;zone:0 }
-                Island { id:center;zone:1 }
-                Island { id:end;zone:2 }
+                transformOrigin:!bar.concave ? Item.Center : bar.prefs.barEdge==="top" ? Item.Top :
+                    bar.prefs.barEdge==="bottom" ? Item.Bottom : bar.prefs.barEdge==="left" ? Item.Left : Item.Right
+                Island { id:start;zone:0;clearance:layout.clearance }
+                Island { id:center;zone:1;clearance:layout.clearance }
+                Island { id:end;zone:2;clearance:layout.clearance }
             }
         }
     }

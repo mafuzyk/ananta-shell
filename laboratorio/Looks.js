@@ -8,7 +8,7 @@ const choices = {
     notificationPlace:["auto","topRight","topCenter","bottomCenter","bottomRight","topLeft","bottomLeft"],
     lockClock: ["wide","stack","slim"],
     barEdge: ["top","left","right","bottom"],
-    barStyle: ["islands","floating","flush","clear","inset"],
+    barStyle: ["islands","floating","flush","clear","inset","concave"],
     spaceStyle: ["dots","icons","names"],
     launcherMode: ["radial","list","grid","kickoff","start","launchpad","overview","spaces"],
     overviewGrid: ["5x2","10x1","2x5"],
@@ -300,8 +300,8 @@ function clean(s, ids, index) {
 // Material's horizontal cutout was anchored directly against the screen.
 function barGaps(p) {
     const margin = p.barStyle === "flush" ? 0 : (p.barMargin ?? 11)
-    const attached = p.barStyle === "inset" && (p.barTheme ?? "material") === "material"
-        && !["left","right"].includes(p.barEdge)
+    const attached = p.barStyle === "concave" || (p.barStyle === "inset" &&
+        (p.barTheme ?? "material") === "material" && !["left","right"].includes(p.barEdge))
     const gap = (value, fallback) => Number.isInteger(value) && value >= 0 && value <= 64 ? value : fallback
     return {
         barScreenGap: gap(p.barScreenGap, attached ? 0 : margin),
@@ -461,6 +461,12 @@ function selectBackdrop(o, include, schemes) {
         result.scheme = "tonal-spot"
     return result
 }
+// A gallery image belongs to the old look. A user's own photo survives
+// switching to a style that supplies no replacement for that field.
+function presetPhoto(field, current, replacement, looks) {
+    if (replacement || !current) return replacement || ""
+    return looks.some(item => item.source && item.backdrop?.[field] === current) ? "" : current
+}
 // The dynamicColors toggle wins over any fixed preset palette: the wallpaper
 // palette is extracted through the selected Matugen scheme instead.
 function followsWallpaper(backdrop, dynamicColors) {
@@ -596,14 +602,16 @@ function end4BarOptions(bar) {
     const b = bar || {}
     const corner = Number.isInteger(b.cornerStyle) && b.cornerStyle >= 0 && b.cornerStyle <= 6 ? b.cornerStyle : 0
     const show = b.showBackground !== false
+    // The two tab styles wrap the groups even when the strip between them
+    // is transparent. Keep that distinction on side edges as well.
+    if (show && (corner === 4 || corner === 6))
+        return {barStyle:"concave", barMargin:0, barRadius:corner===4?24:23, barHeight:b.vertical?40:38}
     let style = show ? "islands" : "clear", margin = 6, radius = 23, height = 38
     switch (corner) {
     case 1: style = show ? "floating" : "clear"; margin = 8; radius = show ? 20 : 23; height = show ? 40 : 34; break
     case 2: style = show ? "islands" : "clear"; margin = 4; radius = 12; height = 36; break
     case 3: style = show ? "inset" : "clear"; margin = 4; radius = 24; height = 38; break
-    case 4: style = show ? "islands" : "clear"; margin = 6; radius = 24; height = 38; break
     case 5: style = show ? "flush" : "clear"; margin = 0; radius = 0; height = 38; break
-    case 6: style = show ? "islands" : "clear"; margin = 6; radius = 23; height = 38; break
     }
     const override = next => {
         if (style === next) return

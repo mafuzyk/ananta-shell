@@ -26,13 +26,15 @@ Item {
     readonly property bool clear:prefs.barStyle==="clear"
     readonly property var skinColors:prefs.barColors
     readonly property bool dark:skinColors.dark
-    readonly property bool grouped:["islands","inset"].includes(prefs.barStyle)
+    readonly property bool grouped:sourceBar.concave || ["islands","inset"].includes(prefs.barStyle)
     readonly property int h:sourceBar.h
     readonly property int gap:prefs.barStyle==="flush" ? 0 : prefs.barMargin
-    readonly property int pad:setup.barPadding>=0?setup.barPadding:mac ? 12 : ubuntu ? 8 : win ? 7 : 4
-    readonly property color ink:setup.fgColor || skinColors.ink
+    readonly property int pad:sourceBar.concave?0:setup.barPadding>=0?setup.barPadding:mac ? 12 : ubuntu ? 8 : win ? 7 : 4
+    readonly property color groupFill:sourceBar.concave && sourceBar.frame ? sourceBar.plate : surface
+    readonly property color ink:setup.fgColor || (sourceBar.concave ? Looks.fitAccent(skinColors.ink,groupFill,7) : skinColors.ink)
     readonly property color baseSurface:setup.bgColor || skinColors.surface
-    readonly property color accent:setup.activeColor || (prefs.dynamicColors ? theme.dynamicAccent(!dark) : clear?"#ffffff":skinColors.accent)
+    readonly property color nativeAccent:prefs.dynamicColors ? theme.dynamicAccent(!dark) : clear?"#ffffff":skinColors.accent
+    readonly property color accent:setup.activeColor || (sourceBar.concave ? Looks.fitAccent(nativeAccent,groupFill) : nativeAccent)
     readonly property color surface: Qt.alpha(prefs.dynamicColors ? Qt.tint(baseSurface, Qt.alpha(theme.base, dark ? .28 : .13)) : baseSurface, prefs.barAlpha/100)
     readonly property var sink: tools.services?.sink || null
     readonly property string sound: !sink?.audio || sink.audio.muted ? "volume_off" : sink.audio.volume < .46 ? "volume_down" : "volume_up"
@@ -333,9 +335,21 @@ Item {
         implicitWidth:line.implicitWidth+(strip.grouped && line.implicitWidth>0?strip.sourceBar.padding*2:0)
         height:strip.h
         Rectangle {
-            visible:strip.grouped && parent.width>0;anchors.fill:parent
+            visible:strip.grouped && !strip.sourceBar.concave && parent.width>0;anchors.fill:parent
             color:strip.surface;radius:strip.prefs.barRadius
             border.width:strip.sourceBar.outline;border.color:strip.setup.lineColor || Qt.alpha(strip.ink,.2)
+        }
+        Loader {
+            active:strip.sourceBar.concave && zone.width>0
+            anchors.fill:parent
+            sourceComponent:ConcavePlate {
+                objectName:"bar-curve-"+zone.number
+                edge:strip.prefs.barEdge;radius:strip.prefs.barRadius
+                fill:strip.groupFill
+                leading:zone.number===0?strip.gap:zone.number===1?zones.leftSpace:zones.rightSpace
+                trailing:zone.number===2?strip.gap:zone.number===1?zones.rightSpace:zones.leftSpace
+                outline:strip.sourceBar.outline;line:strip.setup.lineColor || Qt.alpha(strip.ink,.2)
+            }
         }
         Row {
             id:line;anchors.centerIn:parent;spacing:strip.setup.barSpacing>=0?strip.setup.barSpacing:0
@@ -365,13 +379,18 @@ Item {
         }
     }
     Item {
+        id:zones
         anchors.centerIn:parent
         width:strip.inner/strip.ratio;height:strip.h
         scale:strip.ratio
+        transformOrigin:!strip.sourceBar.concave?Item.Center:strip.prefs.barEdge==="bottom"?Item.Bottom:Item.Top
+        readonly property real leftSpace:Math.max(0,(middleZone.x-leftZone.width)/2)
+        readonly property real rightSpace:Math.max(0,(rightZone.x-middleZone.x-middleZone.width)/2)
+        readonly property real spacing:strip.sourceBar.concave?6:0
         Zone {id:leftZone;number:0}
         Zone {
             id:middleZone;number:1
-            x:Math.max(leftZone.width,Math.min((parent.width-width)/2,parent.width-rightZone.width-width))
+            x:Math.max(leftZone.width+zones.spacing,Math.min((parent.width-width)/2,parent.width-rightZone.width-width-zones.spacing))
         }
         Zone {id:rightZone;number:2;x:parent.width-width}
     }

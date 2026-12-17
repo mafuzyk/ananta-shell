@@ -136,6 +136,33 @@
                 desktop.open("controls", false)
                 return !desktop.waitingFrame && desktop.progress === 1
             }
+            if (key.startsWith("studio-")) {
+                const [,skin,tone] = key.split("-")
+                options.settingsTheme=skin
+                options.settingsTone=tone
+                lab.showSettings("looks")
+                return true
+            }
+            if (key==="open-workbench") {
+                if (lab.themed) {
+                    const window=root.probeButton(lab,"native-settings")
+                    if (!window) return false
+                    window.go("workbench","")
+                }
+                return true
+            }
+            if (key==="inspect-workbench") {
+                const board=root.probeButton(lab,"appearance-editor")
+                return !!board?.enabled && Looks.contrastRatio(lab.editor.ink,board.color)>=4.5 && !lab.themed && lab.page==="looks" &&
+                    (options.settingsSkin==="material" ? lab.editor===lab :
+                        lab.studioSkin?.name===options.settingsSkin && lab.studioSkin.dark===(options.settingsTone==="dark")
+                        && Qt.colorEqual(board.color,lab.studioSkin.bg))
+            }
+            if (key.startsWith("workpage-")) {
+                lab.selectPage(key.slice(9))
+                return lab.page===key.slice(9)
+            }
+            if (key==="back-workbench") return root.hit(root.probeButton(lab,"studio-back")) && lab.themed && lab.page==="looks"
             if (key === "tuning" || key === "tuning-breeze") {
                 options.settingsTheme = key === "tuning" ? "material" : "breeze"
                 lab.showTuning("barRevealDelay")

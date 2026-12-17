@@ -44,6 +44,9 @@ const sidebar = {
     apple: ["devices","alerts","system","#","colors","access","panels","bar","monitors","wallpaper","widgets","menu","looks","#","lock","shortcuts","input","spaces","windows","clock","languages","theme","workbench"],
     yaru: ["devices","monitors","input","shortcuts","#","colors","bar","spaces","menu","widgets","looks","#","access","alerts","lock","account","clock","languages","system","windows","panels","theme","workbench"]
 }
+function editorLabel(skin) {
+    return ({breeze:"Editor KDE",fluent:"Editor do Windows",apple:"Editor do macOS",yaru:"Editor do Ubuntu"})[skin] || "Editor Material"
+}
 function entry(id,skin) {
     if (id==="hyprland") return {id,label:"Hyprland",glyph:"tune",tint:"#1683a6",icon:"preferences-system-windows"}
     if (id.startsWith("hypr/")) {
@@ -53,7 +56,7 @@ function entry(id,skin) {
         return {id,label,glyph,child:true,tint:"#1683a6",icon:"preferences-system-windows"}
     }
     const data=entries[id] || entries.colors
-    return {id:id,label:labels[skin]?.[id] || data[0],glyph:data[1],tint:data[2],
+    return {id:id,label:id==="workbench" ? editorLabel(skin) : labels[skin]?.[id] || data[0],glyph:data[1],tint:data[2],
             icon:data[3][0]==="-"?"preferences"+data[3]:"preferences-desktop-"+data[3]}
 }
 // Clock formatting belongs to the shell even without the native Jay clock editor.

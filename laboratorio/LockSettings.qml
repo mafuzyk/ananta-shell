@@ -74,14 +74,14 @@ Item {
     }
     Rectangle {
         width: 463; height: parent.height; radius: 24
-        color: panel.theme.cardColor
+        color: panel.theme.editorCard || panel.theme.cardColor
         Label {x: 22; y: 18; size: 23; weight: 670; text: I18n.t("Tela de bloqueio")}
         Rectangle {
             x: 20; y: 65; width: 423; height: 238; radius: 19
             color: panel.theme.base
             LockView {
                 anchors.fill: parent
-                theme: panel.theme; host: panel.host; preview: true; miniature: true
+                theme: panel.theme.original || panel.theme; host: panel.host; preview: true; miniature: true
                 enabled: false
             }
             MouseArea {
@@ -117,7 +117,7 @@ Item {
     }
     Rectangle {
         anchors.right: parent.right
-        width: 471; height: parent.height; radius: 24; color: Qt.alpha(panel.theme.colors.surface,.98)
+        width: 471; height: parent.height; radius: panel.theme.radius ?? 24; color: panel.theme.sidebarColor || Qt.alpha(panel.theme.colors.surface,.98)
         Label {x: 27; y: 22; text: I18n.t("Relógio"); weight: 635; size: 20}
         Row {
             x: 27; y: 61; spacing: 6

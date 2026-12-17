@@ -8,7 +8,7 @@ Item {
     readonly property var host: theme.model
     readonly property var prefs: host.profile
     readonly property var jay: theme.settings()
-    readonly property var skin: material
+    readonly property var skin: theme.original ? theme : material
     QtObject {
         id: material
         readonly property var prefs: sheet.prefs
@@ -25,12 +25,12 @@ Item {
         readonly property color accentText: sheet.theme.accentText
         readonly property color ink: sheet.theme.ink
         readonly property color muted: sheet.theme.faint
-        readonly property color surface: Qt.tint("#101014", Qt.alpha(sheet.theme.base, .29))
+        readonly property color surface: sheet.theme.sidebarColor || Qt.tint("#101014", Qt.alpha(sheet.theme.base, .29))
         readonly property color button: sheet.theme.chip
         readonly property color border: Qt.alpha(ink, .15)
         readonly property color hovered: Qt.alpha(ink, .11)
         readonly property color link: accent
         readonly property color error: "#ffb4ab"
     }
-    SettingsProfiles { anchors.fill: parent; view: sheet; material: true }
+    SettingsProfiles { anchors.fill: parent; view: sheet; material: sheet.skin===material }
 }

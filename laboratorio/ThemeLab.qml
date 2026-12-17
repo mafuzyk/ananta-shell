@@ -69,12 +69,12 @@ Item {
     component Copy: Text {
         property int size: 15
         property int weight: 475
-        font.family: ui.family
+        font.family: ui.editor.family
         font.pixelSize: size
         font.weight: weight
         font.variableAxes: ({ "wght": weight })
         font.preferShaping: true
-        color: ui.ink
+        color: ui.editor.ink
         renderType: Text.QtRendering
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
@@ -89,7 +89,7 @@ Item {
         font.weight: 450
         font.preferShaping: true
         font.features: ({ "liga": 1 })
-        color: ui.accent
+        color: ui.editor.accent
         verticalAlignment: Text.AlignVCenter
         horizontalAlignment: Text.AlignHCenter
         textFormat: Text.PlainText
@@ -105,9 +105,9 @@ Item {
         property bool plain: false
         property int symbolSize: 20
         property int textSize: 15
-        property color surface: ui.chip
-        property color baseInk: ui.ink
-        property color fore: active ? ui.accentText : baseInk
+        property color surface: ui.editor.chip
+        property color baseInk: ui.editor.ink
+        property color fore: active ? ui.editor.accentText : baseInk
         implicitHeight: 40
         implicitWidth: Math.max(plain && !label ? 38 : implicitHeight, contents.implicitWidth + (label ? 25 : 12))
         hoverEnabled: true
@@ -122,8 +122,8 @@ Item {
         Controls.ToolTip.delay: 650
         Controls.ToolTip.text: title
         background: Rectangle {
-            radius: height / 2
-            color: btn.active ? ui.accent : btn.plain ? "transparent" : btn.surface
+            radius: ui.studioSkin?.corner ?? height / 2
+            color: btn.active ? ui.editor.accent : btn.plain ? "transparent" : btn.surface
             border.width: btn.visualFocus ? 2 : 0
             border.color: "#ffffff"
             Rectangle {
@@ -158,14 +158,14 @@ Item {
     }
 
     component Plate: Rectangle {
-        color: "#0e0e11"
-        radius: 23
+        color: ui.studioSkin?.cardColor || ui.sidebarColor || "#0e0e11"
+        radius: ui.studioSkin?.radius ?? 23
     }
 
     component Badge: Item {
         id: badge
         required property string glyph
-        property color tone: ui.accent
+        property color tone: ui.editor.accent
         implicitWidth: 49
         implicitHeight: 49
         Repeater {
@@ -184,7 +184,7 @@ Item {
             anchors.centerIn: parent
             size: 24
             text: badge.glyph
-            color: ui.accentText
+            color: ui.editor.accentText
         }
     }
 
@@ -202,7 +202,7 @@ Item {
         }
         Copy {
             text: copy.note
-            color: ui.faint
+            color: ui.editor.faint
             size: 13
             width: Math.min(implicitWidth, copy.maxWidth)
         }
@@ -220,9 +220,9 @@ Item {
         Accessible.name: name
         background: Rectangle {
             radius: choice.cornerRadius
-            color: ui.chip
+            color: ui.editor.chip
             border.width: choice.selected || choice.visualFocus ? 3 : 0
-            border.color: choice.visualFocus ? "#ffffff" : ui.accent
+            border.color: choice.visualFocus ? "#ffffff" : ui.editor.accent
         }
         contentItem: Item {
             RoundedArt {
@@ -253,8 +253,8 @@ Item {
                 width: 32
                 height: width
                 radius: width / 2
-                color: ui.accent
-                Glyph { anchors.centerIn: parent; text: "check"; color: ui.accentText; size: 21 }
+                color: ui.editor.accent
+                Glyph { anchors.centerIn: parent; text: "check"; color: ui.editor.accentText; size: 21 }
             }
         }
         onClicked: ui.model.select(path)
@@ -304,6 +304,18 @@ Item {
 
     property string page: "colors"
     property bool studioMode: false
+    property string studioOrigin: "colors"
+    readonly property var studioSkin: studioMode && preferences.settingsSkin!=="material" ? editorStyle : null
+    readonly property var editor: studioSkin || ui
+    // The desktop panel can stay dark even with a light Material palette.
+    readonly property color editorPanel: studioSkin?.bg || Looks.popupSurface(ui)
+    readonly property var sidebarColor: ink.hslLightness < .5 ? Qt.tint(colors.surface, Qt.alpha(accent,.08)) : null
+    readonly property color editorCard: sidebarColor ? colors.surface : cardColor
+    EditorStyle {
+        id: editorStyle
+        theme: ui
+        accentChoice: ui.studioMode ? ui.preferences.settingsAccent : "auto"
+    }
     readonly property bool themed: preferences.settingsSkin!=="material" && !studioMode
     readonly property bool hasHyprland: !!model.compositor?.hyprlandDesktop
     readonly property bool jayPage: page==="jay" || page==="hyprland"
@@ -351,6 +363,7 @@ Item {
         barPage.item?.editIcon()
     }
     function studio(next:string):void {
+        if (!studioMode) studioOrigin=page
         if (next==="icon") {editLauncherIcon();return}
         if (next==="looks") {
             appearance.section=5
@@ -380,14 +393,16 @@ Item {
     }
     Rectangle {
         id: board
+        objectName:"appearance-editor"
+        Accessible.name:I18n.t(Catalog.editorLabel(ui.preferences.settingsSkin))
         x: boardDrag.frameX
         y: boardDrag.frameY
         width: 982
         height: 574
-        radius: ui.curve===36?17:ui.curve
-        color: ui.panelColor
+        radius: ui.editor.curve===36?17:ui.editor.curve
+        color: ui.editorPanel
         border.width: 1
-        border.color: "#58e4dafa"
+        border.color: ui.studioSkin?.border || "#58e4dafa"
         transformOrigin: Item.TopLeft
         readonly property real fit: Math.min(boardDrag.availableWidth/width,boardDrag.availableHeight/height)
         scale: boardDrag.maximized ? fit : Math.min(1,fit)
@@ -410,7 +425,7 @@ Item {
             x: 18; y: 18
             width: 188; height: 44
             radius: 22
-            color: "#0c0c0e"; border.width: 2; border.color: ui.accent
+            color: "#0c0c0e"; border.width: 2; border.color: ui.editor.accent
             Row {
                 anchors.centerIn: parent
                 spacing: 9
@@ -437,18 +452,19 @@ Item {
             x:18;y:19;width:190
             visible:ui.studioMode
             symbol:"arrow_back";title:I18n.t("Voltar aos ajustes");label:title
-            onClicked:{ui.studioMode=false;ui.selectPage("colors")}
+            objectName:"studio-back"
+            onClicked:{ui.studioMode=false;ui.selectPage(ui.preferences.settingsSkin==="material" ? "looks" : ui.studioOrigin)}
         }
         Rectangle {
             y: 12
             width: pageTabs.width + 16; height: 56
-            radius: 30
+            radius: ui.studioSkin?.radius ?? 30
             // Center the tabs between the two real button groups. Only the
             // current tab needs a caption, so changing language cannot shift
             // the trailing controls over the navigation.
             readonly property real leading: 18 + (ui.studioMode ? 190 : 188)
             x: Math.round(leading + (boardActions.x - leading - width) / 2)
-            color: Qt.tint(ui.panelColor, Qt.alpha(ui.ink,.045))
+            color: Qt.tint(ui.editorPanel, Qt.alpha(ui.editor.ink,.045))
             Row {
                 id: pageTabs
                 anchors.centerIn: parent
@@ -521,7 +537,7 @@ Item {
                     visible: ui.hasHyprland || ui.model.session || jayEditor.backendAvailable
                     symbol: "tune"; title: ui.hasHyprland ? "Hyprland" : "Jay"; label: active ? title : ""
                     active: ui.jayPage; plain: true
-                    onClicked: ui.selectPage("jay")
+                    onClicked: ui.studioSkin ? ui.showSettings("jay") : ui.selectPage("jay")
                 }
             }
         }
@@ -559,7 +575,7 @@ Item {
                         width: parent.width; height: 231
                         Row {
                             x: 15; y: 14; spacing: 12
-                            Badge { glyph: "wallpaper"; tone: ui.tertiary }
+                            Badge { glyph: "wallpaper"; tone: ui.editor.tertiary }
                             Caption {
                                 anchors.verticalCenter: parent.verticalCenter
                                 name: I18n.t("Papel de parede")
@@ -591,7 +607,7 @@ Item {
                                 Accessible.name: I18n.t("Escolher uma imagem do computador")
                                 background: Rectangle {
                                     radius: 20
-                                    color: customFile.hovered ? Qt.lighter(ui.chip, 1.24) : ui.chip
+                                    color: customFile.hovered ? Qt.lighter(ui.editor.chip, 1.24) : ui.editor.chip
                                     border.width: customFile.visualFocus ? 2 : 0; border.color: "#fff"
                                 }
                                 contentItem: Column {
@@ -599,7 +615,7 @@ Item {
                                     spacing: 6
                                     Badge { glyph: "add"; anchors.horizontalCenter: parent.horizontalCenter; width: 42; height: 42 }
                                     Copy { text: I18n.t("Sua imagem"); size: 17; weight: 620; anchors.horizontalCenter: parent.horizontalCenter }
-                                    Copy { text: I18n.t("Arraste aqui ou clique"); size: 13; color: ui.faint; anchors.horizontalCenter: parent.horizontalCenter }
+                                    Copy { text: I18n.t("Arraste aqui ou clique"); size: 13; color: ui.editor.faint; anchors.horizontalCenter: parent.horizontalCenter }
                                 }
                                 onClicked: ui.browse()
                             }
@@ -663,10 +679,10 @@ Item {
                         }
                         Plate {
                             width: 394; height: parent.height
-                            color: Qt.darker(ui.base, 1.5)
+                            color: ui.studioSkin?.base || ui.sidebarColor || Qt.darker(ui.base, 1.5)
                             Row {
                                 x: 16; y: 15; spacing: 12
-                                Badge { glyph: ui.model.follow ? "sync" : "lock"; tone: ui.secondary }
+                                Badge { glyph: ui.model.follow ? "sync" : "lock"; tone: ui.editor.secondary }
                                 Caption {
                                     maxWidth: 302
                                     anchors.verticalCenter: parent.verticalCenter
@@ -690,7 +706,7 @@ Item {
                             Copy {
                                 x: 20; y: 135
                                 text: ui.problem || I18n.message(ui.model.profile.error) || ui.exportMessage || I18n.t("Gere uma prévia do seu tema para o navegador.")
-                                color: ui.problem ? "#ffccc5" : ui.ink
+                                color: ui.problem ? (ui.studioSkin?.error || "#ffccc5") : ui.editor.ink
                                 width: 355; size: 13; maximumLineCount: 2; wrapMode: Text.Wrap
                             }
                             Pressable {
@@ -708,7 +724,7 @@ Item {
                 id:appearance
                 anchors.fill:parent
                 visible:ui.page==="looks"
-                theme:ui
+                theme:ui.editor
                 prefs:ui.model.profile
             }
             // Load an editor on first use, then keep its in-progress
@@ -724,48 +740,48 @@ Item {
             Editor {
                 id: barPage
                 tab: "bar"
-                sourceComponent: BarSettings { theme: ui; prefs: ui.model.profile }
+                sourceComponent: BarSettings { theme: ui.editor; prefs: ui.model.profile }
             }
             Editor {
                 id: menuPage
                 tab: "menu"
-                sourceComponent: MenuSettings { theme: ui; prefs: ui.model.profile }
+                sourceComponent: MenuSettings { theme: ui.editor; prefs: ui.model.profile }
             }
             Loader {
                 anchors.fill: parent
                 active: ui.page === "lock"
-                sourceComponent: Component { LockSettings { theme: ui; host: ui.model } }
+                sourceComponent: Component { LockSettings { theme: ui.editor; host: ui.model } }
             }
             Loader {
                 anchors.fill: parent
                 active: ui.page === "alerts" && !ui.themed && ui.model.expanded
-                sourceComponent: Component { NoticeSettings { theme: ui } }
+                sourceComponent: Component { NoticeSettings { theme: ui.editor } }
             }
             Loader {
                 id:tuning
                 anchors.fill:parent
                 active:ui.page==="tuning" && !ui.themed && ui.model.expanded
-                sourceComponent:Component {TuningPage {theme:ui}}
+                sourceComponent:Component {TuningPage {theme:ui;skin:ui.studioSkin}}
             }
             Loader {
                 anchors.fill: parent
                 active: ui.page === "profiles" && !ui.themed && ui.model.expanded
-                sourceComponent: Component { ProfileSettings { theme: ui } }
+                sourceComponent: Component { ProfileSettings { theme: ui.editor } }
             }
             Loader {
                 anchors.fill: parent
                 active: ui.page === "languages" && !ui.themed && ui.model.expanded
-                sourceComponent: Component { LanguageSettings { theme: ui } }
+                sourceComponent: Component { LanguageSettings { theme: ui; skin:ui.studioSkin } }
             }
             Loader {
                 anchors.fill: parent
                 active: ui.page==="session" && !ui.themed && ui.model.expanded
-                sourceComponent: Component { SessionOverview { theme:ui } }
+                sourceComponent: Component { SessionOverview { theme:ui;skin:ui.studioSkin } }
             }
             Loader {
                 anchors.fill: parent
                 active: ui.page === "shellUpdates" && !ui.themed && ui.model.expanded
-                sourceComponent: Component { ShellUpdatePage { theme: ui } }
+                sourceComponent: Component { ShellUpdatePage { theme: ui; skin:ui.studioSkin } }
             }
             JaySettings {
                 id: jayEditor
@@ -798,7 +814,7 @@ Item {
         active:ui.themed && ui.model.expanded
         enabled:!ui.model.folderDialog
         visible:enabled
-        sourceComponent: Component { SettingsWindow { theme:ui; jay:jayEditor } }
+        sourceComponent: Component { SettingsWindow { objectName:"native-settings"; theme:ui; jay:jayEditor } }
     }
     Loader {
         id: filePanel

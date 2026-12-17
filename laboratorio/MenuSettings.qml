@@ -116,7 +116,7 @@ Item {
     }
     Rectangle {
         width: 426; height: parent.height
-        radius:24; color:Qt.darker(editor.theme.base,3)
+        radius:editor.theme.radius ?? 24; color:editor.theme.sidebarColor || Qt.darker(editor.theme.base,3)
         Button {
             objectName:"menu-icon"
             x:12;y:10;width:39;height:39;title:I18n.t("Ícone do lançador")
@@ -270,7 +270,7 @@ Item {
     }
     Rectangle {
         x:437; width:509; height:parent.height; radius:24
-        color:editor.theme.colors?.surface || "#101014"
+        color:editor.theme.sidebarColor ? (editor.theme.editorCard || editor.theme.cardColor) : editor.theme.colors?.surface || "#101014"
         LauncherTabs {
             x:23; y:12; width:463
             theme:editor.theme

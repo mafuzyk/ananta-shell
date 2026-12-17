@@ -188,8 +188,8 @@ Item {
         }
     }
     Rectangle {
-        width:534;height:parent.height;radius:24
-        color:Qt.darker(editor.theme.base,3.05)
+        width:534;height:parent.height;radius:editor.theme.radius ?? 24
+        color:editor.theme.sidebarColor || Qt.darker(editor.theme.base,3.05)
         Title { x:20;y:17; text:I18n.t("Barra"); font.pixelSize:22;weight:640 }
         Pill {
             id: curved
@@ -401,7 +401,7 @@ Item {
         }
     }
     Rectangle {
-        x:546;width:400;height:parent.height;radius:24;color:"#101014"
+        x:546;width:400;height:parent.height;radius:editor.theme.radius ?? 24;color:editor.theme.sidebarColor ? (editor.theme.editorCard || editor.theme.cardColor) : "#101014"
         Row {
             x:14;y:14;spacing:5
             Repeater {

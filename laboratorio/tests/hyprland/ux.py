@@ -254,7 +254,15 @@ def run(g, stack, instance, output, child):
     shell = g.launch(stack, "qs", ["qs", "-n", "-p", str(g.LAB)], env=env)
 
     def state():
-        return json.loads(g.ipc(g.LAB, "ux", "report") or "{}")
+        # A quick-settings page can briefly use the guest's last process
+        # slot while querying services. Retry only the read-only probe.
+        for attempt in range(11):
+            try:
+                return json.loads(g.ipc(g.LAB, "ux", "report") or "{}")
+            except BlockingIOError:
+                if attempt == 10:
+                    raise
+                time.sleep(.1)
 
     def event(key):
         g.require(g.ipc(g.LAB, "ux", "event", key) == "true", "Sem alvo para " + key)
@@ -518,6 +526,22 @@ def run(g, stack, instance, output, child):
             event("dismiss")
         print("[ok] Edição e colagem de texto, busca do lançador, atrasos e Esc no Material e Breeze.")
         frame_layout(g, stack, shell, output, state, event, select, calls)
+        for skin in ("yaru","fluent","apple","breeze","material"):
+            for tone in ("dark","light"):
+                event(f"studio-{skin}-{tone}")
+                event("open-workbench")
+                event("inspect-workbench")
+                if tone == "light" or skin == "yaru":
+                    g.shot(f"ux-editor-{skin}-{tone}",output)
+                if skin == "yaru" and tone == "light":
+                    for page in ("colors","bar","menu","lock","alerts","profiles","languages","session","shellUpdates","tuning"):
+                        event("workpage-"+page)
+                if skin != "material":
+                    event("back-workbench")
+                event("dismiss")
+        event("studio-breeze-auto")
+        event("dismiss")
+        print("[ok] Editor nos cinco temas, claro e escuro, navegação e retorno.")
         event("power")
         event("region")
         g.require(state()["backdrop"] == "power-menu", "Energia sumiu ao capturar.")

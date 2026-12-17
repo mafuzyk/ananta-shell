@@ -45,12 +45,12 @@ Item {
             text:I18n.t("Configurações");size:16;weight:735
             height:35;width:nav.width-98;horizontalAlignment:Text.AlignHCenter
         }
-        Button {hint:I18n.t("Editor Material");glyph:"menu";width:37;onClicked:nav.view.go("workbench","")}
+        Button {hint:I18n.t(Catalog.editorLabel(nav.skin.name));glyph:"menu";width:37;onClicked:nav.view.go("workbench","")}
     }
     Button {
         visible:nav.skin.kde
         x:nav.width-45;y:7;width:36;height:32
-        glyph:"menu";hint:I18n.t("Editor Material")
+        glyph:"menu";hint:I18n.t(Catalog.editorLabel(nav.skin.name))
         onClicked:nav.view.go("workbench","")
     }
     Controls.AbstractButton {

@@ -19,7 +19,7 @@ DAILY_SHOTS = ("diario-barra","diario-menu","diario-notificacoes","diario-clipbo
 DELTA_SHOTS = ("ananta-alt-tab-1920x1080","ananta-area-1920x1080")
 VIDEO_SHOTS = ("desktop","video","mp4","janela","tela-cheia","sem-pausa","retomada",
                "fundo-antes","fundo-debaixo","fundo-rodando","fundo-pausado")
-UX_SHOTS = ("ux-tray", "ux-tray-end", "ux-tray-light", "ux-power", "ux-confirm", "ux-logout", "ux-region", "ux-frame", "ux-controls", "ux-before", "ux-captured", "ux-ubuntu")
+UX_SHOTS = ("ux-tray", "ux-tray-end", "ux-tray-light", "ux-power", "ux-confirm", "ux-logout", "ux-region", "ux-frame", "ux-controls", "ux-before", "ux-captured", "ux-ubuntu", "ux-editor-yaru-dark", "ux-editor-yaru-light", "ux-editor-fluent-light", "ux-editor-apple-light", "ux-editor-breeze-light", "ux-editor-material-light")
 SHOTS = ("retirada", "recuperada", "mantida", "restaurada", "desktop", "dupla", "espacos", "sessao", "fluent", "yaru", "breeze", "apple",
          "ajustes", "barra", "perfil", "desfeito", "lateral", "escala", "editor",
          "hyprland", "teclado", "atalhos", "confirmar", "hypr-fluent", "hypr-yaru", "hypr-breeze", "hypr-apple")
@@ -356,7 +356,7 @@ def run(node, evidence=None, delta=False, video=False, daily=False, ux=False):
             command.append("--delta")
         elif video:
             command.append("--video")
-        result = subprocess.run(command, stdin=subprocess.DEVNULL, timeout=76)
+        result = subprocess.run(command, stdin=subprocess.DEVNULL, timeout=110 if ux else 76)
         # Preserve only completed 1080p frames of this synthetic guest on a
         # partial differential result. An image is not the test verdict.
         if evidence and (not result.returncode or delta or daily or ux or video):

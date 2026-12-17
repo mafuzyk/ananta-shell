@@ -85,7 +85,7 @@ Item {
         property string hint:text
         property bool active:false
         property bool quiet:false
-        property int rounding:height/2
+        property int rounding:sheet.theme.corner ?? height/2
         property color fill:sheet.theme.accent
         readonly property color fg:active?sheet.theme.accentText:sheet.theme.ink
         implicitWidth:Math.max(40,content.implicitWidth+25);implicitHeight:40
@@ -141,7 +141,7 @@ Item {
         Label {text:line.label;width:144;height:parent.height;font.pixelSize:16;weight:580}
         Rectangle {
             anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter
-            height:48;width:line.options.length>=6?468:414;radius:24;color:Qt.alpha(sheet.theme.ink,.07)
+            height:48;width:line.options.length>=6?468:414;radius:sheet.theme.radius ?? 24;color:Qt.alpha(sheet.theme.ink,.07)
             Row {
                 anchors.centerIn:parent;spacing:2
                 Repeater {
@@ -210,7 +210,7 @@ Item {
     }
 
     Rectangle {
-        width:333;height:parent.height;radius:24;color:Qt.darker(sheet.theme.base,2.65)
+        width:333;height:parent.height;radius:sheet.theme.radius ?? 24;color:sheet.theme.sidebarColor || Qt.darker(sheet.theme.base,2.65)
         Label {x:18;y:14;text:I18n.t("Estilos");weight:670;font.pixelSize:23}
         Pill {
             x:135;y:11;width:38;height:39;glyph:"refresh";hint:I18n.t("Atualizar catálogo local");quiet:true
@@ -300,7 +300,7 @@ Item {
                 Accessible.name:displayName+", "+description;Accessible.selected:active
                 background:Rectangle {
                     color:item.active?sheet.theme.accent:Qt.alpha(sheet.theme.ink,item.hovered ? .15 : .069)
-                    radius:19;border.color:"white";border.width:item.visualFocus?2:0
+                    radius:sheet.theme.corner ?? 19;border.color:sheet.theme.ink;border.width:item.visualFocus?2:0
                 }
                 contentItem:Item {
                     Rectangle {
@@ -386,7 +386,7 @@ Item {
     }
 
     Rectangle {
-        x:345;width:601;height:parent.height;radius:24;color:"#101014"
+        x:345;width:601;height:parent.height;radius:sheet.theme.radius ?? 24;color:sheet.theme.sidebarColor ? (sheet.theme.editorCard || sheet.theme.cardColor) : "#101014"
         Row {
             x:15;y:14;spacing:6
             Repeater {

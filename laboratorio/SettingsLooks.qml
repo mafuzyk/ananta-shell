@@ -192,7 +192,7 @@ Column {
             ] : []),
             Catalog.pick("launcherMode","Lançador",Catalog.faces,"apps"),
             Catalog.jump("bar","Dock e posição da barra","","view_sidebar"),
-            Catalog.jump("workbench","Editor Material","","dashboard_customize")
+            Catalog.jump("workbench",Catalog.editorLabel(gallery.skin.name),"","dashboard_customize")
         ])
     }
 }

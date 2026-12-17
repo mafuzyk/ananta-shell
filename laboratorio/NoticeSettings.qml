@@ -15,7 +15,7 @@ Item {
 
     component Label: DeskLabel { theme: sheet.theme }
     component Plate: Rectangle {
-        color: Qt.tint("#111114", Qt.alpha(sheet.theme.base,.29))
+        color: sheet.theme.sidebarColor || Qt.tint("#111114", Qt.alpha(sheet.theme.base,.29))
         radius: Math.min(sheet.theme.curve,24)
     }
     component Action: DeskButton { theme: sheet.theme; title: text }

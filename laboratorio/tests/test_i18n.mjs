@@ -340,3 +340,11 @@ test("Search provider time conversions use English symbols only in English",()=>
         assert.equal(converted(query,true),en,"en: "+query)
     }
 })
+
+test("Editor name follows the settings theme in both languages", () => {
+    for (const [skin, name] of Object.entries({material:"Material", breeze:"KDE", fluent:"Windows", apple:"macOS", yaru:"Ubuntu"})) {
+        const label = settings.entry("workbench",skin).label
+        assert.equal(label, (["material","breeze"].includes(skin) ? "Editor " : "Editor do ") + name)
+        assert.equal(t(label), name+" editor")
+    }
+})

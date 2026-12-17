@@ -22,6 +22,18 @@ if str(HERE) not in sys.path:
 import binaries
 
 
+# Embedded terminals pass their host's runtime to child processes. In
+# particular, ELECTRON_RUN_AS_NODE makes desktop apps start without a GUI.
+_TERMINAL_KEYS = frozenset(("AGENT", "AI_AGENT", "CHROME_DESKTOP", "ELECTRON_RUN_AS_NODE",
+                            "NoDefaultCurrentDirectoryInExePath", "OLDPWD"))
+_TERMINAL_PREFIXES = ("OPENCODE", "Opencode_", "T3CODE_")
+
+
+def desktop_environment(source):
+    return {key: value for key, value in source.items()
+            if key not in _TERMINAL_KEYS and not key.startswith(_TERMINAL_PREFIXES)}
+
+
 def _private_dir(path: Path) -> bool:
     if not path.is_absolute() or path.resolve() != path:
         return False

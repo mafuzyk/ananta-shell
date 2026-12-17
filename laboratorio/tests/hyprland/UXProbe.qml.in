@@ -46,6 +46,8 @@
             const pos = icon?.mapToItem(null, icon.width/2, icon.height/2)
             const power = desktop.powerMenu
             const panel = root.probeButton(body, "power-menu")
+            const cancel = root.probeButton(panel, "power-cancel")
+            const accept = root.probeButton(panel, "power-confirm")
             const field = root.probeButton(body, "utility-search")
             const note = root.probeButton(body, "notepad-body")
             const hint = root.probeButton(body, "region-hint")
@@ -57,6 +59,10 @@
             const a = card?.mapToItem(null,0,0)
             const b = card?.mapToItem(null,card.width,card.height)
             return JSON.stringify({
+                actionsAligned: !!cancel && !!accept && cancel.visible && accept.visible
+                    && cancel.y === accept.y && cancel.height === accept.height
+                    && cancel.width === accept.width && cancel.x === 0
+                    && accept.x + accept.width === accept.parent.parent.width,
                 moving:root.movingCard, resumed:root.resumedCard,
                 settled:desktop.progress === 1 && !desktop.waitingFrame && !desktop.closing,
                 leakedTip:root.tipDuringShot, barDepth:options.barReservation, dockDepth:options.dockInset,

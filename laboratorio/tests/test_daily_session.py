@@ -75,6 +75,39 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(hw_env["ANANTA_HARDWARE"], "1")
         self.assertEqual(hw_env["ANANTA_GAMMA_HELPER"], "/tmp/ananta-gamma")
 
+    def test_agent_and_electron_runtime_never_reach_launched_apps(self):
+        leaked = {"ELECTRON_RUN_AS_NODE":"1","CHROME_DESKTOP":"com.t3tools.T3Code.desktop",
+                  "OPENCODE_PASSWORD":"secret","Opencode_Key":"key","T3CODE_CLI_PATH":"/bin/t3",
+                  "T3CODE_DESKTOP_HOST_SCOPE":"abc","AGENT":"1","AI_AGENT":"opencode",
+                  "NoDefaultCurrentDirectoryInExePath":"1","OLDPWD":"/tmp/agent"}
+        def attach(source, exe):
+            return dict(source, ANANTA_SESSION_BACKEND="hyprland",
+                        ANANTA_SESSION_ROLE="attached",ANANTA_DESKTOP="1")
+        with patch.object(daily.identity, "hyprland_desktop",side_effect=attach):
+            desktop = daily.desktop_env({**self.env,**leaked})
+        for key in leaked:
+            self.assertNotIn(key,desktop)
+        self.assertEqual(desktop["HOME"],str(self.root))
+        self.assertEqual(desktop["WAYLAND_DISPLAY"],"wayland-2")
+
+    def test_supervisor_and_restored_desktop_drop_terminal_environment(self):
+        source = dict(self.env, ELECTRON_RUN_AS_NODE="1", T3CODE_THREAD_ID="test",
+                      ELECTRON_OZONE_PLATFORM_HINT="wayland")
+        with patch.object(daily, "supervisor_command", return_value=["test"]), \
+             patch.object(daily.sp, "Popen", side_effect=OSError) as spawn:
+            with self.assertRaises(OSError):
+                daily.detached(source, False)
+        with patch.object(daily, "desktop_env", return_value=self.env.copy()), \
+             patch.object(daily.daily_install, "version", return_value="test"), \
+             patch.object(daily, "Connection"), patch.object(daily, "checked_path"), \
+             patch.object(daily, "SessionLock"):
+            restored = daily.Handoff(source).old_env
+        for child in (spawn.call_args.kwargs["env"], restored):
+            self.assertNotIn("ELECTRON_RUN_AS_NODE", child)
+            self.assertNotIn("T3CODE_THREAD_ID", child)
+            self.assertEqual(child["ELECTRON_OZONE_PLATFORM_HINT"], "wayland")
+        self.assertEqual(source["ELECTRON_RUN_AS_NODE"], "1")
+
     def test_reserved_path_never_replaces_a_user_file(self):
         self.link.write_text("unrelated")
         with self.assertRaises(daily.Refused):

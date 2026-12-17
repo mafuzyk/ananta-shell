@@ -304,16 +304,19 @@ Item {
                 Accessible.name:text
             }
             Row {
-                visible:menu.confirming;spacing:10
-                anchors.right:parent.right
+                id:actions
+                visible:menu.confirming
+                width:parent.width;height:44;spacing:10
+                readonly property real buttonWidth:(width-spacing)/2
                 Tile {
                     objectName:"power-cancel"
-                    width:152;height:42;selected:!menu.accepting
+                    width:actions.buttonWidth;height:actions.height;selected:!menu.accepting
                     text:I18n.t("Cancelar");onClicked:menu.back()
                 }
                 Tile {
                     id:yes
-                    objectName:"power-confirm";width:196;height:44;selected:menu.accepting
+                    objectName:"power-confirm"
+                    width:actions.buttonWidth;height:actions.height;selected:menu.accepting
                     text:!menu.holdTime?(menu.titles[menu.chosen] || ""):
                          menu.fraction>=1?I18n.t("Solte para confirmar."):menu.holdLabel
                     primary:true

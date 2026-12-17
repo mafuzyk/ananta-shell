@@ -153,9 +153,12 @@ class SessionPolicy(unittest.TestCase):
                  patch.object(session.shutil, "which", return_value="/test/qs"), \
                  patch.object(session, "compositor", return_value="/test/jay"), \
                  patch.object(session, "prepare") as prepare, \
+                 patch.dict(os.environ, ELECTRON_RUN_AS_NODE="1", T3CODE_THREAD_ID="test"), \
                  patch.object(session, "wayland_window", return_value=0) as launch:
                 self.assertEqual(session.main(), 0)
                 self.assertEqual(launch.call_args.args[0], ["/test/jay"])
+                self.assertNotIn("ELECTRON_RUN_AS_NODE", launch.call_args.args[1])
+                self.assertNotIn("T3CODE_THREAD_ID", launch.call_args.args[1])
                 self.assertEqual(launch.call_args.kwargs["previews"], opt_in)
                 prepare.assert_not_called()
 

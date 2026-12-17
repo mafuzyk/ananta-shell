@@ -314,7 +314,7 @@ def main() -> int:
     qs_bin = binaries.resolve("qs") or shutil.which("qs")
     if not qs_bin:
         raise config.JayError("Instale o Quickshell para abrir a shell.")
-    env=os.environ.copy()
+    env = session_identity.desktop_environment(os.environ)
     for key in session_tools.ENV:
         env.pop(key, None)
     env.pop("JAY_SHELL_SESSION",None)

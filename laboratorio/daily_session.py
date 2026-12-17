@@ -174,7 +174,8 @@ def desktop_env(source, hardware=False, persistent=False, *, standalone=False):
         "WAYLAND_SOCKET", "MAFU_NESTED", "ANANTA_GUEST", "ANANTA_LAB_PIN",
         "JAY_SHELL_SESSION", "QS_MANIFEST", "QS_CONFIG_PATH", "QS_CONFIG_NAME")),
         "A troca exige o Hyprland local, sem outra seleção do Quickshell.")
-    clean = {k:v for k,v in source.items() if not k.startswith(("ANANTA_", "JAY_PREVIEW_", "JAY_WINDOW_"))}
+    clean = {k:v for k,v in identity.desktop_environment(source).items()
+             if not k.startswith(("ANANTA_", "JAY_PREVIEW_", "JAY_WINDOW_"))}
     if standalone:
         clean.pop("qsConfig", None)
         clean = discover_hyprland_env(clean)
@@ -442,7 +443,7 @@ class Handoff:
     def __init__(self, source, *, hardware=False, login=False):
         self.env=desktop_env(source,hardware,login)
         self.env["ANANTA_HYPRLAND_PROVIDER"]="lua"
-        self.old_env={k:v for k,v in source.items() if not k.startswith("ANANTA_")}
+        self.old_env={k:v for k,v in identity.desktop_environment(source).items() if not k.startswith("ANANTA_")}
         self.old_env["qsConfig"]=OLD
         self.login=login
         self.version=daily_install.version(HERE.parent)
@@ -1111,6 +1112,7 @@ def supervisor_command(source, hardware, subcommand="_watch"):
 
 
 def detached(source,hardware,subcommand="_watch"):
+    source = identity.desktop_environment(source)
     proc=sp.Popen(supervisor_command(source,hardware,subcommand=subcommand),env=source,cwd=source["HOME"],
                   stdin=sp.DEVNULL,stdout=sp.PIPE,stderr=sp.DEVNULL,start_new_session=True)
     # One bounded readiness message. There is no background stream or user log.

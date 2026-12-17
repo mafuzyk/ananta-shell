@@ -400,6 +400,7 @@ def run(g, stack, instance, output, child):
         s = state()
         g.require(s["shortPress"] and s["confirm"] == "poweroff" and not system_calls(),
                   "Clique curto sem orientação ou com efeito indevido.")
+        g.require(s["actionsAligned"], "Botões de confirmação de energia desalinhados.")
         g.shot("ux-confirm", output)
         event("press/power-confirm")
         g.until("progresso da confirmação", shell, lambda: state().get("hold") == 1, 3)

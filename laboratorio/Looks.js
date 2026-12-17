@@ -850,3 +850,13 @@ function switchCaption(win, windows, app, titleOnly) {
     const index = same.findIndex(w => w === win || (typeof win.id === "string" && win.id && win.id === w.id))
     return index < 0 ? label : label + " · " + (index + 1)
 }
+
+// Device preferences take precedence over presets that omit a tray slot.
+// Keep the original groups intact for export and undo.
+function barWithTray(groups, enabled) {
+    if (!enabled || groups.some(zone=>zone.includes("tray"))) return groups
+    const end = groups[2].slice()
+    const controls = end.indexOf("controls")
+    end.splice(controls < 0 ? end.length : controls, 0, "tray")
+    return [groups[0], groups[1], end]
+}

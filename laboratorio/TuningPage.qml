@@ -857,7 +857,7 @@ FocusScope {
             objectName:"tune-button-zone"
             readonly property string keyId:"custom-"+root.buttonSlot
             width:Math.max(60,buttons.width*.52-3)
-            current:String(root.prefs.bars[root.prefs.deckStyle].findIndex(zone=>zone.includes(keyId)))
+            current:String(root.prefs.barGroups.findIndex(zone=>zone.includes(keyId)))
             options:(root.prefs.vertical?[I18n.t("Fora da barra"),I18n.t("Topo"),I18n.t("Centro"),I18n.t("Base")]:
                 [I18n.t("Fora da barra"),I18n.t("Esquerda"),I18n.t("Centro"),I18n.t("Direita")])
                 .map((label,i)=>[String(i-1),label,label])

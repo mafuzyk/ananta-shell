@@ -61,7 +61,7 @@
                 settled:desktop.progress === 1 && !desktop.waitingFrame && !desktop.closing,
                 leakedTip:root.tipDuringShot, barDepth:options.barReservation, dockDepth:options.dockInset,
                 card:card ? [a.x, a.y, b.x, b.y] : [],
-                bar: !!root.testBar, tray: !!entry, pos: [pos?.x,pos?.y], hasMenu: !!entry?.hasMenu,
+                hasApps: !!options.apps.length, bar: !!root.testBar, tray: !!entry, pos: [pos?.x,pos?.y], hasMenu: !!entry?.hasMenu,
                 barBox: barContent ? [barContent.x, barContent.y, barContent.width, barContent.height] : [],
                 barExpanded: !!root.testBar?.parent?.expanded,
                 trayPinned: !!root.testBar?.trayMenuOpen,
@@ -101,6 +101,30 @@
         }
         function event(key:string): bool {
             const body = desktop.probeOverlay
+            if (key.startsWith("preset-")) {
+                const id=key.slice(7)
+                const data=id==="material" ? Looks.factory(0,options.initialBars) :
+                    options.systemLooks.find(p=>p.id==="system:"+id)?.data
+                if (!data) return false
+                options.useAppearance(data)
+                return options.setup.trayEnabled && options.enabledKeys.filter(k=>k==="tray").length===1
+            }
+            if (key==="disable-tray" || key==="enable-tray")
+                return options.setTune("trayEnabled",key==="enable-tray")
+            if (key==="dock-accept") return events.keyClick(Qt.Key_Return,Qt.NoModifier,5)
+            if (key==="dock-added") return options.dockPinChanges.added.includes(options.apps[0].id)
+            if (key==="dock-unpinned") {
+                return options.dockPinChanges.removed.includes("settings") &&
+                    !root.probeButton(root.testDock,"dock-item-pin:settings")
+            }
+            if (key==="dock-restored") return !!root.probeButton(root.testDock,"dock-item-pin:settings")
+            if (key==="search-pin" || key==="search-app") {
+                const menu=root.probeButton(root.testDock,"dock-actions")?.item
+                const search=root.probeButton(menu?.contentItem,"dock-pin-search")
+                if (!search?.activeFocus) return false
+                search.text=key==="search-pin" ? options.resolve("settings").name : options.apps[0].name
+                return true
+            }
             if (key === "tray-light") {
                 lab.colors = Object.assign({}, engine.colors, {surface:"#fcf8ff",on_surface:"#1b1b1f",
                     primary:"#4f5b92",on_primary:"#ffffff",primary_container:"#dce1ff"})
@@ -194,7 +218,7 @@
                 options.setTune("captureDelay",0) && options.setTune("captureReview",false)
             if (key === "rail-on") {
                 const preset=options.systemLooks.find(p=>p.id==="system:ubuntu")
-                root.beforeRail={appearance:options.appearance(),dynamic:options.dynamicColors,bars:options.bars}
+                root.beforeRail={appearance:options.appearance(),dynamic:options.dynamicColors,bars:options.bars,pins:options.dockPinChanges}
                 options.useAppearance(preset.data)
                 options.dynamicColors=false
                 options.dockSize=39
@@ -204,6 +228,7 @@
             if (key === "rail-off") {
                 options.useAppearance(root.beforeRail.appearance)
                 options.bars=root.beforeRail.bars
+                options.dockPinChanges=root.beforeRail.pins
                 options.dynamicColors=root.beforeRail.dynamic
                 root.beforeRail=null
                 return true
@@ -255,7 +280,9 @@
             if (key === "dismiss") { desktop.dismiss(); root.expanded = false; return true }
             if (key === "escape") return events.keyClick(Qt.Key_Escape,Qt.NoModifier,5)
             const [op, name] = key.split("/")
-            const obj = root.probeButton(root.testBar, name) || root.probeButton(body, name)
+            const dockMenu=root.probeButton(root.testDock,"dock-actions")?.item
+            const obj = root.probeButton(root.testBar, name) || root.probeButton(body, name) ||
+                root.probeButton(root.testDock,name) || root.probeButton(dockMenu?.contentItem,name)
             if (!obj?.enabled || obj.width < 2 || obj.height < 2) return false
             const x = Math.floor(obj.width/2), y = Math.floor(obj.height/2)
             if (op === "press") return events.mousePress(obj,x,y,Qt.LeftButton,Qt.NoModifier,5)

@@ -104,7 +104,7 @@ Item {
         return n>1048576?I18n.number(n/1048576,1)+" MB/s":Math.round(n/1024)+" KB/s"
     }
     function percent(v:real):string {return v<0?"–":Math.round(v)+"%"}
-    readonly property var modules: prefs.bars[prefs.deckStyle]
+    readonly property var modules: prefs.barGroups ?? prefs.bars[prefs.deckStyle]
     readonly property int screenGap: Math.max(frame, prefs.barScreenGap ?? Looks.barGaps(prefs).barScreenGap)
     implicitHeight: vertical ? 0 : h + screenGap
     implicitWidth: vertical ? h + screenGap : 0

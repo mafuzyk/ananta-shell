@@ -461,3 +461,29 @@ function layout(input) {
         items: items
     }
 }
+
+// A built-in shortcut and a running window can represent the same desktop file.
+function pinKey(pin) {
+    return pin.entry?.id ? "app:" + pin.entry.id : pin.id
+}
+
+function pinChange(changes, pin, keep) {
+    const key = pinKey(pin)
+    const added = list(changes?.added).filter(id => id !== key)
+    const removed = list(changes?.removed).filter(id => id !== key)
+    if (keep) added.push(key)
+    else removed.push(key)
+    return {added, removed}
+}
+
+function withPins(base, changes, resolve) {
+    if (!changes?.added?.length && !changes?.removed?.length) return base
+    const removed = list(changes.removed)
+    const result = base.filter(item => !removed.includes(pinKey(item)))
+    for (const key of list(changes.added)) {
+        if (result.some(item => pinKey(item) === key)) continue
+        const item = resolve(key)
+        if (item && !item.missing) result.push(item)
+    }
+    return result
+}

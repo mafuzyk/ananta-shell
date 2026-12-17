@@ -574,3 +574,19 @@ test("fixed reservation equals the resting panel on every edge", () => {
         }
     }
 })
+
+test("Pin changes survive theme changes and match desktop IDs without mutating favorites",()=>{
+    const browser={id:"browser",entry:{id:"firefox"}}
+    const firefox={id:"app:firefox",entry:{id:"firefox"}}
+    const base=[browser,{id:"settings"}]
+    const resolve=id=>id===firefox.id ? firefox : {id,missing:true}
+    const removed=dock.pinChange({},browser,false)
+    assert.deepEqual(plain(dock.withPins(base,removed,resolve)),[{id:"settings"}])
+    assert.equal(dock.withPins([firefox],removed,resolve).length,0)
+    const back=dock.pinChange(removed,firefox,true)
+    assert.equal(dock.withPins(base,back,resolve).length,2)
+    assert.deepEqual(plain(dock.withPins([],back,resolve)),[firefox])
+    assert.equal(dock.withPins([],dock.pinChange(back,browser,false),resolve).length,0)
+    assert.equal(base.length,2)
+    assert.deepEqual(plain(dock.withPins([],{added:["app:gone"]},resolve)),[])
+})

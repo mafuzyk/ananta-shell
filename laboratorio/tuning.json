@@ -24,7 +24,7 @@
     {"id":"clockClick","title":"Ao clicar","en":"On click","value":"agenda","choices":[["agenda","Calendário","Calendar"],["notices","Notificações","Notifications"],["dashboard","Dashboard","Dashboard"],["controls","Controles","Controls"]]}
   ]},
   {"id":"tray","icon":"apps","title":"Bandeja","en":"System tray", "fields": [
-    {"id":"trayEnabled","title":"Ativar a bandeja de aplicativos","en":"Enable system tray","value":false,"local":true,"tip":"Adicione Bandeja à barra. A ativação vale só neste computador.","hint":"Add System tray to the bar. Activation only applies on this computer."},
+    {"id":"trayEnabled","title":"Ativar a bandeja de aplicativos","en":"Enable system tray","value":false,"local":true,"tip":"Mostra os ícones na barra de todos os temas. Mova a bandeja no editor da barra.","hint":"Show app icons on every theme’s bar. Move the tray in the bar editor."},
     {"id":"trayLimit","title":"Ícones antes de agrupar","en":"Icons before grouping","value":5,"min":1,"max":12,"unit":"","step":1},
     {"id":"trayIconSize","title":"Tamanho dos ícones","en":"Icon size","value":18,"min":12,"max":32,"unit":" px","step":1},
     {"id":"trayMono","title":"Usar uma só cor","en":"Monochrome icons","value":false},

@@ -50,7 +50,8 @@ Item {
     property int scrollOffset:0
     property int hoverIndex:-1
     property int frameHover:-1
-    readonly property var pins:{
+    readonly property var pins:DockRules.withPins(basePins,prefs.dockPinChanges,key=>prefs.resolve(key))
+    readonly property var basePins:{
         const refresh = prefs?.entries?.length ?? 0
         if (style==="cards") return DockRules.pinList(prefs.menu || [])
         const keys = DockRules.stripKeys(prefs,style)
@@ -127,7 +128,7 @@ Item {
     readonly property real panelHeight:Math.max(1,geometry.panel.height)
     readonly property bool canScrollBack:frame.scrollable && frame.before>0
     readonly property bool canScrollForward:frame.scrollable && frame.after>0
-    readonly property bool raised:!automatic || hovering.hovered || closing.running
+    readonly property bool raised:actions.active || !automatic || hovering.hovered || closing.running
     readonly property var target:hit
     implicitWidth:Math.ceil(panelWidth)
     implicitHeight:Math.ceil(panelHeight)
@@ -221,6 +222,11 @@ Item {
         }
     }
 
+    DockActions {
+        id:actions
+        objectName:"dock-actions"
+        host:dock.host;theme:dock.theme;edge:dock.edge;output:dock.output;pins:dock.pins
+    }
     component ShortcutItem:Controls.AbstractButton {
         id:btn
         required property var row
@@ -272,6 +278,14 @@ Item {
             } else {
                 dock.leaveItem(index)
                 dockTip.hide(btn)
+            }
+        }
+        MouseArea {
+            anchors.fill:parent
+            acceptedButtons:Qt.RightButton
+            onClicked:{
+                dockTip.hide(btn)
+                actions.open(btn,btn.kind==="pin" ? btn.app : null,btn.kind==="window" ? btn.entry : null)
             }
         }
         Accessible.name:label

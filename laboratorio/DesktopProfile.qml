@@ -151,7 +151,8 @@ Scope {
     property string identityBox:"compact"
     readonly property var extraWidgets: Looks.extraWidgets(setup)
     readonly property bool anyWidget: extraWidgets.length>0 || Object.keys(Looks.widgetInfo).some(k=>prefs[Looks.widgetInfo[k][1]])
-    readonly property var enabledKeys: bars[deckStyle].reduce((a,b)=>a.concat(b),[])
+    readonly property var barGroups: Looks.barWithTray(bars[deckStyle],setup.trayEnabled)
+    readonly property var enabledKeys: barGroups.reduce((a,b)=>a.concat(b),[])
     readonly property bool showMetrics: (widgetsVisible && (widgetStats || (widgetIdentity && identityBox!=="compact") ||
         extraWidgets.some(item=>item.action==="system"))) ||
         (barVisible && enabledKeys.some(k=>["traffic","system","ram","cpu","temperature","storage"].includes(k)))
@@ -174,6 +175,20 @@ Scope {
     property string dockStyle: "cards"
     property string dockLayout: "compact"
     property string dockEdge: "auto"
+    // Local dock pin overrides, never imported with a shared appearance.
+    property var dockPinChanges: ({added:[], removed:[]})
+    function validDockPinKey(key:var):bool {
+        if (typeof key!=="string" || !key.length || key.length>256 || /[\s\x00-\x1f\x7f]/.test(key)) return false
+        return key.startsWith("app:") ? key.length>4 : builtin.some(item=>item.id===key)
+    }
+    function readDockPins(value:var):var {
+        const empty={added:[], removed:[]}
+        if (!value || typeof value!=="object" || Array.isArray(value) ||
+                Object.keys(value).some(name=>name!=="added" && name!=="removed") ||
+                !["added","removed"].every(side=>Array.isArray(value[side]) && value[side].length<=256 &&
+                    value[side].every(validDockPinKey))) return empty
+        return {added:value.added.slice(), removed:value.removed.slice()}
+    }
     readonly property string dockSide: dockEdge === "auto" ? (barEdge === "bottom" ? "top" : "bottom") : dockEdge
     readonly property bool dockVertical: dockSide === "left" || dockSide === "right"
     readonly property int dockWidth: DockRules.restingDepth(dockSize, DockRules.settings(setup, prefs))
@@ -579,12 +594,13 @@ Scope {
     property var bars: JSON.parse(JSON.stringify(initialBars))
     function assignBar(action: string, zone: int, at: int): void {
         const next = JSON.parse(JSON.stringify(bars))
-        const model = next[deckStyle].map(a=>a.filter(k=>k!==action))
+        const model = barGroups.map(a=>a.filter(k=>k!==action))
         if(zone>=0 && zone<3) model[zone].splice(at>=0?at:model[zone].length,0,action)
         if (!model.some(z=>z.length)) return
         next[deckStyle] = model
         bars = next
-        save()
+        if (action==="tray" && zone<0 && setup.trayEnabled) setTune("trayEnabled",false)
+        else save()
     }
     property bool barVisible: true
     property bool widgetsVisible: true
@@ -705,7 +721,7 @@ Scope {
         return Looks.copy(Object.assign(appearance(),{
             notes, wellnessLog, trailBest, doNotDisturb, deviceOptions, showThumbnails, rememberPreviews, welcomeSeen, language, dynamicColors, lockWeather, lockMedia, worldZones,
             avatarPath, portraitPath, presetPhotos, barGapBeforeConcave, launcherIconPath, includeBackdrop, includeZones,
-            slots, reduceMotion, todos, city, forecast, bars,
+            dockPinChanges, slots, reduceMotion, todos, city, forecast, bars,
             folder, recent, lookId, customLooks,
             wallpaper:host.activePath, scheme:host.selectedScheme, follow:host.follow, oled:host.paletteOled, colors:host.palette
         }))
@@ -732,6 +748,7 @@ Scope {
                 && p.barGapBeforeConcave>=0 && p.barGapBeforeConcave<=64 ? p.barGapBeforeConcave : -1
             presetPhotos = p.presetPhotos && typeof p.presetPhotos==="object" && !Array.isArray(p.presetPhotos)
                 ? p.presetPhotos : {}
+            dockPinChanges = readDockPins(p.dockPinChanges)
             customLooks=Looks.customData(p.customLooks,moduleIds,tuneIndex)
             if (p.lookId==="profile" || looks.some(l=>l.id===p.lookId) || (typeof p.lookId==="string" && /^(web|end4):/.test(p.lookId))) lookId=p.lookId
             if (typeof p.lockMedia==="boolean") lockMedia=p.lockMedia

@@ -1,6 +1,10 @@
 // Portuguese source strings are the fallback. This catalog contains shell copy,
 // not app names, notification bodies, user-entered text or serialized options.
 const en = {
+    "Não foi possível alterar os itens fixados.": "Could not change pinned items.",
+    "Fixar no dock": "Pin to dock",
+    "Desafixar do dock": "Unpin from dock",
+    "Fixar outro aplicativo…": "Pin another app…",
     "Atualizar a Ananta": "Update Ananta",
     "Voltar à versão anterior?": "Restore the previous version?",
     "Usar esta versão no próximo login?": "Use this version at next login?",

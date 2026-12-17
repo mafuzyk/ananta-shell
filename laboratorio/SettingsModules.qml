@@ -13,7 +13,7 @@ Item {
     readonly property var skin: view.skin
     readonly property var host: view.host
     readonly property var prefs: view.prefs
-    readonly property var zones: prefs.bars[prefs.deckStyle]
+    readonly property var zones: prefs.barGroups
     readonly property bool verticalBar: prefs.vertical
     readonly property var zoneNames: verticalBar
         ? [I18n.t("Topo"), I18n.t("Centro"), I18n.t("Base")]

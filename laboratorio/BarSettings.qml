@@ -10,7 +10,7 @@ Item {
     required property var theme
     required property var prefs
     readonly property var host: theme.model
-    readonly property var zones: prefs.bars[prefs.deckStyle]
+    readonly property var zones: prefs.barGroups
     readonly property var names: prefs.vertical ? [I18n.t("Topo"),I18n.t("Centro"),I18n.t("Base")] : [I18n.t("Esquerda"),I18n.t("Centro"),I18n.t("Direita")]
     readonly property var presets: [I18n.t("Clássica"),I18n.t("Pulso"),I18n.t("Foco")]
     readonly property var ink: theme.ink

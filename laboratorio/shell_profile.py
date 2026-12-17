@@ -182,6 +182,16 @@ WIDGET_KEYS = {
     "trail", "video", "forge", "metricCpu", "metricRam", "metricTemp", "metricDisk", "metricBattery", "metricUptime", "metricWellbeing", "metricNetwork",
 }
 
+# Keep in sync with DesktopProfile.builtin (validated in test_shell_profile.py).
+DOCK_BUILTIN_KEYS = frozenset({
+    "apps", "trash", "capture", "updates", "privacy", "timer", "eyedropper", "wellbeing",
+    "notepad", "power-menu", "trail", "record-screen", "clipboard", "display", "notices",
+    "agenda", "now", "notes", "lock", "wallpaper", "dashboard", "settings", "windows",
+    "customize", "keys", "files", "terminal", "media", "games", "editor", "code",
+    "browser", "chat", "calc", "images", "blank",
+})
+DOCK_PIN_LIMIT = 256
+
 SCHEMES = {
     "tonal-spot", "expressive", "vibrant", "fidelity", "content", "rainbow", "neutral",
     "fruit-salad", "monochrome",
@@ -883,7 +893,7 @@ APPEARANCE_KEYS = {*CHOICES, *RANGES, *FLAGS, *EXTRA_FLAGS,
                    "count", "dashOrder", "positions", "groups", "bars", "tuning"}
 SHELL_UNDO_KEYS = (APPEARANCE_KEYS - PRIVATE_VISIBILITY_FLAGS) | BACKDROP_KEYS | {"lookId"}
 LOCAL_WRITABLE_KEYS = APPEARANCE_KEYS | BACKDROP_KEYS | set(PERSONAL_KEYS) | {
-    "lookId", "welcomeSeen", "language", "barGapBeforeConcave", "presetPhotos",
+    "lookId", "welcomeSeen", "language", "barGapBeforeConcave", "presetPhotos", "dockPinChanges",
 }
 
 
@@ -971,7 +981,29 @@ def _valid_activity(log) -> bool:
     return True
 
 
+def _valid_dock_pin_key(key) -> bool:
+    if not isinstance(key, str) or not 0 < len(key) <= 256:
+        return False
+    if any(char.isspace() or ord(char) < 0x20 or ord(char) == 0x7f for char in key):
+        return False
+    if key.startswith("app:"):
+        return len(key) > 4
+    return key in DOCK_BUILTIN_KEYS
+
+
+def _valid_dock_pins(value) -> bool:
+    if not isinstance(value, dict) or set(value) != {"added", "removed"}:
+        return False
+    return all(
+        isinstance(value[side], list) and len(value[side]) <= DOCK_PIN_LIMIT
+        and all(_valid_dock_pin_key(key) for key in value[side])
+        for side in ("added", "removed")
+    )
+
+
 def _valid_local_value(key: str, value) -> bool:
+    if key == "dockPinChanges":
+        return _valid_dock_pins(value)
     if key == "barGapBeforeConcave":
         return type(value) is int and -1 <= value <= 64
     if key == "presetPhotos":

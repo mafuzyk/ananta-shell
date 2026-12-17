@@ -558,3 +558,18 @@ test("dynamicColors vence qualquer preset fixo e segue o papel de parede",()=>{
         assert.deepEqual(local(looks.clean(record.data, ids)), local(record.data))
     }
 })
+
+test("A local tray survives every system layout without changing the preset", () => {
+    for (const groups of [...bars,...looks.systems.map(s=>looks.systemLook(s,paths,bars).data.groups)]) {
+        const before=local(groups)
+        const shown=looks.barWithTray(groups,true)
+        assert.equal(shown.flat().filter(x=>x==="tray").length,1)
+        if (shown[2].includes("controls")) assert.equal(shown[2].indexOf("tray")+1,shown[2].indexOf("controls"))
+        assert.deepEqual(local(looks.barWithTray(shown,true)),local(shown))
+        assert.deepEqual(local(looks.barWithTray(groups,false)),before)
+        assert.deepEqual(local(groups),before)
+    }
+    const moved=[["tray"],[],["controls"]]
+    assert.equal(looks.barWithTray(moved,true),moved)
+    assert.deepEqual(local(looks.barWithTray([[],[],["agenda"]],true)),[[],[],["agenda","tray"]])
+})

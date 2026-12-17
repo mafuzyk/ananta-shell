@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import Quickshell
+import "DockRules.js" as DockRules
 import "DockWindows.js" as DockWindows
 
 // One task model for bottom panels, the vertical dock and the glass dock.
@@ -39,8 +40,14 @@ Item {
         if (!populate) return []
         const refresh = prefs.entries.length
         const keys = prefs.useFavorites ? prefs.slots.slice(0,prefs.count) : defaults
-        return keys.filter(k => k !== "blank" && k !== "trash")
+        const base=keys.filter(k => k !== "blank" && k !== "trash")
             .map(k => prefs.resolve(k)).filter(p => !p.missing || prefs.useFavorites)
+        return DockRules.withPins(base,prefs.dockPinChanges,key=>prefs.resolve(key))
+    }
+    DockActions {
+        id:actions
+        objectName:"strip-actions"
+        host:strip.host;theme:strip.theme;edge:strip.prefs.barEdge;output:strip.output;pins:strip.pinned
     }
     readonly property var unpinned: populate && prefs.dockRunning ? strip.currentWindows.filter(w => w &&
         !pinned.some(p=>strip.same(p,w)) && (host.desktopMode || w.appId!=="org.quickshell")) : []
@@ -137,6 +144,14 @@ Item {
                     }
                 }
                 onPressed: stripTip.hide(button)
+                MouseArea {
+                    anchors.fill:parent
+                    acceptedButtons:Qt.RightButton
+                    onClicked:{
+                        stripTip.hide(button)
+                        actions.open(button,button.trash ? null : button.pin,button.trash ? null : button.entry)
+                    }
+                }
                 onClicked: {
                     if (!siblings.length) {
                         if (pin) strip.tools.fromScreen(pin.id,strip.output)

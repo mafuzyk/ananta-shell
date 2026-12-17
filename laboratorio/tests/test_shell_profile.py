@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -437,6 +438,71 @@ class ShellProfileTests(unittest.TestCase):
         plan = sp.inspect_profile(str(profile))
         self.assertEqual({row["key"] for row in plan["diff"]}, {"dynamicColors", "follow"})
         self.assertTrue(plan["effectiveBackdrop"]["follow"])
+
+    def test_dock_pin_changes_are_local_and_never_travel_with_profiles(self):
+        self._seed_shell()
+        empty = {"added": [], "removed": []}
+        pins = {"added": ["app:org.kde.dolphin", "terminal"], "removed": ["files"]}
+        self.assertTrue(sp._valid_local_value("dockPinChanges", empty))
+        self.assertTrue(sp._valid_local_value("dockPinChanges", pins))
+        self.assertNotIn("dockPinChanges", sp._clean_shell_section({"dockPinChanges": pins}))
+        self.assertNotIn("dockPinChanges", sp._portable_shell_section({"dockPinChanges": pins}))
+        invalid = (
+            None, [], "terminal", {}, {"added": []}, {"added": [], "removed": [], "extra": []},
+            {"added": "terminal", "removed": []}, {"added": [], "removed": {}},
+            {"added": [1], "removed": []}, {"added": [""], "removed": []},
+            {"added": ["app:"], "removed": []}, {"added": ["nao-existe"], "removed": []},
+            {"added": ["terminal terminal"], "removed": []}, {"added": ["terminal\n"], "removed": []},
+            {"added": ["app:" + "x" * 300], "removed": []},
+            {"added": ["terminal"] * 257, "removed": []},
+        )
+        for bad in invalid:
+            self.assertFalse(sp._valid_local_value("dockPinChanges", bad), bad)
+            with self.assertRaises(sp.ProfileError, msg=str(bad)[:100]):
+                sp.save_local({"dockPinChanges": {"before": {"present": False},
+                                                  "after": {"present": True, "value": bad}}})
+        def persist(value):
+            return sp.save_local({"dockPinChanges": {
+                "before": {"present": False}, "after": {"present": True, "value": value},
+            }})
+        self.assertTrue(persist(empty)["ok"])
+        self.assertEqual(sp._read_shell_json()["dockPinChanges"], empty)
+        self.assertTrue(sp.save_local({"dockPinChanges": {
+            "before": {"present": True, "value": empty},
+            "after": {"present": True, "value": pins},
+        }})["ok"])
+        self.assertEqual(sp._read_shell_json()["dockPinChanges"], pins)
+        exported = Path(sp.export_profile("Pins", include_assets=False)["path"])
+        self.assertNotIn("dockPinChanges", exported.read_text())
+        self.assertNotIn("org.kde.dolphin", exported.read_text())
+        profile = self.root / "portable.json"
+        profile.write_text(json.dumps({
+            "format": sp.PROFILE_FORMAT, "version": 1,
+            "shell": {"barHeight": 57, "dockPinChanges": {"added": ["apps"], "removed": []}},
+        }))
+        sp.apply_profile(str(profile))
+        self.assertEqual(sp._read_shell_json()["dockPinChanges"], pins)
+        self.assertNotIn("dockPinChanges", sp.undo_path().read_text())
+        sp.undo_profile()
+        self.assertEqual(sp._read_shell_json()["dockPinChanges"], pins)
+        proc = subprocess.run(
+            [sys.executable, "-B", str(SCRIPT), "-"],
+            input=json.dumps({"op": "saveLocal", "changes": {"dockPinChanges": {
+                "before": {"present": True, "value": pins},
+                "after": {"present": True, "value": empty},
+            }}}) + "\n",
+            capture_output=True, text=True, env=os.environ.copy(), timeout=30,
+        )
+        self.assertTrue(json.loads(proc.stdout)["changed"])
+        self.assertEqual(sp._read_shell_json()["dockPinChanges"], empty)
+
+    def test_dock_pin_builtins_match_desktop_profile(self):
+        qml = (LAB / "DesktopProfile.qml").read_text(encoding="utf-8")
+        block = qml.split("readonly property var builtin: [", 1)[1].split("\n    ]", 1)[0]
+        self.assertEqual(set(re.findall(r'\{id:"([^"]+)"', block)), set(sp.DOCK_BUILTIN_KEYS))
+        self.assertIn("property var dockPinChanges: ({added:[], removed:[]})", qml)
+        self.assertIn("dockPinChanges = readDockPins(p.dockPinChanges)", qml)
+        self.assertIn("dockPinChanges, slots,", qml)
 
     def test_export_identifies_the_base_without_exposing_local_names(self):
         self._seed_shell({"lookId":"system:windows"})

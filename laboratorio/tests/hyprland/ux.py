@@ -15,6 +15,36 @@ def tray_click(g, stack, child, pos):
     return click
 
 
+def preset_tray(g, shell, output, event, state):
+    for theme in ("material","plasma","windows","macos","ubuntu"):
+        event("preset-"+theme)
+        g.until("bandeja em "+theme, shell, lambda:state()["hasMenu"])
+        event("right/tray-item-0")
+        g.until("menu em "+theme, shell, lambda:state()["trayRows"] == 8)
+        event("escape")
+    event("disable-tray")
+    g.require(not state()["tray"], "A bandeja permanece ativa")
+    event("enable-tray")
+    g.until("bandeja após reativação",shell,lambda:state()["hasMenu"])
+    print("[ok] Bandeja SNI em cinco temas, menu, desativação e reativação.")
+    event("right/dock-item-pin:settings")
+    event("left/dock-toggle-pin")
+    event("dock-unpinned")
+    event("right/dock-item-menu")
+    event("left/dock-add-pin")
+    event("search-pin")
+    event("left/dock-pick-settings")
+    event("dock-restored")
+    if state()["hasApps"]:
+        event("right/dock-item-menu")
+        event("left/dock-add-pin")
+        event("search-app")
+        event("dock-accept")
+        event("dock-added")
+        print("[ok] Fixar aplicativo por busca e Enter.")
+    print("[ok] Clique direito, desafixar e restaurar na dock Ubuntu.")
+
+
 def frame_layout(g, stack, shell, output, state, event, select, calls):
     """Check actual exclusive zones, client geometry and both levels of the flyout."""
     def dock_layer():
@@ -525,6 +555,9 @@ def run(g, stack, instance, output, child):
             g.require(state()["tuning"] and not state()["tuningQuery"], "Esc não limpou o filtro.")
             event("dismiss")
         print("[ok] Edição e colagem de texto, busca do lançador, atrasos e Esc no Material e Breeze.")
+        event("rail-on")
+        preset_tray(g,shell,output,event,state)
+        event("rail-off")
         frame_layout(g, stack, shell, output, state, event, select, calls)
         for skin in ("yaru","fluent","apple","breeze","material"):
             for tone in ("dark","light"):

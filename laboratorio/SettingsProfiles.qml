@@ -27,7 +27,8 @@ Item {
         if (!profile) return prefs
         const s = profile.effectiveShell || {}
         const edge = s.dockEdge === "auto" ? (s.barEdge === "bottom" ? "top" : "bottom") : s.dockEdge
-        return Object.assign({}, s, {dockSide:edge, dockVertical:["left","right"].includes(edge)})
+        const layout = s.dockLayout === "bar" ? "bar" : "compact"
+        return Object.assign({}, s, {dockLayout:layout, dockSide:edge, dockVertical:["left","right"].includes(edge)})
     }
     readonly property string wallpaper: profile?.effectiveBackdrop?.wallpaper || host.activePath
     readonly property color tint: profile?.effectiveBackdrop?.colors?.primary || skin.accent

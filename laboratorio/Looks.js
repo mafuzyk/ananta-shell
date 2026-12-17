@@ -21,6 +21,7 @@ const choices = {
     calendarTheme: ["auto","material","breeze","fluent","apple","yaru"],
     controlsTheme: ["material","breeze","fluent","apple","yaru"],
     dockStyle: ["cards","glass","rail"],
+    dockLayout: ["compact","bar"],
     dockEdge: ["auto","top","bottom","left","right"],
     desktopIcon: ["off","home","trash"],
     dockMode: ["off","hover","fixed"],
@@ -158,7 +159,7 @@ function factory(n, initialBars) {
         wallpaperTheme:"auto",dashboardTheme:"auto",
         lockTheme:"auto",notificationsTheme:"auto",switcherTheme:"auto",notificationPlace:"auto",showBanners:true,
         animationSpeed:100,settingsTheme:"auto",settingsTone:"auto",settingsAccent:"auto",settingsDensity:"normal",
-        useFavorites:false,barTheme:"material",calendarTheme:"auto",controlsTheme:"material",dockStyle:"cards",dockEdge:"auto",desktopIcon:"off",
+        useFavorites:false,barTheme:"material",calendarTheme:"auto",controlsTheme:"material",dockStyle:"cards",dockLayout:"compact",dockEdge:"auto",desktopIcon:"off",
         barEdge:"top", barStyle:"islands", spaceStyle:"dots", launcherMode:"radial", overviewGrid:"5x2", launcherIcon:"auto", launcherIconTint:true,
         dockMode:"off", panelPlace:"top", panelTone:"dark", panelCurve:"round",
         controlPlace:"auto", fontMode:"flex", clockFace:"stack", widgetLayout:"sides",
@@ -307,6 +308,12 @@ function barGaps(p) {
         barScreenGap: gap(p.barScreenGap, attached ? 0 : margin),
         barWindowGap: gap(p.barWindowGap, attached ? 2*margin : margin)
     }
+}
+// Older profiles never recorded a dock length. Only the Ubuntu preset
+// with its original rail opts in. An explicit choice always wins.
+function dockLayout(p) {
+    if (choices.dockLayout.includes(p.dockLayout)) return p.dockLayout
+    return p.lookId==="system:ubuntu" && p.barTheme==="yaru" && p.dockStyle==="rail" ? "bar" : "compact"
 }
 function snapshot(prefs) {
     const o = {}
@@ -536,6 +543,13 @@ function barSkinColors(skin, clear, dim) {
     const surface = ({apple:"#141417",yaru:"#131313",fluent:dark?"#202329":"#deebfa",breeze:dark?"#24282b":"#f0f2f5"})[skin] || "#191922"
     const accent = ({apple:"#a9c8ff",yaru:"#ffab82",fluent:dark?"#60cdff":"#0067c0",breeze:dark?"#6ac6ff":"#116ea9"})[skin] || "#c5baff"
     return {dark, surface, accent, ink:dark?"#ffffff":skin==="fluent"?"#141923":"#202429"}
+}
+// The native bar and the Ubuntu rail share the same effective QML color.
+function barSurface(prefs, theme) {
+    const skin = prefs.barColors
+    const base = prefs.setup?.bgColor || skin.surface
+    const color = prefs.dynamicColors ? Qt.tint(base, Qt.alpha(theme.base, skin.dark ? .28 : .13)) : base
+    return Qt.alpha(color, prefs.barAlpha / 100)
 }
 // Client-provided app IDs are icon *names*, never image paths.
 function iconKey(value) {
@@ -806,7 +820,7 @@ var systems = [
         options:{barHeight:29,barAlpha:20,dockMode:"fixed",dockStyle:"glass",dockSize:53,dockEdge:"bottom",
             panelPlace:"center",launcherMode:"launchpad",groups:[["menu","active","menubar"],[],["search","controls","agenda"]]}},
     {key:"ubuntu",name:"Ubuntu 24.04",note:"Painel GNOME e dock lateral",icon:"view_sidebar",theme:"yaru",
-        options:{barHeight:32,barAlpha:100,dockMode:"fixed",dockStyle:"rail",dockSize:48,dockEdge:"left",
+        options:{barHeight:32,barAlpha:100,dockMode:"fixed",dockStyle:"rail",dockLayout:"bar",dockSize:48,dockEdge:"left",
             launcherMode:"overview",desktopIcon:"home",groups:[["spaces"],["agenda"],["controls"]]}}
 ]
 function systemLook(item, files, initialBars) {

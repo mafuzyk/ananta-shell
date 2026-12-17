@@ -4,6 +4,7 @@ import QtQuick.Controls as Controls
 import Quickshell
 import "DockRules.js" as DockRules
 import "DockWindows.js" as DockWindows
+import "Looks.js" as Looks
 
 // One dock surface for every style (cards, glass, rail), all four edges and
 // the optional toolbar. All decisions (settings, grouping, scroll window,
@@ -30,6 +31,9 @@ Item {
     readonly property bool vertical:DockRules.vertical(edge)
     readonly property bool atTop:edge==="top"
     readonly property string style:prefs.dockStyle==="glass" || prefs.dockStyle==="rail" ? prefs.dockStyle : "cards"
+    readonly property bool fullBar:prefs.dockLayout==="bar"
+    readonly property bool pinMenu:fullBar && style==="rail"
+    readonly property bool ubuntu:style==="rail" && prefs.barTheme==="yaru"
     readonly property string skin:style==="glass" ? "apple" : style==="rail" ? "yaru" : "fluent"
     readonly property bool automatic:prefs.dockMode==="hover"
     readonly property real size:Number(prefs.dockSize ?? 48)>0 ? Number(prefs.dockSize) : 48
@@ -71,27 +75,34 @@ Item {
             launcher:style==="cards",
             menu:style==="rail"
         }
-        if (style==="glass") {
+        if (style==="glass" || (pinMenu && ubuntu)) {
             const resolve = prefs?.resolve
             opts.trash = typeof resolve==="function" ? resolve("trash") : {id:"trash",name:I18n.t("Lixeira"),symbol:"delete"}
         }
         return DockRules.buildItems(pins,windows,opts)
     }
-    readonly property var frame:DockRules.frame({
+    // Give Ubuntu tiles a larger click target without rescaling the artwork.
+    readonly property real tilePad:pinMenu && ubuntu ? Math.min(6,cfg.padding) : 0
+    readonly property var metrics:({
         total:allItems.length,
         offset:scrollOffset,
         limit:cfg.limit,
         scroll:cfg.scroll,
-        available:limit,
+        available:Math.max(1,limit),
         size:size,
-        spacing:cfg.spacing,
+        spacing:cfg.spacing+2*tilePad,
         padding:cfg.padding,
+        indicators:cfg.indicators,
+        pinEnd:pinMenu,
         magnify:cfg.magnify,
-        controls:40
+        controls:fullBar ? 48 : 40
     })
+    readonly property var frame:fullBar ? DockRules.barFrame(metrics) : DockRules.frame(metrics)
     readonly property var visibleItems:{
         const start = frame.start, count = frame.count
-        return allItems.slice(start,start+count)
+        const items = allItems.slice(start,start+count)
+        if (pinMenu) items.push(allItems[allItems.length-1])
+        return items
     }
     readonly property int activeLocal:{
         if (!cfg.focusRunning || !cfg.indicators) return -1
@@ -99,22 +110,19 @@ Item {
             if (visibleItems[i] && visibleItems[i].active) return i
         return -1
     }
-    readonly property var geometry:DockRules.layout({
+    readonly property int controlSpace:frame.overflow ? (fullBar ? 24 : 18) : 0
+    readonly property var geometry:DockRules.layout(Object.assign({},metrics,{
         count:visibleItems.length,
-        size:size,
-        spacing:cfg.spacing,
-        padding:cfg.padding,
+        extent:fullBar ? metrics.available : 0,
         edge:edge,
-        magnify:cfg.magnify,
         hover:frameHover,
         cascade:cfg.cascade,
-        indicators:cfg.indicators,
         fit:frame.fit,
         active:activeLocal,
-        lead:frame.overflow ? 18 : 0,
-        trail:frame.overflow ? 18 : 0
-    })
-    readonly property var visualScales:DockRules.magnification(visibleItems.length,hoverIndex,cfg.magnify,cfg.cascade)
+        lead:controlSpace,
+        trail:controlSpace
+    }))
+    readonly property var visualScales:DockRules.magnification(visibleItems.length,hoverIndex,cfg.magnify,cfg.cascade,pinMenu)
     readonly property real panelWidth:Math.max(1,geometry.panel.width)
     readonly property real panelHeight:Math.max(1,geometry.panel.height)
     readonly property bool canScrollBack:frame.scrollable && frame.before>0
@@ -249,10 +257,11 @@ Item {
         readonly property color activeColor:btn.hovered ? dock.theme.accent : dock.theme.ink
         readonly property real visualScale:dock.visualScales[index] ?? 1
         property var requestedWindow:null
-        x:geo ? geo.base.x : 0
-        y:geo ? geo.base.y : 0
-        width:geo ? geo.base.width : Math.max(1,dock.geometry.size)
-        height:geo ? geo.base.height : Math.max(1,dock.geometry.size)
+        readonly property real pad:dock.tilePad*dock.frame.fit
+        x:geo ? geo.base.x-pad : 0
+        y:geo ? geo.base.y-pad : 0
+        width:geo ? geo.base.width+2*pad : Math.max(1,dock.geometry.size)
+        height:geo ? geo.base.height+2*pad : Math.max(1,dock.geometry.size)
         visible:!!geo
         hoverEnabled:true
         onHoveredChanged:{
@@ -372,7 +381,7 @@ Item {
         id:scrollBtn
         property string glyph:"chevron_right"
         property string label:""
-        width:22;height:22
+        width:22*dock.frame.fit;height:width
         hoverEnabled:true
         Accessible.name:label
         onPressed:dockTip.hide(scrollBtn)
@@ -382,7 +391,7 @@ Item {
         }
         contentItem:Text {
             text:scrollBtn.glyph
-            font.family:dock.theme.symbolFamily;font.pixelSize:16;font.features:({"liga":1})
+            font.family:dock.theme.symbolFamily;font.pixelSize:16*dock.frame.fit;font.features:({"liga":1})
             color:dock.theme.ink;opacity:.84
             horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
         }
@@ -390,13 +399,18 @@ Item {
 
     Rectangle {
         id:surface
+        objectName:"dock-surface"
         width:dock.panelWidth;height:dock.panelHeight
         x:(parent.width-width)/2
         y:(parent.height-height)/2
-        radius:dock.style==="cards" ? Math.min((dock.theme.curve ?? 16)+4,Math.min(width,height)/2) :
+        radius:dock.fullBar ? 0 : dock.style==="cards" ? Math.min((dock.theme.curve ?? 16)+4,Math.min(width,height)/2) :
             dock.style==="glass" ? Math.min(26,Math.min(width,height)*.31) : 0
         color:{
             if (!dock.cfg.background) return "transparent"
+            if (dock.ubuntu) {
+                const bar = Looks.barSurface(dock.prefs,dock.theme)
+                return Qt.alpha(bar,dock.surfaceAlpha(bar.a))
+            }
             if (dock.style==="rail") return Qt.rgba(.157,.141,.161,dock.surfaceAlpha(.863))
             if (dock.style==="glass") return Qt.rgba(.706,.718,.741,dock.surfaceAlpha(.553))
             return Qt.alpha(dock.theme.panelColor,dock.surfaceAlpha((dock.prefs.panelAlpha ?? 100)/100))
@@ -427,6 +441,17 @@ Item {
             }
         }
         MouseArea {anchors.fill:parent}
+
+        Rectangle {
+            readonly property int slot:dock.frame.count-1
+            readonly property var trash:dock.geometry.items[slot]
+            visible:dock.pinMenu && dock.ubuntu && slot>0 && dock.visibleItems[slot]?.kind==="trash" && dock.geometry.spacing>=3
+            x:dock.vertical ? (parent.width-width)/2 : (trash?.base.x || 0)-dock.geometry.spacing/2
+            y:dock.vertical ? (trash?.base.y || 0)-dock.geometry.spacing/2 : (parent.height-height)/2
+            width:dock.vertical ? dock.geometry.size : 1
+            height:dock.vertical ? 1 : dock.geometry.size
+            color:Qt.alpha(dock.prefs.barColors?.ink || dock.theme.ink,.16)
+        }
 
         Repeater {
             model:dock.visibleItems
@@ -471,18 +496,21 @@ Item {
 
         ScrollButton {
             visible:dock.canScrollBack
+            readonly property real inset:dock.fullBar ? dock.frame.fit : 2
             glyph:dock.vertical ? "expand_less" : "chevron_left"
             label:I18n.t("Itens anteriores")
-            x:dock.vertical ? (surface.width-width)/2 : 2
-            y:dock.vertical ? 2 : (surface.height-height)/2
+            x:dock.vertical ? (surface.width-width)/2 : inset
+            y:dock.vertical ? inset : (surface.height-height)/2
             onClicked:dock.scrollBy(-1)
         }
         ScrollButton {
             visible:dock.canScrollForward
+            readonly property real start:dock.fullBar ? dock.geometry.trailStart+dock.frame.fit :
+                (dock.vertical ? surface.height : surface.width)-width-2
             glyph:dock.vertical ? "expand_more" : "chevron_right"
             label:I18n.t("Próximos itens")
-            x:dock.vertical ? (surface.width-width)/2 : surface.width-width-2
-            y:dock.vertical ? surface.height-height-2 : (surface.height-height)/2
+            x:dock.vertical ? (surface.width-width)/2 : start
+            y:dock.vertical ? start : (surface.height-height)/2
             onClicked:dock.scrollBy(1)
         }
     }

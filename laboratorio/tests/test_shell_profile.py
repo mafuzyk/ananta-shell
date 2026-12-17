@@ -63,6 +63,12 @@ class ShellProfileTests(unittest.TestCase):
         shell["barVisible"] = False
         self.assertEqual(sp._summary_of(shell, None, {})["bar"], "Windows 11 · barra oculta")
 
+    def test_dock_layout_is_portable_and_independent_of_skin(self):
+        for layout in ("bar", "compact"):
+            fields = {"dockLayout": layout, "dockStyle": "rail", "dockSize": 39}
+            self.assertEqual(sp._portable_shell_section(fields), fields)
+        self.assertNotIn("dockLayout", sp._clean_shell_section({"dockLayout": "stretch"}))
+
     def _seed_shell(self, extra: dict | None = None) -> dict:
         data = {
             "version": 1,

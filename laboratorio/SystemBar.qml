@@ -32,10 +32,9 @@ Item {
     readonly property int pad:sourceBar.concave?0:setup.barPadding>=0?setup.barPadding:mac ? 12 : ubuntu ? 8 : win ? 7 : 4
     readonly property color groupFill:sourceBar.concave && sourceBar.frame ? sourceBar.plate : surface
     readonly property color ink:setup.fgColor || (sourceBar.concave ? Looks.fitAccent(skinColors.ink,groupFill,7) : skinColors.ink)
-    readonly property color baseSurface:setup.bgColor || skinColors.surface
     readonly property color nativeAccent:prefs.dynamicColors ? theme.dynamicAccent(!dark) : clear?"#ffffff":skinColors.accent
     readonly property color accent:setup.activeColor || (sourceBar.concave ? Looks.fitAccent(nativeAccent,groupFill) : nativeAccent)
-    readonly property color surface: Qt.alpha(prefs.dynamicColors ? Qt.tint(baseSurface, Qt.alpha(theme.base, dark ? .28 : .13)) : baseSurface, prefs.barAlpha/100)
+    readonly property color surface: Looks.barSurface(prefs,theme)
     readonly property var sink: tools.services?.sink || null
     readonly property string sound: !sink?.audio || sink.audio.muted ? "volume_off" : sink.audio.volume < .46 ? "volume_down" : "volume_up"
     readonly property string network: {

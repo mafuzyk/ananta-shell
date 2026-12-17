@@ -318,6 +318,14 @@ ShellRoot {
                     if (!full) return test.fail("missing full mode after error")
                     full.click()
                     if (!prefs.includeBackdrop) return test.fail("full mode ignored")
+                    looks.item.section=5
+                    break
+                }
+                case 10: {
+                    test.find(looks,"look-dockLayout-bar").click()
+                    if (prefs.dockLayout!=="bar") return test.fail("editor dock length")
+                    test.find(looks,"look-dockLayout-compact").click()
+                    if (prefs.dockLayout!=="compact") return test.fail("compact dock")
                     break
                 }
                 default:
@@ -413,6 +421,12 @@ ShellRoot {
                 prefs.reserveSpace=false
                 if (inner.enabled || !outer.enabled) return test.fail("overlay gap controls")
                 prefs.reserveSpace=true
+                const length=test.target("settings-choice-dockLayout")
+                if (!length) return test.fail("missing dock length")
+                length.activated(1)
+                if (prefs.dockLayout!=="bar") return test.fail("dock length")
+                length.activated(0)
+                if (prefs.dockLayout!=="compact") return test.fail("reset dock length")
                 test.shot("bar-gaps")
                 break
             }

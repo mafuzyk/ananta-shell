@@ -88,6 +88,7 @@ test("Quatro estilos de sistema com grupos, fundos, controles e lançadores pró
         const profile = looks.systemLook(item,paths,bars)
         const p = profile.data
         assert.equal(profile.id,"system:"+item.key)
+        assert.equal(p.dockLayout,item.key==="ubuntu"?"bar":"compact")
         assert.deepEqual([p.barTheme,p.barEdge,p.launcherMode,p.dockMode,p.desktopIcon],expected[item.key])
         assert.equal(p.barTheme,p.controlsTheme)
         for(const field of ["wallpaperTheme","dashboardTheme","settingsTheme","switcherTheme","notificationsTheme","calendarTheme","lockTheme"])
@@ -99,6 +100,19 @@ test("Quatro estilos de sistema com grupos, fundos, controles e lançadores pró
         assert.equal(p.widgetsVisible,false)
         assert.equal(looks.systemLook(item,{},bars).backdrop.wallpaper,"")
     }
+})
+test("Comprimento da dock sobrevive a perfis e só migra o Ubuntu original",()=>{
+    const old={lookId:"system:ubuntu",dockStyle:"rail",barTheme:"yaru",dockSize:39}
+    assert.equal(looks.dockLayout(old),"bar")
+    for (const override of [{lookId:"profile"},{barTheme:"apple"},{dockStyle:"cards"},{dockLayout:"compact"}])
+        assert.equal(looks.dockLayout({...old,...override}),"compact")
+    assert.equal(looks.dockLayout({dockLayout:"bar",dockStyle:"glass"}),"bar")
+    for (const dockLayout of ["compact","bar"]) {
+        const saved=looks.snapshot({...old,dockLayout,bars,deckStyle:0})
+        assert.equal(looks.clean(saved,ids).dockLayout,dockLayout)
+        assert.equal(saved.dockSize,39)
+    }
+    assert.equal(looks.clean({dockLayout:"unknown"},ids).dockLayout,undefined)
 })
 test("Modo automático segue a barra do estilo, sem anular um modo explícito",()=>{
     for(const s of looks.systems) {

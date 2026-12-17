@@ -250,7 +250,7 @@ function weightAt(distance, cascade) {
     return 0
 }
 
-function magnification(count, hover, percent, cascade) {
+function magnification(count, hover, percent, cascade, pinEnd) {
     const total = Math.max(0, Math.floor(Number(count) || 0))
     const peak = metric(percent, 100, 100, 180) / 100
     const on = cascade !== false
@@ -261,7 +261,8 @@ function magnification(count, hover, percent, cascade) {
             scales.push(1)
             continue
         }
-        const weight = weightAt(Math.abs(i - index), on)
+        const separate = pinEnd && (i === total - 1 || index === total - 1)
+        const weight = weightAt(Math.abs(i - index), on && !separate)
         scales.push(Math.round((1 + (peak - 1) * weight) * 10000) / 10000)
     }
     return scales
@@ -331,14 +332,39 @@ function frame(input) {
     }
 }
 
+// A full bar has fixed ends. Reserve enough space for the peak zoom up
+// front, so moving the pointer never displaces the launcher or the arrows.
+function barPadding(opts) {
+    const padding = metric(opts.padding, DEFAULTS.padding, 0, 64)
+    const zoom = metric(opts.magnify, DEFAULTS.magnify, 100, 180) / 100
+    return Math.max(padding + (flag(opts.indicators,true) ? 3 : 0), metric(opts.size, 48, 1, 512) * (zoom - 1) / 2)
+}
+
+function barFrame(opts) {
+    const total = Math.max(0, opts.total - (opts.pinEnd ? 1 : 0))
+    const padding = barPadding(opts)
+    const end = opts.pinEnd ? opts.size + padding * 2 + (total ? opts.spacing : 0) : 0
+    const view = frame(Object.assign({}, opts, {
+        total, padding, magnify:100, available:Math.max(1, opts.available - end)
+    }))
+    const controls = view.overflow ? opts.controls : 0
+    const natural = view.count ? 2 * padding + view.count * opts.size + (view.count-1) * opts.spacing : 0
+    view.fit = Math.min(1, opts.available / Math.max(1, end + natural + controls))
+    return view
+}
+
 function layout(input) {
     const opts = input && typeof input === "object" ? input : {}
     const side = edge(opts.edge)
     const isVertical = vertical(side)
-    const fit = metric(opts.fit, 1, 0.05, 1)
-    const size = Math.max(1, metric(opts.size, 48, 1, 512) * fit)
+    const extent = metric(opts.extent, 0, 0, 1000000)
+    const pinEnd = extent > 0 && opts.pinEnd === true
+    const fit = metric(opts.fit, 1, extent ? 0.000001 : 0.05, 1)
+    const restSize = metric(opts.size, 48, 1, 512)
+    const size = extent ? restSize * fit : Math.max(1, restSize * fit)
     const spacing = metric(opts.spacing, DEFAULTS.spacing, 0, 64) * fit
-    const padding = metric(opts.padding, DEFAULTS.padding, 0, 64) * fit
+    const restPadding = metric(opts.padding, DEFAULTS.padding, 0, 64)
+    const padding = restPadding * fit
     const indicators = flag(opts.indicators, true)
     const markSize = indicators ? 4 * fit : 0
     const markGap = indicators ? 2 * fit : 0
@@ -348,11 +374,15 @@ function layout(input) {
     const trail = count > 0 ? metric(opts.trail, 0, 0, 256) * fit : 0
     const hover = Number.isInteger(opts.hover) ? opts.hover : -1
     const active = Number.isInteger(opts.active) ? opts.active : -1
-    const scales = magnification(count, hover, opts.magnify, flag(opts.cascade, true))
+    const scales = magnification(count, hover, opts.magnify, flag(opts.cascade, true), pinEnd)
+    const mainPadding = extent ? barPadding(opts) * fit : padding
     const centers = []
-    for (let i = 0; i < count; ++i) centers.push(lead + padding + size / 2 + i * (size + spacing))
-    const restMain = count > 0 ? lead + trail + 2 * padding + count * size + (count - 1) * spacing : 2 * padding
-    const restCross = count > 0 ? 2 * padding + markSpace + size : 2 * padding
+    for (let i = 0; i < count; ++i) centers.push(lead + mainPadding + size / 2 + i * (size + spacing))
+    if (pinEnd && count) centers[count-1] = extent - mainPadding - size / 2
+    const restMain = extent || (count > 0 ? lead + trail + 2 * padding + count * size + (count - 1) * spacing : 2 * padding)
+    const restCross = extent ? restingDepth(restSize, {padding:restPadding,indicators}) :
+        (count > 0 ? 2 * padding + markSpace + size : 2 * padding)
+    const trailStart = restMain - trail - (pinEnd ? size + 2 * mainPadding + spacing : 0)
     let minMain = Infinity
     let maxMain = -Infinity
     let maxHalf = 0
@@ -367,11 +397,11 @@ function layout(input) {
     let shiftCross = 0
     let mainLength = restMain
     let panelCross = restCross
-    const baseCross = padding + markSpace + size / 2
+    const baseCross = extent ? restCross / 2 : padding + markSpace + size / 2
     if (count > 0) {
         // Grow only when a magnified icon would actually leave the resting panel.
-        deltaStart = Math.max(0, lead - minMain)
-        deltaEnd = Math.max(0, maxMain - (restMain - trail))
+        deltaStart = extent ? 0 : Math.max(0, lead - minMain)
+        deltaEnd = extent ? 0 : Math.max(0, maxMain - (restMain - trail))
         mainLength = restMain + deltaStart + deltaEnd
         // Cross axis: keep the icon inside the panel, shifting it inward first.
         shiftCross = Math.max(0, maxHalf - baseCross)
@@ -399,12 +429,13 @@ function layout(input) {
         let mark = {x: 0, y: 0, width: 0, height: 0}
         let dot = {x: 0, y: 0, width: 0, height: 0}
         if (indicators) {
+            const inset = extent ? Math.min(padding, 3) : padding
             if (!isVertical) {
-                const my = side === "top" ? padding : panelCross - padding - markSize
+                const my = side === "top" ? inset : panelCross - inset - markSize
                 mark = {x: markStart, y: my, width: markLength, height: markSize}
                 dot = {x: markStart + markLength + markGap, y: my, width: dotSize, height: markSize}
             } else {
-                const mx = side === "left" ? padding : panelCross - padding - markSize
+                const mx = side === "left" ? inset : panelCross - inset - markSize
                 mark = {x: mx, y: markStart, width: markSize, height: markLength}
                 dot = {x: mx, y: markStart + markLength + markGap, width: markSize, height: dotSize}
             }
@@ -424,7 +455,7 @@ function layout(input) {
         edge: side, vertical: isVertical, count: count, fit: fit,
         size: size, spacing: spacing, padding: padding,
         indicators: indicators, markSize: markSize, markGap: markGap, markSpace: markSpace,
-        scales: scales,
+        scales: scales, trailStart: trailStart,
         panel: {width: panelWidth, height: panelHeight},
         rest: {width: isVertical ? restCross : restMain, height: isVertical ? restMain : restCross},
         items: items

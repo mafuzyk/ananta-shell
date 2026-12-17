@@ -19,7 +19,7 @@ DAILY_SHOTS = ("diario-barra","diario-menu","diario-notificacoes","diario-clipbo
 DELTA_SHOTS = ("ananta-alt-tab-1920x1080","ananta-area-1920x1080")
 VIDEO_SHOTS = ("desktop","video","mp4","janela","tela-cheia","sem-pausa","retomada",
                "fundo-antes","fundo-debaixo","fundo-rodando","fundo-pausado")
-UX_SHOTS = ("ux-tray", "ux-tray-end", "ux-tray-light", "ux-power", "ux-confirm", "ux-logout", "ux-region", "ux-frame", "ux-controls", "ux-before", "ux-captured")
+UX_SHOTS = ("ux-tray", "ux-tray-end", "ux-tray-light", "ux-power", "ux-confirm", "ux-logout", "ux-region", "ux-frame", "ux-controls", "ux-before", "ux-captured", "ux-ubuntu")
 SHOTS = ("retirada", "recuperada", "mantida", "restaurada", "desktop", "dupla", "espacos", "sessao", "fluent", "yaru", "breeze", "apple",
          "ajustes", "barra", "perfil", "desfeito", "lateral", "escala", "editor",
          "hyprland", "teclado", "atalhos", "confirmar", "hypr-fluent", "hypr-yaru", "hypr-breeze", "hypr-apple")

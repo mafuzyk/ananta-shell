@@ -133,6 +133,50 @@ def frame_layout(g, stack, shell, output, state, event, select, calls):
             event("dismiss")
     event("frame-top-0-off")
     print("[ok] 12 posições de barra, moldura e dock, com janela real, pixels dos ícones, menu da bandeja, volume e controles nas quatro bordas.")
+    event("rail-on")
+    for edge, thickness, requested in (("top",0,"left"), ("top",0,"right"), ("left",7,"top"),
+                                       ("bottom",12,"bottom"), ("top",0,"auto"), ("hidden",0,"left")):
+        dock = "bottom" if requested == "auto" else requested
+        label = f"frame-{edge}-{thickness}-{requested}"
+        event(label)
+        s = state()
+        bar_depth, dock_depth = s["barDepth"], s["dockDepth"]
+        want = [thickness + (bar_depth if edge == e else 0) + (dock_depth if dock == e else 0)
+                for e in sides]
+        def full_length():
+            if not fitted():
+                return False
+            box = dock_layer()
+            if not box:
+                return False
+            x, y, w, h = (box[key] for key in ("x","y","w","h"))
+            if dock in ("left", "right"):
+                return w == dock_depth and y == want[1] and h == 1080-want[1]-want[3]
+            return h == dock_depth and x == want[0] and w == 1920-want[0]-want[2]
+        g.until("dock inteira "+label, shell, full_length, seconds=3)
+        if (edge, dock) == ("top", "left"):
+            def joined():
+                image = g.frame(output)
+                def rgb(x, y):
+                    i = (y*1920+x)*3
+                    return image[i:i+3]
+                black = bytes.fromhex("131313")
+                return (all(rgb(x,y) == black for x,y in ((320,14),(1,29),(1,30),(1,700),(1,1079))) and
+                        any(min(rgb(x,y))>160 for x in range(9,dock_depth-9) for y in range(1033,1064)))
+            g.until("junção #131313 e lançador no rodapé", shell, joined, seconds=3)
+            g.shot("ux-ubuntu", output)
+            for hidden in (True,False):
+                g.require(g.observe("activewindow")["pid"] == app.pid, "Janela de teste sem foco")
+                sp.run(["hyprctl","dispatch",'hl.dsp.window.fullscreen({mode="fullscreen",action="toggle"})'],
+                       check=True,stdout=sp.DEVNULL,timeout=3)
+                def hidden_edges():
+                    layers = g.observe("layers")[output]["levels"]
+                    return (g.observe("monitors")[0]["reserved"] == [0,0,0,0] and
+                            not any(p["pid"] == shell.pid and p["namespace"] in ("mafu-dock","mafu-barra")
+                                    for layer in layers.values() for p in layer))
+                g.until("tela cheia e retorno", shell, hidden_edges if hidden else full_length)
+    event("rail-off")
+    print("[ok] Ubuntu com ícones de 39 px, junção #131313, lançador, tela cheia e quatro bordas.")
 
 
 def frozen_selection(g, stack, shell, output, state, event, folder):

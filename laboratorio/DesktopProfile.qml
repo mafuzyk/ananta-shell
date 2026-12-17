@@ -172,6 +172,7 @@ Scope {
     property string desktopIcon: "off"
     property bool useFavorites: false
     property string dockStyle: "cards"
+    property string dockLayout: "compact"
     property string dockEdge: "auto"
     readonly property string dockSide: dockEdge === "auto" ? (barEdge === "bottom" ? "top" : "bottom") : dockEdge
     readonly property bool dockVertical: dockSide === "left" || dockSide === "right"
@@ -401,7 +402,7 @@ Scope {
             }
         }
         prefs[key]=value
-        if (key==="dockStyle" && dockMode==="off") dockMode="fixed"
+        if ((key==="dockStyle" || key==="dockLayout") && dockMode==="off") dockMode="fixed"
         if (key==="dockEdge" && ["left","right"].includes(value) && dockStyle==="cards") dockStyle="rail"
         if (key==="widgetLayout") positions={}
         if (key==="dynamicColors" && value) host.follow = true
@@ -410,6 +411,7 @@ Scope {
     function appearance(): var { return Looks.snapshot(prefs) }
     function useAppearance(data: var): void {
         const validated = Looks.clean(data,moduleIds,tuneIndex)
+        validated.dockLayout = Looks.dockLayout(data)
         Object.assign(validated, Looks.barGaps(validated))
         for(const name of Object.keys(validated)) {
             if (name!=="groups") prefs[name]=validated[name]
@@ -695,7 +697,8 @@ Scope {
         onNotesFinished: ok => prefs.notesSaved(ok)
         onNotesOutdated: data.reload()
         // Freeze migrated spacing when changing the old fields it depended on.
-        derivedFields: ({"barScreenGap":["barMargin","barStyle","barTheme","barEdge"],
+        derivedFields: ({"dockLayout":["lookId","barTheme","dockStyle"],
+                         "barScreenGap":["barMargin","barStyle","barTheme","barEdge"],
                          "barWindowGap":["barMargin","barStyle","barTheme","barEdge"]})
     }
     function snapshotLocal(): var {

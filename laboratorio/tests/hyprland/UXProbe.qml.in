@@ -3,6 +3,7 @@
     property bool movingCard: false
     property bool reverseCard: false
     property bool resumedCard: false
+    property var beforeRail: null
     Connections {
         target: desktop
         function onProgressChanged(): void {
@@ -164,6 +165,22 @@
             if (key === "enable") return options.setTune("captureHyprland",true) &&
                 options.setTune("clipHyprland",true) && options.setTune("captureDestination","save") &&
                 options.setTune("captureDelay",0) && options.setTune("captureReview",false)
+            if (key === "rail-on") {
+                const preset=options.systemLooks.find(p=>p.id==="system:ubuntu")
+                root.beforeRail={appearance:options.appearance(),dynamic:options.dynamicColors,bars:options.bars}
+                options.useAppearance(preset.data)
+                options.dynamicColors=false
+                options.dockSize=39
+                options.barHeight=30
+                return options.dockLayout==="bar" && options.dockSide==="left"
+            }
+            if (key === "rail-off") {
+                options.useAppearance(root.beforeRail.appearance)
+                options.bars=root.beforeRail.bars
+                options.dynamicColors=root.beforeRail.dynamic
+                root.beforeRail=null
+                return true
+            }
             if (key.startsWith("frame-")) {
                 const [,edge,depth,dock] = key.split("-")
                 options.barEdge = edge === "hidden" ? "top" : edge

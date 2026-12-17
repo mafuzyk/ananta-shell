@@ -93,9 +93,8 @@ Item {
     readonly property bool tiny: length<694
     readonly property int h: prefs.barHeight
     readonly property int pad: concave?prefs.barMargin:setup.barPadding>=0?setup.barPadding:flush ? 5 : Math.max(6,Math.min(18,prefs.barMargin+3))
-    readonly property color nativePlate: nativeVertical ? (prefs.dynamicColors ?
-        Qt.tint(skinColors.surface,Qt.alpha(theme.base,skinColors.dark?.28:.13)) : skinColors.surface) : "transparent"
-    readonly property color plate: Qt.alpha(setup.bgColor || (concave && frame?theme.frameColor:nativeVertical?nativePlate:light?theme.accent:joined?"#080509":
+    readonly property color plate: nativeVertical && !(concave && frame) ? Looks.barSurface(prefs,theme) :
+        Qt.alpha(setup.bgColor || (concave && frame?theme.frameColor:light?theme.accent:joined?"#080509":
         prefs.widgetLayout==="canvas" && prefs.showFrame?(prefs.frameTone==="black"?"#050407":theme.colors.surface):
         prefs.panelTone==="dark"?Qt.darker(theme.base,2.33):theme.panelColor),prefs.barAlpha/100)
     readonly property var battery:tools.energy?.battery || null

@@ -22,6 +22,18 @@ Item {
     readonly property bool large:width>200
     readonly property bool showBar:!night && mode!=="wall" && (!scene || view.skin.kde)
     readonly property bool vertical:spec?.barEdge==="left" || spec?.barEdge==="right"
+    readonly property string barSide:["top","bottom","left","right"].includes(spec?.barEdge)?spec.barEdge:"top"
+    readonly property bool barShown:showBar && spec?.barVisible!==false
+    readonly property color barSurface:spec?.barTheme==="yaru" ? Qt.alpha(spec?.tuning?.bgColor || "#131313",(spec.barAlpha??100)/100) : dark || ["apple","yaru","material"].includes(spec?.barTheme)?"#cd19191d":"#e5f8faff"
+    readonly property string dockLayout:spec?.dockLayout==="bar"?"bar":"compact"
+    readonly property bool dockBar:dockLayout==="bar"
+    readonly property string dockSide:spec?.dockSide ||
+        (["top","bottom","left","right"].includes(spec?.dockEdge)?spec.dockEdge:(spec?.barEdge==="bottom"?"top":"bottom"))
+    readonly property bool dockVertical:dockSide==="left" || dockSide==="right"
+    readonly property bool ubuntuDock:dockBar && spec?.barTheme==="yaru" && spec?.dockStyle==="rail"
+    readonly property real barDepth:!barShown?0:grouped?Math.max(2,r*.022)+Math.max(3.5,r*.061):
+        (barSide==="left" || barSide==="right"?r*.056:r*.066)
+    readonly property var dockIcons:["#2194ed","#efa840","#157bdc","#8c55d6","#f05277","#df5030","#20bc8e","#6287af","#a1a5ae"]
     Rectangle {
         anchors.fill:parent;radius:preview.rounding
         gradient:Gradient {
@@ -121,7 +133,7 @@ Item {
     // contacts, photographs or the contents of a user's notes.
     Item {
         id: sampleBar
-        visible: preview.grouped && preview.showBar && preview.spec?.barVisible!==false
+        visible: preview.grouped && preview.barShown
         readonly property real unit: Math.max(3.5,preview.r * .061)
         readonly property real available: preview.vertical ? height : width
         readonly property var groups: preview.spec?.groups || preview.spec?.bars?.[preview.spec?.deckStyle || 0] || [[],[],[]]
@@ -204,13 +216,13 @@ Item {
         }
     }
     Rectangle {
-        visible:preview.showBar && preview.spec?.barVisible!==false && !preview.grouped
-        x:preview.spec?.barEdge==="right"?parent.width-width:0
-        y:preview.spec?.barEdge==="bottom"?parent.height-height:0
+        visible:preview.barShown && !preview.grouped
+        x:preview.barSide==="right"?parent.width-width:0
+        y:preview.barSide==="bottom"?parent.height-height:0
         width:preview.vertical?preview.r*.056:parent.width
         height:preview.vertical?parent.height:preview.r*.066
-        radius:2
-        color:preview.dark || ["apple","yaru","material"].includes(preview.spec?.barTheme)?"#cd19191d":"#e5f8faff"
+        radius:preview.ubuntuDock?0:2
+        color:preview.barSurface
         Row {
             visible:!preview.vertical
             x:preview.spec?.barTheme==="fluent"?(parent.width-width)/2:preview.r*.018
@@ -226,21 +238,58 @@ Item {
         }
     }
     Rectangle {
+        id:dockPanel
         visible:preview.mode==="desktop" && preview.spec?.dockMode!=="off"
-        readonly property bool side:!!preview.spec?.dockVertical
-        width:side?preview.r*.072:parent.width*.44
-        height:side?parent.height*.69:preview.r*.079
-        radius:4
-        x:side?(preview.spec?.dockSide==="left"?4:parent.width-width-4):(parent.width-width)/2
-        y:side?(parent.height-height)/2:(preview.spec?.dockSide==="top"?4:parent.height-height-4)
-        color:preview.spec?.dockStyle==="glass"?"#99fafaff":"#d91b1c21"
+        readonly property bool side:preview.dockVertical
+        readonly property real leftEdge:preview.barShown && preview.barSide==="left"?preview.barDepth:0
+        readonly property real rightEdge:parent.width-(preview.barShown && preview.barSide==="right"?preview.barDepth:0)
+        readonly property real topEdge:preview.barShown && preview.barSide==="top"?preview.barDepth:0
+        readonly property real bottomEdge:parent.height-(preview.barShown && preview.barSide==="bottom"?preview.barDepth:0)
+        // Compact follows the old floating pill. Bar fills the edge segment left
+        // free by the main bar, so thumbnails never stack the two surfaces.
+        width:preview.dockBar?(side?preview.r*.072:rightEdge-leftEdge):(side?preview.r*.072:parent.width*.44)
+        height:preview.dockBar?(side?bottomEdge-topEdge:preview.r*.079):(side?parent.height*.69:preview.r*.079)
+        radius:preview.dockBar?0:4
+        x:preview.dockBar?(side?(preview.dockSide==="left"?leftEdge:rightEdge-width):leftEdge):
+            (side?(preview.dockSide==="left"?4:parent.width-width-4):(parent.width-width)/2)
+        y:preview.dockBar?(side?topEdge:(preview.dockSide==="top"?topEdge:bottomEdge-height)):
+            (side?(parent.height-height)/2:(preview.dockSide==="top"?4:parent.height-height-4))
+        color:preview.ubuntuDock?preview.barSurface:(preview.spec?.dockStyle==="glass"?"#99fafaff":"#d91b1c21")
         Grid {
-            anchors.centerIn:parent;columns:parent.side?1:9;spacing:preview.r*.024
+            columns:dockPanel.side?1:9
+            spacing:preview.r*.024
+            x:preview.dockBar && !dockPanel.side ? spacing : (parent.width-width)/2
+            y:preview.dockBar && dockPanel.side ? spacing : (parent.height-height)/2
             Repeater {
-                model:["#2194ed","#efa840","#157bdc","#8c55d6","#f05277","#df5030","#20bc8e","#6287af","#a1a5ae"]
+                model:preview.dockIcons
                 Rectangle {
                     required property string modelData
                     width:preview.r*.048;height:width;radius:width*.24;color:modelData
+                }
+            }
+        }
+        Item {
+            id:barContent
+            visible:preview.dockBar
+            anchors.fill:parent
+            readonly property real icon:preview.r*.048
+            readonly property real pad:preview.r*.024
+            // Ubuntu keeps the launcher apart at the far end of the dark panel.
+            Rectangle {
+                visible:preview.ubuntuDock
+                width:barContent.icon;height:width;radius:width*.24
+                x:preview.dockVertical?Math.round((parent.width-width)/2):parent.width-width-barContent.pad
+                y:preview.dockVertical?parent.height-height-barContent.pad:Math.round((parent.height-height)/2)
+                color:"#f2f2f4"
+                Grid {
+                    anchors.centerIn:parent;columns:2;spacing:Math.max(.7,barContent.icon*.1)
+                    Repeater {
+                        model:4
+                        Rectangle {
+                            width:Math.max(1,barContent.icon*.18);height:width
+                            radius:width*.25;color:"#2b2b30"
+                        }
+                    }
                 }
             }
         }

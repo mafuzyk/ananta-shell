@@ -122,6 +122,7 @@ ShellRoot {
     property int step:0
     property bool saving:false
     property int retries:0
+    property real launcherEnd:0
     property bool keys:false
     property string readerPid:""
     KeyboardStatus {id:keyboard;tools:controller}
@@ -229,6 +230,7 @@ ShellRoot {
                 }
                 break
             case 1:
+                prefs.dockLayout="compact"
                 prefs.dockEdge=test.edges[test.index]
                 prefs.dockStyle=["cards","glass","rail","rail","glass"][test.index]
                 prefs.settingsTone=test.index%2 ? "light" : "dark"
@@ -250,8 +252,51 @@ ShellRoot {
                     dockView.scrollBy(-1)
                 }
                 dockView.resetHover()
-                controller.page="notepad"
+                prefs.setOption("dockLayout","bar")
+                test.step=40
+                return
+            case 40: {
+                const vertical=prefs.dockVertical
+                const panel=test.find(dock,"dock-surface")
+                if (!panel || panel.radius || (vertical ? panel.height!==plate.height : panel.width!==plate.width))
+                    return test.fail("dock did not fill "+prefs.dockSide)
+                if ((vertical ? dock.width : dock.height)!==prefs.dockWidth) return test.fail("bar depth")
+                if (skin==="yaru" && !Qt.colorEqual(panel.color,Qt.alpha("#131313",prefs.barAlpha/100)))
+                    return test.fail("Ubuntu dock tint "+panel.color)
+                if (prefs.dockStyle==="rail") {
+                    const last=test.find(dock,"dock-item-menu")
+                    if (!last || !dockView.frame.scrollable) return test.fail("missing launcher or overflow")
+                    test.launcherEnd=vertical ? last.y : last.x
+                    if (test.launcherEnd<dock.limit-prefs.dockWidth) return test.fail("launcher not at far end")
+                    dockView.scrollBy(99)
+                }
+                test.shot(skin+"-dock-bar")
                 break
+            }
+            case 41: {
+                if (prefs.dockStyle==="rail") {
+                    const last=test.find(dock,"dock-item-menu")
+                    if (!last || (prefs.dockVertical ? last.y : last.x)!==test.launcherEnd ||
+                        dockView.frame.after || !dockView.frame.before) return test.fail("launcher scrolled")
+                    if (skin==="yaru") {
+                        const trash=test.find(dock,"dock-item-pin:trash")
+                        if (!trash) return test.fail("missing Ubuntu trash")
+                        trash.click()
+                        if (controller.last!=="trash") return test.fail("trash target")
+                    }
+                    last.click()
+                    if (controller.last!=="menu") return test.fail("launcher target")
+                    controller.last=""
+                    dockView.scrollBy(-99)
+                }
+                prefs.setOption("dockLayout","compact")
+                break
+            }
+            case 42:
+                if ((prefs.dockVertical ? dock.height : dock.width)>=dock.limit) return test.fail("compact dock")
+                controller.page="notepad"
+                test.step=4
+                return
             case 4:
                 if (!book || book.draft!==prefs.notes[0]) return test.fail("note open")
                 book.enter()

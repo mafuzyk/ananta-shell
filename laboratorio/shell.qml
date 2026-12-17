@@ -469,6 +469,15 @@ ShellRoot {
             readonly property int frame:fullscreen || root.guard.locked || root.guard.secure ? 0 : options.frameDepth(modelData)
             readonly property bool sameEdge:options.barEdge===options.dockSide && !!barSpace && options.dockVisible(modelData)
             readonly property bool sharedReservation:sameEdge && options.barReservation>0 && options.dockInset>0
+            readonly property bool dockBar:options.dockLayout==="bar" && options.dockVisible(modelData)
+            // Stretched surfaces meet at a corner. Reserve space separately so
+            // the compositor never shortens whichever surface mapped last.
+            readonly property bool separate:frame>0 || (dockBar && !fullscreen && !root.guard.locked && !root.guard.secure)
+            readonly property var reservedEdges: {
+                if (!separate) return []
+                const edges = ["top","bottom","left","right"]
+                return frame>0 ? edges : edges.filter(side=>options.reservedAt(side,modelData)>0)
+            }
             // Fullscreen owns the edges of this output, even with a static
             // background and no frame. A hidden workspace must not claim them.
             readonly property bool fullscreen:observation.canUseJay ?
@@ -559,7 +568,7 @@ ShellRoot {
             // in map order, so a separate dock must not reserve the bar twice.
             // Paint only on the input-free layer above, independent of order.
             Variants {
-                model: monitor.frame>0 ? ["top","bottom","left","right"] : []
+                model: monitor.reservedEdges
                 delegate: PanelWindow {
                     required property string modelData
                     readonly property bool horizontal: modelData==="top" || modelData==="bottom"
@@ -592,7 +601,7 @@ ShellRoot {
                 }
                 implicitHeight:options.vertical?0:options.barDepthFor(monitor.modelData)
                 implicitWidth:options.vertical?options.barDepthFor(monitor.modelData):0
-                exclusiveZone:monitor.frame>0 ? -1 : options.barReservation + (monitor.sharedReservation ? options.dockInset : 0)
+                exclusiveZone:monitor.separate ? -1 : options.barReservation + (monitor.sharedReservation ? options.dockInset : 0)
                 mask:Region {item:topBar.target}
                 color:"transparent"
                 WlrLayershell.layer:WlrLayer.Top
@@ -623,13 +632,15 @@ ShellRoot {
                 screen:monitor.modelData
                 visible:!monitor.fullscreen && options.dockVisible(monitor.modelData)
                 anchors {
-                    top:options.dockSide==="top"; bottom:options.dockSide==="bottom"
-                    left:options.dockSide==="left"; right:options.dockSide==="right"
+                    top:options.dockSide==="top" || (monitor.dockBar && options.dockVertical)
+                    bottom:options.dockSide==="bottom" || (monitor.dockBar && options.dockVertical)
+                    left:options.dockSide==="left" || (monitor.dockBar && !options.dockVertical)
+                    right:options.dockSide==="right" || (monitor.dockBar && !options.dockVertical)
                 }
-                implicitWidth:Math.ceil(shortcutDock.implicitWidth)
-                implicitHeight:Math.ceil(shortcutDock.implicitHeight)
+                implicitWidth:monitor.dockBar && !options.dockVertical ? 0 : Math.ceil(shortcutDock.implicitWidth)
+                implicitHeight:monitor.dockBar && options.dockVertical ? 0 : Math.ceil(shortcutDock.implicitHeight)
                 function offset(side:string):int {
-                    if (monitor.frame>0) return options.dockOffset(side,monitor.modelData)
+                    if (monitor.separate) return options.dockOffset(side,monitor.modelData)
                     if (side!==options.barEdge) return 0
                     if (monitor.sharedReservation || !options.reserveSpace) return monitor.barSpace
                     // Jay centres positive exclusive surfaces on the full output.
@@ -641,7 +652,7 @@ ShellRoot {
                     bottom:options.dockSide==="bottom" || options.dockVertical ? offset("bottom") : 0
                     right:options.dockSide==="right" || !options.dockVertical ? offset("right") : 0
                 }
-                exclusiveZone:monitor.frame>0 || monitor.sharedReservation ? -1 : options.dockInset
+                exclusiveZone:monitor.separate || monitor.sharedReservation ? -1 : options.dockInset
                 color:"transparent"
                 WlrLayershell.layer:WlrLayer.Top
                 WlrLayershell.namespace:"mafu-dock"
@@ -664,7 +675,8 @@ ShellRoot {
                             shortcutDock.Window.window?.update()
                         }
                     }
-                    limit:(options.dockVertical ? monitor.modelData.height-(options.vertical ? 0 : monitor.barSpace)
+                    limit:monitor.dockBar ? (options.dockVertical ? dockWindow.height : dockWindow.width) :
+                        (options.dockVertical ? monitor.modelData.height-(options.vertical ? 0 : monitor.barSpace)
                                               : monitor.modelData.width-(options.vertical ? monitor.barSpace : 0)) - 2*monitor.frame
                 }
             }

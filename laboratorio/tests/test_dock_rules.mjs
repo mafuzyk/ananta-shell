@@ -504,6 +504,54 @@ test("Scroll controls reserve main-axis space only while overflowing", () => {
     assert.ok(magnified.items[0].base.y >= 18 + 8 - 1e-6)
 })
 
+test("Bar fills the available edge and keeps the Ubuntu launcher at the far end", () => {
+    for (const edge of ["top","bottom","left","right"]) {
+        const vertical = dock.vertical(edge)
+        const opts = {edge, size:39, spacing:5, padding:8, indicators:true, extent:1050, count:5, pinEnd:true}
+        const geo = dock.layout(opts)
+        near(vertical ? geo.panel.height : geo.panel.width,1050)
+        near(vertical ? geo.panel.width : geo.panel.height,61)
+        const centers = geo.items.map(i => vertical ? i.centerY : i.centerX)
+        near(centers[0],30.5)
+        near(centers[1]-centers[0],44)
+        near(centers[4],1050-30.5)
+        for (const item of geo.items) {
+            inside(item.rect,geo.panel)
+            near(vertical ? item.centerX : item.centerY,30.5)
+        }
+        const unpinned = dock.layout({...opts,pinEnd:false})
+        near(vertical ? unpinned.items[4].centerY : unpinned.items[4].centerX,30.5+4*44)
+        const compact = dock.layout({...opts,extent:0,pinEnd:false})
+        near(vertical ? compact.panel.height : compact.panel.width,2*8+5*39+4*5)
+    }
+})
+
+test("Pinned launcher stays outside scrolling and magnification on a crowded edge", () => {
+    for (const extent of [148,330,710,1080]) for (const scroll of [true,false]) {
+        const opts = {edge:"left",total:26,limit:8,size:60,spacing:10,padding:6,magnify:180,
+            indicators:true,available:extent,pinEnd:true,scroll,controls:48,offset:99}
+        const frame = dock.barFrame(opts)
+        assert.equal(frame.total,25)
+        assert.equal(frame.after,0)
+        assert.equal(frame.overflow,scroll)
+        assert.ok(frame.count>=1)
+        assert.equal(frame.count+frame.offset,25)
+        const arrow = frame.overflow ? 24 : 0
+        for (const hover of [-1,0,frame.count-1,frame.count]) {
+            const geo=dock.layout({...opts,extent,hover,count:frame.count+1,lead:arrow,trail:arrow,fit:frame.fit})
+            near(geo.panel.height,extent)
+            near(geo.rest.width,dock.restingDepth(opts.size,opts))
+            for (const item of geo.items) inside(item.rect,geo.panel)
+            const last=geo.items.at(-1), previous=geo.items.at(-2)
+            assert.ok(!overlap(last.rect,previous.rect))
+            assert.ok(previous.rect.y+previous.rect.height <= geo.trailStart+1e-6)
+            assert.ok(last.rect.y >= geo.trailStart+arrow*frame.fit-1e-6)
+            if (hover===frame.count) assert.equal(previous.scale,1)
+            else assert.equal(last.scale,1)
+        }
+    }
+})
+
 test("Empty dock and malformed input never throw", () => {
     const empty = dock.layout({count: 0})
     assert.equal(empty.items.length, 0)

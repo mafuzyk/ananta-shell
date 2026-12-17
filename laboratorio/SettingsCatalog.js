@@ -102,6 +102,7 @@ function pages(skin,hasJay = true) {
         pick("dockMode","Visibilidade do dock",[["off","Oculto"],["hover","Ocultar automaticamente"],["fixed","Sempre visível"]],"visibility"),
         pick("dockEdge","Posição na tela",[["auto","Automática"]].concat(edges),"open_with"),
         pick("dockStyle","Formato do dock",[["cards","Material"],["rail","Trilho"],["glass","Vidro"]],"view_compact"),
+        pick("dockLayout","Comprimento do dock",[["compact","Compacto"],["bar","Barra inteira"]],"open_in_full"),
         scale("dockSize","Tamanho dos ícones",34,68," px","grid_view"),
         toggle("dockRunning","Mostrar aplicativos abertos","web_asset"),
         toggle("useFavorites","Usar os favoritos do lançador","favorite"),

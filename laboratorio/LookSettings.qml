@@ -149,6 +149,7 @@ Item {
                     Pill {
                         required property var modelData
                         width:((line.options.length>=6?460:406)-2*(line.options.length-1))/line.options.length
+                        objectName:"look-"+line.field+"-"+modelData[0]
                         text:modelData[1]
                         hint:line.label+", "+text
                         quiet:true
@@ -467,6 +468,7 @@ Item {
                 Segment {label:I18n.t("Controles");field:"controlsTheme";options:sheet.families}
                 Segment {label:I18n.t("Lançador");field:"launcherMode";options:[["kickoff","KDE"],["start",I18n.t("Iniciar")],["launchpad","Launchpad"],["overview","GNOME"]]}
                 Segment {label:"Dock";field:"dockStyle";options:[["cards","Material"],["glass",I18n.t("Vidro")],["rail",I18n.t("Trilho")]]}
+                Segment {label:I18n.t("Comprimento");field:"dockLayout";options:[["compact",I18n.t("Compacto")],["bar",I18n.t("Barra inteira")]]}
                 Segment {label:I18n.t("Posição");field:"dockEdge";options:[["auto","Auto"],["left",I18n.t("Esq.")],["right",I18n.t("Dir.")],["top",I18n.t("Topo")],["bottom",I18n.t("Base")]]}
                 Segment {label:I18n.t("No desktop");field:"desktopIcon";options:[["off",I18n.t("Limpo")],["home",I18n.t("Início")],["trash",I18n.t("Lixeira")]]}
                 Segment {label:I18n.t("Exibir dock");field:"dockMode";options:[["off",I18n.t("Oculto")],["hover",I18n.t("Automático")],["fixed",I18n.t("Fixo")]]}

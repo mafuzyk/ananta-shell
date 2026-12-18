@@ -301,6 +301,7 @@ Item {
                             color:view.palette.snapshot
                         }
                         Column {
+                            id:snapshotRows
                             visible:space.fromSnapshot
                             anchors.fill:parent;anchors.margins:8
                             spacing:2
@@ -325,7 +326,7 @@ Item {
                                     readonly property string iconSource:entry?.icon ? view.host.iconUrl(entry.icon) : view.host.appIconUrl(modelData.appId)
                                     readonly property bool allowed:view.windowActionable(modelData)
                                     objectName:"overview-window-"+modelData.id
-                                    width:parent.width
+                                    width:snapshotRows.width
                                     height:Math.max(14,Math.min(22,Math.round(space.height*.19)))
                                     padding:0;hoverEnabled:true;focusPolicy:Qt.NoFocus
                                     Accessible.name:modelData.title || modelData.appId || I18n.t("Janela")
@@ -477,10 +478,12 @@ Item {
             Repeater {
                 model:view.count>1?view.count:0
                 Controls.AbstractButton {
+                    id:pageDot
                     required property int index
+                    focusPolicy:Qt.NoFocus;hoverEnabled:true
                     width:24;height:26
                     Accessible.name:I18n.t("Página ")+(index+1);Accessible.selected:view.page===index
-                    background:Item {}
+                    background:Rectangle {radius:12;color:pageDot.down?view.palette.down:pageDot.hovered?view.palette.hover:"transparent"}
                     contentItem:Item {
                         Rectangle { width:8;height:8;radius:5;anchors.centerIn:parent;color:parent.parent.index===view.page?view.palette.dot:view.palette.dotIdle }
                     }

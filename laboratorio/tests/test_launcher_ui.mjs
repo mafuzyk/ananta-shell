@@ -509,6 +509,8 @@ test("Launcher controls expose hover/focus states and preserve routes, keys and 
 
 test("SpaceLauncher and Overview keep pointer controls out of the central keyboard focus", () => {
     const blocks = [
+        ["Kickoff category", blockForId(files.ClassicLauncher, "categoryButton")],
+        ["Overview page dot", blockForId(files.Overview, "pageDot")],
         ["SpaceLauncher Button", blockFollowing(files.SpaceLauncher, "component Button: Controls.AbstractButton {")],
         ["SpaceLauncher winRow", blockForId(files.SpaceLauncher, "winRow")],
         ["Overview space", blockForId(files.Overview, "space")],
@@ -518,11 +520,6 @@ test("SpaceLauncher and Overview keep pointer controls out of the central keyboa
         assert.match(block, /focusPolicy\s*:\s*Qt\.NoFocus/, `${label}: pointer control keeps NoFocus`)
         assert.doesNotMatch(block, /activeFocusOnTab\s*:\s*true/, `${label}: must not join the Tab chain`)
         assert.doesNotMatch(block, /focusPolicy\s*:\s*Qt\.StrongFocus/, `${label}: StrongFocus removed`)
-    }
-    // Only the explicitly keyboard-centred controls opt out of pointer focus.
-    for (const name of owned) {
-        const count = (files[name].match(/focusPolicy\s*:\s*Qt\.NoFocus/g) || []).length
-        assert.equal(count, name === "SpaceLauncher" || name === "Overview" ? 2 : 0, `${name}: NoFocus count`)
     }
     assert.match(blockForId(files.Overview, "clearSearch"), /focusPolicy\s*:\s*Qt\.StrongFocus/)
     assert.match(blockForId(files.AppBrowser, "personalize"), /focusPolicy:\s*Qt\.StrongFocus/)

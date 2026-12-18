@@ -222,7 +222,8 @@ Item {
         padding:0;focusPolicy:Qt.NoFocus;hoverEnabled:true
         Accessible.name:text
         background:null
-        Controls.ToolTip.visible:view.prefs.showHints && (hovered || activeFocus) && !!text
+        property bool showHint:true
+        Controls.ToolTip.visible:showHint && view.prefs.showHints && (hovered || activeFocus) && !!text
         Controls.ToolTip.text:text
         Controls.ToolTip.delay:675
     }
@@ -571,6 +572,7 @@ Item {
                 readonly property color subInk:chosen?view.accentInk:result.hovered||result.activeFocus?view.hoverInk:view.shellMuted
                 readonly property string label:modelData.name
                 objectName:"space-result-"+index
+                showHint:resultTitle.truncated || note.truncated
                 width:results.width; height:rows.rowH
                 text:modelData.hint ? label+" · "+modelData.hint : label
                 Accessible.name:label;Accessible.selected:chosen
@@ -599,6 +601,7 @@ Item {
                         }
                     }
                     Label {
+                        id:resultTitle
                         x:Math.round(60*view.k);height:parent.height;width:Math.max(0,note.x-x-view.pad)
                         text:result.label;color:result.ink;size:Math.round((result.modelData.kind==="copy"?20:16)*view.k)
                         weight:result.chosen?650:500

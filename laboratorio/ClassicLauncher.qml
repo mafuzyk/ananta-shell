@@ -611,6 +611,7 @@ Item {
     }
     component CategoryButton: Controls.AbstractButton {
         id: categoryButton
+        focusPolicy: Qt.NoFocus
         required property var modelData
         required property int index
         readonly property bool active: launcher.category === index && !launcher.searching

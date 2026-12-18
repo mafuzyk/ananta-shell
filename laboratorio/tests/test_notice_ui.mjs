@@ -52,8 +52,8 @@ test("NoticePanel has no duplicate footerZoneMax and guards empty/narrow states"
     const footerMatches = panel.match(/readonly property int footerZoneMax:/g) || []
     assert.equal(footerMatches.length, 1)
     assert.equal(panel.match(/width:panel.footerHeight\?parent.width:implicitWidth/g)?.length, 3)
-    assert.match(panel, /width:Math\.min\(panel\.footerZoneMax,panel\.asking\?cancelButton\.implicitWidth:quietButton\.implicitWidth\)/)
-    assert.match(panel, /width:Math\.min\(panel\.footerZoneMax,clearButton\.implicitWidth\)/)
+    assert.match(panel, /width:Math\.min\(panel\.footerRoom-clearZone\.width,panel\.asking\?cancelButton\.implicitWidth:quietButton\.implicitWidth\)/)
+    assert.match(panel, /width:clearButton\.visible\?Math\.min\(panel\.footerZoneMax,clearButton\.implicitWidth\)/)
     assert.match(panel, /wrapMode:Text\.Wrap;maximumLineCount:2/)
     assert.match(banner, /visual\.materialDark/)
 })

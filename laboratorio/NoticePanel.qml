@@ -20,7 +20,8 @@ Item {
     readonly property bool empty:!feed.items.length
     readonly property int headerHeight:s.material?68:s.mac?52:s.kde?45:56
     readonly property int footerHeight:s.material?61:s.ubuntu?58:0
-    readonly property int footerZoneMax:Math.max(40,Math.floor((board.width-2*s.gutter-8)/2))
+    readonly property int footerRoom:Math.max(0,board.width-2*s.gutter-8)
+    readonly property int footerZoneMax:Math.floor(footerRoom/2)
     readonly property var stream: {
         const groups=new Map()
         for(const item of feed.items) {
@@ -263,8 +264,8 @@ Item {
             anchors.bottom:parent.bottom;width:parent.width
             height:panel.footerHeight
             Rectangle {visible:panel.footerHeight>0 && !panel.empty;width:parent.width;height:1;anchors.top:parent.top;color:s.lineColor}
-            Item {id:quietZone;x:s.gutter;y:0;height:parent.height;width:Math.min(panel.footerZoneMax,panel.asking?cancelButton.implicitWidth:quietButton.implicitWidth)}
-            Item {id:clearZone;anchors.right:parent.right;anchors.rightMargin:s.gutter;height:parent.height;width:Math.min(panel.footerZoneMax,clearButton.implicitWidth)}
+            Item {id:quietZone;x:s.gutter;y:0;height:parent.height;width:Math.min(panel.footerRoom-clearZone.width,panel.asking?cancelButton.implicitWidth:quietButton.implicitWidth)}
+            Item {id:clearZone;anchors.right:parent.right;anchors.rightMargin:s.gutter;height:parent.height;width:clearButton.visible?Math.min(panel.footerZoneMax,clearButton.implicitWidth):0}
         }
     }
 }

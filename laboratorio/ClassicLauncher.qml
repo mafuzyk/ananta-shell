@@ -700,7 +700,7 @@ Item {
             radius: height / 2
             color: lockPill.hovered ? launcher.accentHi : Qt.alpha(launcher.accentHi, .13)
             border.width: lockPill.hovered ? 0 : lockPill.activeFocus || lockPill.visualFocus ? 2 : 1
-            border.color: lockPill.activeFocus || lockPill.visualFocus ? launcher.accentHi : Qt.alpha(launcher.accentHi, .24)
+            border.color: lockPill.activeFocus || lockPill.visualFocus ? launcher.accentInk : Qt.alpha(launcher.accentHi, .24)
             Behavior on color { ColorAnimation { duration:launcher.prefs.millis(110) } }
         }
         contentItem: Item {

@@ -1676,7 +1676,7 @@ const en = {
     "Editor Material": "Material editor",
     "Em cima": "Top",
     "em grupos": "grouped",
-    "Em toda a interface": "Throughout the interface",
+    "Em toda a interface": "Across the shell",
     "Em uso": "In use",
     "Embaixo": "Bottom",
     "Empilhado": "Stacked",

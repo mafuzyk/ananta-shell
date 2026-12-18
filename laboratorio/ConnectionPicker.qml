@@ -1285,7 +1285,7 @@ Item {
                     font.pixelSize: Math.max(10, picker.smallSize - 2)
                     font.weight: 450
                     font.variableAxes: ({"wght": 450})
-                    color: Qt.alpha(picker.ink, .55)
+                    color: picker.soft
                     textFormat: Text.PlainText
                 }
             }

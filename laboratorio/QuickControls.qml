@@ -27,13 +27,11 @@ Item {
     readonly property color accentFill: material ? theme.accent : surface.accent
     readonly property color accentInk: Looks.fitAccent(material ? theme.accentText : surface.accentText, accentFill, 4.5)
     readonly property color focusRing: material ? Looks.fitAccent(theme.accent, panelBg, 4.5) : surface.link
-    readonly property color plate: Qt.tint(Qt.darker(theme.base, 2.6), "#99121019")
     readonly property color inactive: Qt.alpha(ink, .095)
     readonly property color inactiveBg: Qt.tint(panelBg, inactive)
     readonly property color inactiveFg: material ? Looks.fitAccent(theme.ink, inactiveBg, 7) : surface.ink
     readonly property color chipBg: material ? Qt.tint(panelBg, Qt.alpha(theme.chip, 1)) : surface.chip
     readonly property color chipFg: material ? Looks.fitAccent(theme.ink, chipBg, 4.5) : surface.ink
-    readonly property color tileHoverTint: Qt.alpha(darkSurface ? "#ffffff" : "#000000", .075)
     // Position both the home card and its details inside the usable area on this output.
     readonly property bool centered: prefs.controlPlace === "center"
     readonly property bool fromLeft: prefs.controlPlace === "left" ||
@@ -168,7 +166,7 @@ Item {
         onCanceled:ripple.release()
         background:Rectangle {
             radius:height/2;color:b.selected?quick.accentFill:b.hovered?quick.chipBg:quick.inactive
-            border.width:b.visualFocus?2:0;border.color:quick.focusRing
+            border.width:b.visualFocus?2:0;border.color:b.selected?quick.accentInk:quick.focusRing
             Behavior on color { MotionColor { prefs:quick.prefs; token:"elementMoveFast" } }
             Ripple {
                 id:ripple
@@ -191,8 +189,10 @@ Item {
         Keys.onEnterPressed:click()
         Accessible.name:text; Accessible.description:note
         Accessible.checkable:true;Accessible.checked:active
-        readonly property color bgColor:active?quick.accentFill:tile.hovered?Qt.tint(quick.inactiveBg,quick.tileHoverTint):quick.inactiveBg
-        readonly property color fg:active?quick.accentInk:Looks.fitAccent(quick.theme.ink,bgColor,7)
+        readonly property color baseFill:active?quick.accentFill:quick.inactiveBg
+        readonly property color hoverTint:Qt.alpha(Looks.luminance(baseFill)<.5?"#ffffff":"#000000",.075)
+        readonly property color bgColor:hovered?Qt.tint(baseFill,hoverTint):baseFill
+        readonly property color fg:active?Looks.fitAccent(quick.accentInk,bgColor,4.5):Looks.fitAccent(quick.theme.ink,bgColor,7)
         readonly property color noteFg:Looks.fitAccent(Qt.tint(bgColor,Qt.alpha(fg,.82)),bgColor,4.5)
         HoverHandler { id:tilePointer }
         onPressed:{
@@ -203,13 +203,9 @@ Item {
         onCanceled:ripple.release()
         background:Rectangle {
             radius:Math.min(23,quick.theme.curve)
-            border.width:tile.visualFocus?2:0;border.color:quick.focusRing
-            color:tile.active?quick.accentFill:quick.inactive
+            border.width:tile.visualFocus?2:0;border.color:tile.active?tile.fg:quick.focusRing
+            color:tile.bgColor
             Behavior on color { MotionColor { prefs:quick.prefs; token:"elementMoveFast" } }
-            Rectangle {
-                anchors.fill:parent;radius:parent.radius;color:quick.darkSurface?"white":"black";opacity:tile.hovered ? .075:0
-                Behavior on opacity { MotionNumber { prefs:quick.prefs; token:"elementMoveFast" } }
-            }
             Ripple {
                 id:ripple
                 anchors.fill:parent
@@ -258,7 +254,7 @@ Item {
             handle:Rectangle {
                 visible:drag.enabled
                 x:drag.leftPadding+drag.visualPosition*(drag.availableWidth-width);anchors.verticalCenter:parent.verticalCenter
-                height:35;width:10;radius:5;color:quick.accentFill;border.width:2;border.color:drag.visualFocus?quick.focusRing:quick.panelBg
+                height:35;width:10;radius:5;color:quick.accentFill;border.width:drag.visualFocus?3:2;border.color:drag.visualFocus?quick.accentInk:quick.panelBg
             }
         }
         Label {

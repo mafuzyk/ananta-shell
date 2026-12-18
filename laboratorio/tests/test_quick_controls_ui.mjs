@@ -108,8 +108,17 @@ test("QuickControls resolves Material popupSurface for both card and detailCard"
 
 test("QuickControls replaces hardcoded white focus and hover borders", () => {
     assert.doesNotMatch(quick, /border\.color:.*"white"/)
-    assert.match(quick, /border\.color:quick\.focusRing/)
-    assert.match(quick, /color:quick\.darkSurface\?"white":"black";opacity:tile\.hovered \? \.075:0/)
+    assert.match(quick, /border\.color:b\.selected\?quick\.accentInk:quick\.focusRing/)
+    assert.match(quick, /border\.color:tile\.active\?tile\.fg:quick\.focusRing/)
+    assert.match(quick, /border\.color:drag\.visualFocus\?quick\.accentInk:quick\.panelBg/)
+    assert.match(quick, /color:tile\.bgColor/)
+    assert.match(quick, /Looks\.fitAccent\(quick\.accentInk,bgColor,4\.5\)/)
+    for (const fill of ["#4f5b92", "#c1bfff", "#777777", "#0067c0"]) {
+        const ink = looks.foregroundFor(fill)
+        const hover = tint(fill, alpha(looks.luminance(fill) < .5 ? "#ffffff" : "#000000", .075))
+        const focus = looks.fitAccent(ink, hover, 4.5)
+        assert.ok(looks.contrastRatio(focus, hover) >= 4.5)
+    }
 })
 
 test("SystemControls avoids opacity fade on disabled toggle text and bright dark-mode hover", () => {

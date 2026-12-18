@@ -99,7 +99,7 @@ Item {
             button.on?(center.kde?Qt.tint(center.plate,Qt.alpha(center.primary,.24)):center.primary):
             button.hovered?Qt.lighter(center.plate,1.08):center.plate
         readonly property color textColor:on && center.ubuntu?Looks.fitAccent(chromePalette.accentText,center.primary,4.5):
-            !button.enabled?Looks.fitAccent(center.soft,tileBg,4.5):center.ink
+            !button.enabled?Looks.fitAccent(center.soft,center.win?center.panel:tileBg,4.5):center.ink
         readonly property color noteColor:Looks.fitAccent(Qt.tint(tileBg,Qt.alpha(textColor,.83)),tileBg,4.5)
         readonly property color glyphColor:button.on && (center.win || center.mac)?Looks.fitAccent(chromePalette.accentText,center.primary,4.5):textColor
         readonly property string stateText:!enabled?I18n.t("Indisponível"):on?I18n.t("Ativado"):I18n.t("Desativado")

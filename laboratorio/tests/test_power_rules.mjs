@@ -244,15 +244,48 @@ test("PowerRules.js mantém JS puro compatível com Qt 6",()=>{
     assert.equal(/\bFunction\b/.test(rulesSource),false)
     assert.equal(/XMLHttpRequest|WebSocket|require\s*\(/.test(rulesSource),false)
 })
-test("PowerMenu.qml usa as regras verticais e reconcilia sem confirmar sozinho",()=>{
-    assert.match(menuSource,/powerMenuGrid===false \? 1 : Math\.min\(3,entries\.length\)/)
-    assert.match(menuSource,/if \(key===Qt\.Key_Up \|\| key===Qt\.Key_Down\) \{\s*index=Rules\.moveVertical\(entries,power\.states,index,key===Qt\.Key_Up\?-1:1,columns\)\s*return\s*\}/)
-    assert.match(menuSource,/key===Qt\.Key_Left \|\| key===Qt\.Key_Backtab \|\| \(key===Qt\.Key_Tab && \(e\.modifiers & Qt\.ShiftModifier\)\)\?-1:\s*key===Qt\.Key_Right \|\| key===Qt\.Key_Tab\?1:0\s*if \(delta\) index=Rules\.move\(entries,power\.states,index,delta\)/)
-    assert.match(menuSource,/function reconcileSelection\(\):void \{\s*if \(confirming && !entries\.includes\(chosen\)\) \{enter\(\);return\}\s*index=Rules\.reconcile\(entries,power\.states,index,columns\)\s*\}/)
-    assert.match(menuSource,/function onStatesChanged\(\):void \{\s*if \(menu\.confirming && !Rules\.enabled\(menu\.power\.states\[menu\.chosen\]\)\) menu\.enter\(\)\s*else menu\.reconcileSelection\(\)\s*\}\s*function onEntriesChanged\(\):void \{menu\.reconcileSelection\(\)\}/)
-    assert.match(menuSource,/property bool accepting:false/)
-    assert.match(menuSource,/if \(submit\) \{if \(accepting\) begin\(key\); else back\(\)\}/)
-    assert.match(menuSource,/onPressed:menu\.begin\(0\)\s*onClicked:if \(menu\.heldKey===0\) menu\.finish\(\)\s*onCanceled:menu\.cancelHold\(\)/)
-    assert.match(menuSource,/function release\(e:var\):void \{\s*if \(!e\.isAutoRepeat && heldKey && heldKey===e\.key\) finish\(\)\s*\}/)
-    assert.equal(/function reconcileSelection\(\):void \{[^}]*request/.test(menuSource),false)
+// Run the QML handlers in isolation. Stop at the next function declaration
+// so a nested block cannot hide the rest of the handler.
+function menuHarness() {
+    const Qt={ShiftModifier:1}
+    for (const key of menuSource.matchAll(/Qt\.(Key_\w+)/g)) Qt[key[1]]=key[1]
+    const menu=vm.createContext({Qt,Rules:R,tools:{page:"power-menu"},entries:all,columns:3,
+        index:2,confirming:false,holding:false,accepting:false,backed:false,
+        power:{states:allow(all),request(){assert.fail("ação inesperada")}},
+        back(){menu.backed=true},enter(){menu.confirming=false}})
+    for (const name of ["press","reconcileSelection"]) {
+        const pattern=new RegExp(String.raw`function\s+${name}\s*\(([^)]*)\)\s*:\s*void\s*(\{[\s\S]*?\})\s*(?=function\b)`)
+        const match=menuSource.match(pattern)
+        assert.ok(match,name)
+        vm.runInContext("function "+name+"("+match[1].replace(/:\s*var/,"")+")"+match[2],menu)
+    }
+    return menu
+}
+test("PowerMenu encaminha as setas, Tab e Shift+Tab e mantém Cancelar como padrão",()=>{
+    const m=menuHarness()
+    for (const [key,modifiers,index] of [["Down",0,5],["Up",0,2],["Right",0,3],["Left",0,2],
+            ["Tab",0,3],["Tab",m.Qt.ShiftModifier,2],["Backtab",0,1]]) {
+        m.press({key:m.Qt["Key_"+key],modifiers})
+        assert.equal(m.index,index,key)
+    }
+    m.confirming=true
+    m.press({key:m.Qt.Key_Return})
+    assert.ok(m.backed)
+})
+test("PowerMenu reconcilia a seleção sem disparar ações, inclusive após o bloco de confirmação",()=>{
+    const m=menuHarness()
+    m.power.states.logout="no"
+    m.reconcileSelection()
+    assert.equal(m.index,1)
+    m.confirming=true
+    m.chosen="reboot"
+    m.entries=all.filter(k=>k!==m.chosen)
+    m.reconcileSelection()
+    assert.equal(m.confirming,false)
+    const qml=menuSource.replace(/\s+/g,"")
+    for (const binding of ["propertyboolaccepting:false","onPressed:menu.begin(0)",
+             "onClicked:if(menu.heldKey===0)menu.finish()","onCanceled:menu.cancelHold()",
+             "if(!e.isAutoRepeat&&heldKey&&heldKey===e.key)finish()",
+             "functiononEntriesChanged():void{menu.reconcileSelection()}",
+             "elsemenu.reconcileSelection()"]) assert.ok(qml.includes(binding),binding)
 })

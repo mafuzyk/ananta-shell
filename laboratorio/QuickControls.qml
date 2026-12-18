@@ -5,6 +5,7 @@ import QtQuick.Controls as Controls
 import Quickshell
 import Quickshell.Networking
 import Quickshell.Bluetooth
+import "Looks.js" as Looks
 
 Item {
     id: quick
@@ -18,8 +19,21 @@ Item {
     readonly property var device:allowed?Bluetooth.defaultAdapter:null
     readonly property var wifi:allowed?Networking.devices.values.find(d=>d.type===DeviceType.Wifi):null
     readonly property bool wireless:!!wifi && Networking.wifiHardwareEnabled
-    readonly property color plate:Qt.tint(Qt.darker(theme.base,2.6),"#99121019")
-    readonly property color inactive:Qt.alpha(theme.ink,.095)
+    readonly property color panelBg: material ? Qt.alpha(Looks.popupSurface(theme), 1) : surface.panelColor
+    readonly property bool darkSurface: Looks.luminance(panelBg) < 0.5
+    readonly property color ink: material ? Looks.fitAccent(theme.ink, panelBg, 7) : surface.ink
+    readonly property color faint: material ? Looks.fitAccent(Qt.tint(panelBg, theme.faint), panelBg, 5.0) : surface.muted
+    readonly property color accent: material ? Looks.fitAccent(theme.accent, panelBg, 4.5) : surface.accent
+    readonly property color accentFill: material ? theme.accent : surface.accent
+    readonly property color accentInk: Looks.fitAccent(material ? theme.accentText : surface.accentText, accentFill, 4.5)
+    readonly property color focusRing: material ? Looks.fitAccent(theme.accent, panelBg, 4.5) : surface.link
+    readonly property color plate: Qt.tint(Qt.darker(theme.base, 2.6), "#99121019")
+    readonly property color inactive: Qt.alpha(ink, .095)
+    readonly property color inactiveBg: Qt.tint(panelBg, inactive)
+    readonly property color inactiveFg: material ? Looks.fitAccent(theme.ink, inactiveBg, 7) : surface.ink
+    readonly property color chipBg: material ? Qt.tint(panelBg, Qt.alpha(theme.chip, 1)) : surface.chip
+    readonly property color chipFg: material ? Looks.fitAccent(theme.ink, chipBg, 4.5) : surface.ink
+    readonly property color tileHoverTint: Qt.alpha(darkSurface ? "#ffffff" : "#000000", .075)
     // Position both the home card and its details inside the usable area on this output.
     readonly property bool centered: prefs.controlPlace === "center"
     readonly property bool fromLeft: prefs.controlPlace === "left" ||
@@ -125,12 +139,12 @@ Item {
     component Label:Text {
         font.family:quick.theme.family
         font.pixelSize:15; font.variableAxes:({"wght":550})
-        color:quick.theme.ink;verticalAlignment:Text.AlignVCenter
+        color:quick.ink;verticalAlignment:Text.AlignVCenter
         textFormat:Text.PlainText;maximumLineCount:1;elide:Text.ElideRight
     }
     component Icon:Text {
         font.family:quick.theme.symbolFamily;font.features:({"liga":1})
-        color:quick.theme.accent;font.pixelSize:23
+        color:quick.accent;font.pixelSize:23
         horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
         Accessible.ignored:true
     }
@@ -153,17 +167,17 @@ Item {
         onReleased:ripple.release()
         onCanceled:ripple.release()
         background:Rectangle {
-            radius:height/2;color:b.selected?quick.theme.accent:b.hovered?quick.theme.chip:quick.inactive
-            border.width:b.visualFocus?2:0;border.color:"white"
+            radius:height/2;color:b.selected?quick.accentFill:b.hovered?quick.chipBg:quick.inactive
+            border.width:b.visualFocus?2:0;border.color:quick.focusRing
             Behavior on color { MotionColor { prefs:quick.prefs; token:"elementMoveFast" } }
             Ripple {
                 id:ripple
                 anchors.fill:parent
                 prefs:quick.prefs
-                color:b.selected?Qt.alpha(quick.theme.accentText,.30):Qt.alpha(quick.theme.ink,.16)
+                color:b.selected?Qt.alpha(quick.accentInk,.30):Qt.alpha(quick.ink,.16)
             }
         }
-        contentItem:Icon { text:b.symbol;color:b.selected?quick.theme.accentText:quick.theme.ink }
+        contentItem:Icon { text:b.symbol;color:b.selected?quick.accentInk:b.hovered?quick.chipFg:quick.inactiveFg }
         Controls.ToolTip.visible:(hovered || visualFocus) && !pressed;Controls.ToolTip.text:title;Controls.ToolTip.delay:540
     }
     component Tile:Controls.AbstractButton {
@@ -177,7 +191,9 @@ Item {
         Keys.onEnterPressed:click()
         Accessible.name:text; Accessible.description:note
         Accessible.checkable:true;Accessible.checked:active
-        readonly property color fg:active?quick.theme.accentText:quick.theme.ink
+        readonly property color bgColor:active?quick.accentFill:tile.hovered?Qt.tint(quick.inactiveBg,quick.tileHoverTint):quick.inactiveBg
+        readonly property color fg:active?quick.accentInk:Looks.fitAccent(quick.theme.ink,bgColor,7)
+        readonly property color noteFg:Looks.fitAccent(Qt.tint(bgColor,Qt.alpha(fg,.82)),bgColor,4.5)
         HoverHandler { id:tilePointer }
         onPressed:{
             const p=tilePointer.point.position
@@ -187,26 +203,26 @@ Item {
         onCanceled:ripple.release()
         background:Rectangle {
             radius:Math.min(23,quick.theme.curve)
-            border.width:tile.visualFocus?2:0;border.color:"white"
-            color:tile.active?quick.theme.accent:quick.inactive
+            border.width:tile.visualFocus?2:0;border.color:quick.focusRing
+            color:tile.active?quick.accentFill:quick.inactive
             Behavior on color { MotionColor { prefs:quick.prefs; token:"elementMoveFast" } }
             Rectangle {
-                anchors.fill:parent;radius:parent.radius;color:"white";opacity:tile.hovered ? .075:0
+                anchors.fill:parent;radius:parent.radius;color:quick.darkSurface?"white":"black";opacity:tile.hovered ? .075:0
                 Behavior on opacity { MotionNumber { prefs:quick.prefs; token:"elementMoveFast" } }
             }
             Ripple {
                 id:ripple
                 anchors.fill:parent
                 prefs:quick.prefs
-                color:tile.active?Qt.alpha(quick.theme.accentText,.28):Qt.alpha(quick.theme.ink,.15)
+                color:tile.active?Qt.alpha(quick.accentInk,.28):Qt.alpha(quick.ink,.15)
             }
         }
         contentItem:Item {
             Icon {x:16;anchors.verticalCenter:parent.verticalCenter;font.pixelSize:26;color:tile.fg;text:tile.symbol}
             Column {
                 x:49;anchors.verticalCenter:parent.verticalCenter;spacing:3
-                Label {text:tile.text;width:136;color:tile.fg;font.pixelSize:15;font.variableAxes:({"wght":650})}
-                Label {text:tile.note;width:128;color:Qt.alpha(tile.fg,.82);font.pixelSize:13}
+                Label {text:tile.text;width:130;color:tile.fg;font.pixelSize:15;font.variableAxes:({"wght":650})}
+                Label {text:tile.note;width:130;color:tile.noteFg;font.pixelSize:13}
             }
         }
     }
@@ -236,20 +252,20 @@ Item {
             onMoved:quick.tools.services.setVolume(level.symbol!=="volume_up",value)
             background:Rectangle {
                 x:drag.leftPadding;anchors.verticalCenter:parent.verticalCenter;width:drag.availableWidth
-                height:18;radius:9;color:quick.theme.chip
-                Rectangle {height:parent.height;width:drag.visualPosition*parent.width;radius:9;color:quick.theme.accent}
+                height:18;radius:9;color:quick.darkSurface?quick.theme.chip:Qt.alpha(quick.ink,.14)
+                Rectangle {height:parent.height;width:drag.visualPosition*parent.width;radius:9;color:quick.accentFill}
             }
             handle:Rectangle {
                 visible:drag.enabled
                 x:drag.leftPadding+drag.visualPosition*(drag.availableWidth-width);anchors.verticalCenter:parent.verticalCenter
-                height:35;width:10;radius:5;color:quick.theme.accent;border.width:2;border.color:drag.visualFocus?"white":quick.plate
+                height:35;width:10;radius:5;color:quick.accentFill;border.width:2;border.color:drag.visualFocus?quick.focusRing:quick.panelBg
             }
         }
         Label {
             anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter
             text:level.audio?Math.round(100*level.audio.volume)+"%":I18n.t("Indisponível")
             font.pixelSize:level.audio?15:13
-            color:level.audio?quick.theme.ink:quick.theme.faint
+            color:level.audio?quick.ink:quick.faint
         }
     }
     MouseArea { anchors.fill:parent;onClicked:quick.tools.dismiss() }
@@ -261,13 +277,13 @@ Item {
     Rectangle {
         id:card
         visible:quick.material && !quick.detail
-        width:431;height:548+quick.extraHeight;radius:Math.min(31,quick.theme.curve);color:quick.theme.panelColor
+        width:431;height:548+quick.extraHeight;radius:Math.min(31,quick.theme.curve);color:quick.panelBg
         objectName:"quick-card"
         scale:quick.openingScale * Math.min(1,quick.availableWidth/width,quick.availableHeight/height)
         transformOrigin:Item.TopLeft
         x:quick.panelX(width*scale)
         y:quick.panelY(height*scale)
-        border.width:1;border.color:Qt.alpha(quick.theme.accent,.32)
+        border.width:1;border.color:Qt.alpha(quick.accent,.32)
         MouseArea { anchors.fill:parent }
         Label {x:23;y:23;width:quick.sessionMenu || quick.tools.canLogout?175:232;text:I18n.t("Controles rápidos");font.pixelSize:quick.sessionMenu || quick.tools.canLogout?19:22;minimumPixelSize:15;fontSizeMode:Text.HorizontalFit;font.variableAxes:({"wght":650})}
         Btn {
@@ -280,7 +296,7 @@ Item {
             objectName:"quick-logout"
             x:211;y:15;visible:quick.tools.canLogout && !quick.sessionMenu;symbol:""
             title:I18n.t("Sair da sessão")
-            contentItem:ExitIcon {ink:quick.theme.ink}
+            contentItem:ExitIcon {ink:quick.ink}
             onClicked:quick.tools.action("logout",true)
         }
         Btn {
@@ -312,7 +328,7 @@ Item {
         Level {x:20;y:258;node:quick.sink;symbol:"volume_up";label:I18n.t("Áudio")}
         Level {visible:quick.showInput;x:20;y:317;node:quick.mic;symbol:"graphic_eq";label:I18n.t("Microfone")}
         Label {
-            x:22;y:quick.showInput?383:324;width:383;color:quick.theme.faint;font.pixelSize:13
+            x:22;y:quick.showInput?383:324;width:383;color:quick.faint;font.pixelSize:13
             text:quick.sink?.description || I18n.t("Nenhuma saída de áudio conectada")
         }
         DeviceLinks { x:20;y:quick.showInput?410:351;width:390;controls:quick;visible:quick.showLinks }
@@ -341,8 +357,8 @@ Item {
         transformOrigin:Item.TopLeft
         x:quick.panelX(width*scale)
         y:quick.panelY(height*scale)
-        color:surface.ui.panelColor;radius:surface.material?Math.min(31,quick.theme.curve):surface.curve
-        border.width:1;border.color:Qt.alpha(surface.ui.ink,.17)
+        color:surface.material?quick.panelBg:surface.panelColor;radius:surface.material?Math.min(31,quick.theme.curve):surface.curve
+        border.width:1;border.color:Qt.alpha(surface.material?quick.ink:surface.ui.ink,.17)
         MouseArea {anchors.fill:parent}
         Loader {
             id:detailLoader

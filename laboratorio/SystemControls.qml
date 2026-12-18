@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
+import "Looks.js" as Looks
 
 // Layouts consume the services owned by QuickControls. Missing hardware
 // remains clearly unavailable, including inside the virtual Jay desktop.
@@ -21,6 +22,11 @@ Item {
     readonly property color primary:chromePalette.accent
     readonly property color panel:Qt.alpha(chromePalette.bg,mac?.934:.99)
     readonly property color plate:ubuntu?chromePalette.button:chromePalette.cardColor
+    readonly property color focusColor:chromePalette.link
+    readonly property color tileHover:buttonHover()
+    function buttonHover():color {
+        return Qt.alpha(ink,chromePalette.dark?.14:.08)
+    }
     readonly property int pad:mac?12:win?21:ubuntu?19:14
     component Word:Text {
         font.family:chromePalette.family
@@ -50,7 +56,7 @@ Item {
         background:Rectangle {
             radius:center.ubuntu?height/2:6
             color:action.hovered?Qt.alpha(center.ink,.15):center.ubuntu || action.filled?center.plate:"transparent"
-            border.width:action.visualFocus?2:0;border.color:center.primary
+            border.width:action.visualFocus?2:0;border.color:center.focusColor
         }
         contentItem:Glyph {glyph:action.glyph;size:center.ubuntu?18:20}
     }
@@ -89,7 +95,13 @@ Item {
         readonly property var entry:center.controls.toggles[number]
         readonly property bool on:!!entry?.on
         readonly property bool round:center.mac
-        readonly property color textColor:on && center.ubuntu?chromePalette.accentText:center.ink
+        readonly property color tileBg:button.round?(button.hovered?Qt.tint(center.plate,center.tileHover):center.plate):
+            button.on?(center.kde?Qt.tint(center.plate,Qt.alpha(center.primary,.24)):center.primary):
+            button.hovered?Qt.lighter(center.plate,1.08):center.plate
+        readonly property color textColor:on && center.ubuntu?Looks.fitAccent(chromePalette.accentText,center.primary,4.5):
+            !button.enabled?Looks.fitAccent(center.soft,tileBg,4.5):center.ink
+        readonly property color noteColor:Looks.fitAccent(Qt.tint(tileBg,Qt.alpha(textColor,.83)),tileBg,4.5)
+        readonly property color glyphColor:button.on && (center.win || center.mac)?Looks.fitAccent(chromePalette.accentText,center.primary,4.5):textColor
         readonly property string stateText:!enabled?I18n.t("Indisponível"):on?I18n.t("Ativado"):I18n.t("Desativado")
         padding:0;hoverEnabled:true;focusPolicy:Qt.StrongFocus
         enabled:!!entry?.ok
@@ -104,26 +116,25 @@ Item {
                 width:parent.width
                 height:center.win?47:parent.height
                 radius:center.ubuntu?height/2:center.mac?11:center.win?5:4
-                color:button.round ? (button.hovered?"#6fffffff":"transparent") :
+                color:button.round ? (button.hovered?center.tileHover:"transparent") :
                     button.on ? (center.kde?Qt.alpha(center.primary,.24):center.primary) :
                     button.hovered?Qt.lighter(center.plate,1.08):center.plate
                 border.width:button.visualFocus?2:(center.win || center.kde)?1:0
-                border.color:button.visualFocus?center.primary:button.on && center.kde?Qt.alpha(center.primary,.7):"#1b363741"
+                border.color:button.visualFocus?center.focusColor:button.on && center.kde?Qt.alpha(center.primary,.7):Qt.alpha(center.ink,.14)
                 Behavior on color {ColorAnimation {duration:center.prefs.millis(135)}}
             }
         }
         contentItem:Item {
-            opacity:button.enabled?1:.57
             Rectangle {
                 id:icon
                 width:button.round?30:26;height:width;radius:width/2
                 x:center.win?(parent.width-width)/2:button.round?4:11
                 y:center.win?10:(parent.height-height)/2
-                color:button.round?(button.on?center.primary:"#263b4350"):"transparent"
+                color:button.round?(button.on?center.primary:Qt.alpha(center.ink,chromePalette.dark?.16:.10)):"transparent"
                 Glyph {
                     anchors.centerIn:parent
                     glyph:button.entry?.glyph||"tune"
-                    color:button.on && (center.win || center.mac)?chromePalette.accentText:button.textColor
+                    color:button.glyphColor
                     size:button.round?18:21
                 }
             }
@@ -141,7 +152,7 @@ Item {
                 Word {
                     visible:!center.win && (center.kde || !button.enabled)
                     width:parent.width;text:button.stateText
-                    color:Qt.alpha(button.textColor,.83);font.pixelSize:11
+                    color:button.noteColor;font.pixelSize:11
                     font.weight:410
                 }
             }
@@ -191,14 +202,14 @@ Item {
                     height:center.mac?18:center.ubuntu?7:4
                     radius:height/2
                     color:Qt.alpha(center.ink,.21)
-                    Rectangle {height:parent.height;width:slider.visualPosition*parent.width;radius:parent.radius;color:center.mac?"white":center.primary}
+                    Rectangle {height:parent.height;width:slider.visualPosition*parent.width;radius:parent.radius;color:center.mac && chromePalette.dark?"white":center.primary}
                 }
                 handle:Rectangle {
                     visible:slider.enabled
                     x:slider.leftPadding+slider.visualPosition*(slider.availableWidth-width)
                     anchors.verticalCenter:parent.verticalCenter
                     width:18;height:width;radius:9;color:"white"
-                    border.width:slider.visualFocus?2:1;border.color:slider.visualFocus?center.primary:"#64474648"
+                    border.width:slider.visualFocus?2:1;border.color:slider.visualFocus?center.focusColor:"#64474648"
                     Rectangle {anchors.centerIn:parent;visible:center.win;width:10;height:10;radius:6;color:center.primary}
                 }
             }
@@ -283,7 +294,7 @@ Item {
             Rectangle {
                 y:364+center.offset;width:parent.width;height:55
                 bottomLeftRadius:9;bottomRightRadius:9;color:Qt.alpha(center.ink,.052)
-                Rectangle {height:1;width:parent.width;color:"#13353a46"}
+                Rectangle {height:1;width:parent.width;color:Qt.alpha(center.ink,.08)}
                 Word { x:22;anchors.verticalCenter:parent.verticalCenter;text:center.tools.host.user }
                 Row {
                     anchors.right:parent.right;anchors.rightMargin:14;anchors.verticalCenter:parent.verticalCenter

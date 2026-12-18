@@ -18,10 +18,10 @@ test("NoticeStyle uses popupSurface and fitAccent for Material light and dark co
     assert.match(style, /Looks\.popupSurface\(theme\)/)
     assert.match(style, /readonly property bool materialDark:\s*Looks\.luminance\(materialSurface\)\s*<\s*0\.5/)
     assert.match(style, /readonly property color text:\s*material \? Looks\.fitAccent\(theme\.ink, paper, 7\) : ink/)
-    assert.match(style, /readonly property color hint:\s*material \? Looks\.fitAccent\(theme\.faint, paper, 4\.5\) : muted/)
+    assert.match(style, /readonly property color hint:\s*material \? Looks\.fitAccent\(Qt\.tint\(paper, theme\.faint\), paper, 5\.5\) : muted/)
     assert.match(style, /readonly property color highlightText:\s*Looks\.fitAccent\(material \? theme\.accentText : accentText, highlight\)/)
     assert.match(style, /readonly property color tint:\s*Looks\.fitAccent\(material \? theme\.accent : accent, paper\)/)
-    assert.match(style, /readonly property color danger:\s*Looks\.fitAccent\(material \? \(theme\.error \|\| error\) : error, paper\)/)
+    assert.match(style, /readonly property color danger:\s*Looks\.fitAccent\(material \? \(materialDark \? theme\.error \|\| error : "#ba1a1a"\) : error, paper\)/)
 
     // Simulate Material light palette over a dark custom panelColor.
     const lightSurface = looks.popupSurface({colors:{surface:"#fcf8ff"}, ink:"#1b1b1f", panelColor:"#191729"})
@@ -51,6 +51,7 @@ test("NoticeCard adapts action columns and right-edge spacing for narrow widths"
 test("NoticePanel has no duplicate footerZoneMax and guards empty/narrow states", () => {
     const footerMatches = panel.match(/readonly property int footerZoneMax:/g) || []
     assert.equal(footerMatches.length, 1)
+    assert.equal(panel.match(/width:panel.footerHeight\?parent.width:implicitWidth/g)?.length, 3)
     assert.match(panel, /width:Math\.min\(panel\.footerZoneMax,panel\.asking\?cancelButton\.implicitWidth:quietButton\.implicitWidth\)/)
     assert.match(panel, /width:Math\.min\(panel\.footerZoneMax,clearButton\.implicitWidth\)/)
     assert.match(panel, /wrapMode:Text\.Wrap;maximumLineCount:2/)

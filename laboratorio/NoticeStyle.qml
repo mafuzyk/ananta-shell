@@ -13,16 +13,21 @@ SettingsStyle {
     readonly property string uiFont: material ? theme.family : family
     readonly property color backing: material ? Qt.alpha(materialSurface,.984) : mac ? Qt.alpha(side,.94) :
         win ? (dark?"#f726282e":"#f8eef3fc") : bg
+    readonly property color opaqueSurface: Qt.alpha(materialSurface, 1)
+    readonly property color materialCard: Qt.tint(opaqueSurface, theme.cardColor)
+    function glyphOn(inkColor:color, tintColor:color, surfaceColor:color):color {
+        return Looks.fitAccent(inkColor, Qt.tint(surfaceColor, tintColor))
+    }
     readonly property color paper: material ? Qt.tint(
-        materialDark && Looks.contrastRatio(theme.ink, theme.cardColor) >= 4.5 ? theme.cardColor : materialSurface,
+        materialDark && Looks.contrastRatio(theme.ink, materialCard) >= 4.5 ? materialCard : opaqueSurface,
         Qt.alpha(materialDark ? theme.accent : theme.ink, materialDark ? .066 : .045)) :
         mac ? (dark?"#f6363638":"#f6fcfcfd") : dark ? (kde ? "#31363b" : "#343437") : "#ffffff"
     readonly property color text: material ? Looks.fitAccent(theme.ink, paper, 7) : ink
-    readonly property color hint: material ? Looks.fitAccent(theme.faint, paper, 4.5) : muted
+    readonly property color hint: material ? Looks.fitAccent(Qt.tint(paper, theme.faint), paper, 5.5) : muted
     readonly property color highlight: material ? theme.accent : accent
     readonly property color highlightText: Looks.fitAccent(material ? theme.accentText : accentText, highlight)
     readonly property color tint: Looks.fitAccent(material ? theme.accent : accent, paper)
-    readonly property color danger: Looks.fitAccent(material ? (theme.error || error) : error, paper)
+    readonly property color danger: Looks.fitAccent(material ? (materialDark ? theme.error || error : "#ba1a1a") : error, paper)
     readonly property color lineColor: Qt.alpha(text, material ? .14 : mac ? .09 : kde ? .20 : .10)
     readonly property int panelRadius: material ? theme.curve : mac ? 23 : ubuntu ? 20 : win ? 10 : 6
     readonly property int cardRadius: material ? Math.min(theme.curve,21) : mac ? 17 : ubuntu ? 13 : win ? 7 : 4

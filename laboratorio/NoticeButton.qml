@@ -13,7 +13,7 @@ Controls.AbstractButton {
     property bool filled: false
     property bool destructive: false
     readonly property color emphasis: destructive ? s.danger : s.tint
-    readonly property color preferredInk: destructive ? emphasis : filled ? s.highlightText : s.material ? s.tint : s.text
+    readonly property color preferredInk: destructive ? emphasis : filled ? s.highlightText : s.material && !plain ? s.tint : s.text
     property color underlay: s.backing
     // Leave room for the wallpaper behind translucent panels.
     readonly property color labelColor: Looks.fitAccent(preferredInk, Qt.tint(underlay, fill.color),

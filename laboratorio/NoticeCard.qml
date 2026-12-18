@@ -99,7 +99,7 @@ Rectangle {
             theme:card.s.theme; size:Math.round(card.side*.66)
             visible:iconFile.status!==Image.Ready
             glyph:card.message?.urgent?"error":"notifications"
-            color:card.mark
+            color:card.s.glyphOn(card.mark, icon.color, card.color)
         }
     }
     component Copy: DeskLabel {

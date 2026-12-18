@@ -154,6 +154,7 @@ Item {
                     visible:!panel.asking
                     Accessible.checkable:true;Accessible.checked:panel.quiet
                     parent:panel.footerHeight?quietZone:buttons
+                    width:panel.footerHeight?parent.width:implicitWidth
                     anchors.verticalCenter:parent.verticalCenter
                     glyph:panel.quiet?"notifications_off":"notifications"
                     hint:panel.quiet?I18n.t("Desligar Não perturbe"):I18n.t("Ativar Não perturbe")
@@ -165,6 +166,7 @@ Item {
                     id:cancelButton; paletteStyle:s
                     objectName:"notice-cancel"
                     parent:panel.footerHeight?quietZone:buttons
+                    width:panel.footerHeight?parent.width:implicitWidth
                     anchors.verticalCenter:parent.verticalCenter
                     visible:panel.asking
                     caption:I18n.t("Cancelar")
@@ -174,6 +176,7 @@ Item {
                     id:clearButton;paletteStyle:s
                     objectName:"notice-clear"
                     parent:panel.footerHeight?clearZone:buttons
+                    width:panel.footerHeight?parent.width:implicitWidth
                     anchors.verticalCenter:parent.verticalCenter
                     visible:!panel.empty
                     glyph:!panel.asking && (s.kde || s.mac || panel.narrow) ? "delete_outline" : ""
@@ -234,7 +237,7 @@ Item {
                 anchors.horizontalCenter:parent.horizontalCenter
                 width:64;height:width;radius:s.material?24:32;color:Qt.alpha(s.highlight,.125)
                 DeskLabel {
-                    theme:s.theme;anchors.centerIn:parent;size:33;color:s.tint
+                    theme:s.theme;anchors.centerIn:parent;size:33;color:s.glyphOn(s.tint, parent.color, board.color)
                     glyph:panel.quiet?"notifications_off":"notifications"
                 }
             }

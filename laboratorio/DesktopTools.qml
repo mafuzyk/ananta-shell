@@ -311,6 +311,7 @@ Scope {
     function focusOverlay(): void {
         if (!page) return
         if (page==="trail") trailPane.item?.forceActiveFocus()
+        else if (page==="controls" && controlDetail && controlsPage.item) controlsPage.item.focusDetail()
         else if (page==="notepad") memo.item?.enter()
         else if (page==="notes" || page==="zones") editor.item?.enter()
         else {
@@ -479,6 +480,7 @@ Scope {
             key="timer"
         }
         if (["controls","updates","wellbeing","timer","privacy","audio","wifi","bluetooth","energy"].includes(key)) {
+            if (controlsPage.item) controlsPage.item.sender=null
             controlDetail=key==="controls"?"":key
             if (page!=="controls") open("controls",pointer)
             else if (key==="controls") dismiss()

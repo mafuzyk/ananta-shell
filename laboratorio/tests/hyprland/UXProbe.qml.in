@@ -61,7 +61,7 @@
             const b = card?.mapToItem(null,card.width,card.height)
             return JSON.stringify({
                 focusName: focused?.objectName || "",
-                focusOk: !!(focused?.visible && focused.enabled && focused.width > 0 && focused.height > 0),
+                focusOk: !!(focused?.visible && focused.enabled && focused.activeFocusOnTab && focused.width > 0 && focused.height > 0),
                 focusSafe: !["quick-power","quick-logout","quick-lock"].includes(focused?.objectName || ""),
                 actionsAligned: !!cancel && !!accept && cancel.visible && accept.visible
                     && cancel.y === accept.y && cancel.height === accept.height
@@ -286,6 +286,10 @@
             }
             if (key === "cancel-region") return events.mouseClick(body,380,330,Qt.RightButton,Qt.NoModifier,5)
             if (key === "controls") { desktop.action("controls", false); return true }
+            if (key.startsWith("controls-theme/")) {
+                options.controlsTheme=key.split("/")[1]
+                return true
+            }
             if (key === "hide-detail-links") return options.setTune("showDetailLinks", false)
             if (key === "show-detail-links") return options.setTune("showDetailLinks", true)
             if (key === "focus-detail-audio") {

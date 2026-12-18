@@ -57,7 +57,7 @@ Item {
         const objName=item.objectName || ""
         if (canFocus(item)) {
             if (targetName && objName===targetName) return item
-            if (allowAny && !["quick-power","quick-logout","quick-lock"].includes(objName) && item.activeFocusOnTab) return item
+            if (allowAny && !["quick-power","quick-logout","quick-lock"].includes(objName)) return item
         }
         const kids=item.children || []
         for (let i=0;i<kids.length;++i) {
@@ -77,6 +77,9 @@ Item {
         sender=button
         if (kind==="timer") tools.clockTab=0
         tools.controlDetail=kind
+    }
+    function focusDetail():void {
+        if (!detailLoader.activeFocus) detailLoader.item?.enter()
     }
     function home():void {
         tools.controlDetail=""

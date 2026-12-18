@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Controls
+import QtQuick.Controls as QQC
 import "Looks.js" as Looks
 
 // The Material preview and the native settings use the same two destinations.
@@ -60,9 +61,12 @@ Item {
                 event.accepted = true
             }
         }
+        QQC.ToolTip.visible: (hovered || activeFocus) && label.truncated
+        QQC.ToolTip.delay: 500
+        QQC.ToolTip.text: tab.text
         background: Rectangle {
             radius: Math.max(3, tabs.corner - 3)
-            border.width: tab.visualFocus ? 2 : 0
+            border.width: tab.visualFocus || tab.activeFocus ? 2 : 0
             border.color: label.color
             color: !tab.active && tab.hovered ? Qt.alpha(tabs.theme.ink, .08) : "transparent"
         }
@@ -74,7 +78,7 @@ Item {
             font.pixelSize: 14
             font.weight: tab.active ? 650 : 500
             font.variableAxes: ({"wght": tab.active ? 650 : 500})
-            color: tab.active ? Looks.fitAccent(tabs.theme.accentText, tabs.theme.accent) : tabs.theme.ink
+            color: tab.active ? Looks.fitAccent(tabs.theme.accentText, tabs.theme.accent, 5.5) : tabs.theme.ink
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight

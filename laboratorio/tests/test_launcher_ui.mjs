@@ -1,0 +1,433 @@
+// Focused static and contrast checks for the themed launcher surfaces.
+// Run from laboratorio with:
+//   env -i HOME=/nonexistent PATH=/usr/bin:/bin LC_ALL=C.UTF-8 MAFU_NESTED=1 \
+//     node --jitless --test tests/test_launcher_ui.mjs
+// No Qt runtime, display, session, network, IPC or personal data.
+import test from "node:test"
+import assert from "node:assert/strict"
+import {readFileSync} from "node:fs"
+import {runInNewContext} from "node:vm"
+
+const read = name => readFileSync(new URL("../" + name, import.meta.url), "utf8")
+const owned = ["ClassicLauncher", "AppBrowser", "Launcher", "LauncherSearch", "LauncherGrid",
+    "LauncherTabs", "Overview", "SpaceLauncher", "SystemSearch"]
+const files = Object.fromEntries(owned.map(name => [name, read(name + ".qml")]))
+const looks = {}
+runInNewContext(read("Looks.js"), looks)
+
+// Minimal opaque/alpha hex color helpers matching Qt.alpha/Qt.tint on the
+// opaque palette colors used by the shell and the TH04 matrix.
+function parse(value) {
+    const m = /^#([0-9a-f]{2})?([0-9a-f]{6})$/i.exec(String(value).trim())
+    assert.ok(m, "expected hex color, got " + value)
+    const rgb = [0, 2, 4].map(i => parseInt(m[2].slice(i, i + 2), 16))
+    return {r: rgb[0], g: rgb[1], b: rgb[2], a: m[1] ? parseInt(m[1], 16) / 255 : 1}
+}
+function format(r, g, b, a) {
+    const rgb = [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("")
+    return a < 1 ? "#" + Math.round(a * 255).toString(16).padStart(2, "0") + rgb : "#" + rgb
+}
+function opaque(value) {
+    const c = parse(value)
+    return format(c.r, c.g, c.b, 1)
+}
+const Qt = {
+    alpha(value, alpha) {
+        const c = parse(value)
+        return format(c.r, c.g, c.b, alpha)
+    },
+    tint(base, overlay) {
+        const b = parse(base), o = parse(overlay)
+        return format(o.r * o.a + b.r * (1 - o.a), o.g * o.a + b.g * (1 - o.a),
+            o.b * o.a + b.b * (1 - o.a), 1)
+    }
+}
+function contrast(fg, bg) {
+    const a = opaque(fg), b = opaque(bg)
+    return looks.contrastRatio(a, b)
+}
+function atLeast(label, fg, bg, minimum) {
+    const value = contrast(fg, bg)
+    assert.ok(value >= minimum - .02, `${label}: ${fg} on ${bg} is ${value.toFixed(2)}, expected >= ${minimum}`)
+}
+
+const matrixDark = {
+    ink: "#f0ebfa", faint: "#c5c3da", accent: "#c1bfff", accentText: "#232258",
+    base: "#292558", panelColor: "#16151e", cardColor: "#292736", chip: "#393952",
+    error: "#ffb4ab",
+    colors: {surface: "#131318", on_surface: "#e5e1e9", primary: "#c1c1ff", on_primary: "#292a60",
+        surface_container_highest: "#35343a", primary_container: "#404178"}
+}
+const matrixLight = {
+    ink: "#1b1b1f", faint: "#414149", accent: "#4f5b92", accentText: "#ffffff",
+    base: "#dde1ff", panelColor: "#41435e", cardColor: "#8f91a5", chip: "#e3e2e9",
+    error: "#ffb4ab",
+    colors: {surface: "#faf8ff", on_surface: "#1b1b1f", primary: "#4f5b92", on_primary: "#ffffff",
+        surface_container_highest: "#e3e2e9", primary_container: "#dde1ff"}
+}
+
+function propertyExpressions(source, names) {
+    const out = {}
+    for (const name of names) {
+        const match = new RegExp(`readonly property (?:color|bool|real|var) ${name}:\\s*([^\\n]+)`).exec(source)
+        assert.ok(match, `missing property ${name}`)
+        out[name] = match[1].trim()
+    }
+    return out
+}
+function evaluateBindings(source, names, base) {
+    const expressions = propertyExpressions(source, names)
+    const context = {...base}
+    for (const name of names) context[name] = runInNewContext(expressions[name], context)
+    return context
+}
+function skipQuoted(text, start) {
+    const quote = text[start]
+    for (let i = start + 1; i < text.length; i++) {
+        if (text[i] === "\\") { i++; continue }
+        if (text[i] === quote) return i
+    }
+    throw new Error("unterminated string")
+}
+function matchingBrace(text, open) {
+    let depth = 0
+    for (let i = open; i < text.length; i++) {
+        const c = text[i]
+        if (c === '"' || c === "'" || c === "`") { i = skipQuoted(text, i); continue }
+        if (c === "/" && text[i + 1] === "/") {
+            const end = text.indexOf("\n", i)
+            if (end < 0) throw new Error("unterminated line comment")
+            i = end
+            continue
+        }
+        if (c === "/" && text[i + 1] === "*") {
+            const end = text.indexOf("*/", i + 2)
+            if (end < 0) throw new Error("unterminated block comment")
+            i = end + 1
+            continue
+        }
+        if (c === "{") depth++
+        else if (c === "}") {
+            depth--
+            if (depth === 0) return i
+        }
+    }
+    throw new Error("unbalanced braces")
+}
+function qmlFunction(source, name) {
+    const start = source.search(new RegExp(`function\\s+${name}\\s*\\(`))
+    assert.notEqual(start, -1, `missing function ${name}`)
+    const open = source.indexOf("{", start)
+    const text = source.slice(start, matchingBrace(source, open) + 1)
+    return text.replace(new RegExp(`^function\\s+${name}\\s*\\(([^)]*)\\)\\s*(?::\\s*[\\w$]+)?\\s*\\{`),
+        (_, params) => {
+            const args = params.split(",").map(part => part.trim().split(":")[0].trim())
+                .filter(Boolean).join(", ")
+            return `function ${name}(${args}) {`
+        })
+}
+
+test("Material AppBrowser paper, field, hints and actions keep contrast in light and dark", () => {
+    const names = ["surface", "materialLight", "paper", "panelColor", "textColor", "mutedColor",
+        "accentOnPaper", "accentFill", "accentTextOnFill", "fieldColor", "fieldInk", "fieldHint",
+        "hoverColor", "chipColor", "keycapColor", "keycapInk", "hairline", "dangerColor", "errorBg", "errorInk"]
+    for (const [label, theme] of [["dark", matrixDark], ["light", matrixLight]]) {
+        const c = evaluateBindings(files.AppBrowser, names, {Looks: looks, Qt, theme})
+        assert.equal(c.materialLight, label === "light", `${label} surface tone`)
+        assert.equal(parse(c.paper).a, 1, "paper must be opaque")
+        atLeast(`${label} body`, c.textColor, c.paper, 7)
+        atLeast(`${label} secondary`, c.mutedColor, c.paper, 5.5)
+        atLeast(`${label} secondary hover`, c.mutedColor, c.hoverColor, 4.5)
+        atLeast(`${label} secondary chip`, c.mutedColor, c.chipColor, 4.5)
+        atLeast(`${label} accent`, c.accentOnPaper, c.paper, 5)
+        atLeast(`${label} selected label`, c.accentTextOnFill, c.accentFill, 5.5)
+        atLeast(`${label} field`, c.fieldInk, c.fieldColor, 7)
+        atLeast(`${label} placeholder`, c.fieldHint, c.fieldColor, 5.5)
+        atLeast(`${label} chip label`, c.textColor, c.chipColor, 4.5)
+        atLeast(`${label} hover label`, c.textColor, c.hoverColor, 4.5)
+        atLeast(`${label} keycap`, c.keycapInk, c.keycapColor, 5.5)
+        atLeast(`${label} error`, c.errorInk, c.errorBg, 5.5)
+    }
+    // The light decision surface must ignore the dark custom panelColor.
+    const light = evaluateBindings(files.AppBrowser, ["surface", "materialLight", "paper"], {Looks: looks, Qt, theme: matrixLight})
+    assert.ok(looks.luminance(light.paper) > .5, "Material light paper stays light")
+    const dark = evaluateBindings(files.AppBrowser, ["surface", "materialLight", "paper"], {Looks: looks, Qt, theme: matrixDark})
+    assert.ok(looks.luminance(dark.paper) < .2, "Material dark paper stays dark")
+})
+
+test("Material radial Launcher results, hints and description chip keep contrast", () => {
+    const names = ["surface", "lightSurface", "paper", "ink", "faintInk", "accentOnPaper",
+        "accentFill", "accentInk", "chip", "rowHover"]
+    for (const [label, theme] of [["dark", matrixDark], ["light", matrixLight]]) {
+        const c = evaluateBindings(files.Launcher, names, {Looks: looks, Qt, theme})
+        assert.equal(parse(c.paper).a, 1, "radial paper must be opaque")
+        assert.equal(c.lightSurface, label === "light")
+        atLeast(`${label} result`, c.ink, c.paper, 7)
+        atLeast(`${label} result muted`, c.faintInk, c.paper, 5.5)
+        atLeast(`${label} result muted hover`, c.faintInk, c.rowHover, 4.5)
+        atLeast(`${label} result hover`, c.ink, c.rowHover, 4.5)
+        atLeast(`${label} accent icon`, c.accentOnPaper, c.paper, 5)
+        atLeast(`${label} selected row`, c.accentInk, c.accentFill, 5.5)
+        atLeast(`${label} chip label`, c.ink, c.chip, 5.5)
+    }
+})
+
+test("ClassicLauncher Kickoff and Start fix pill contrast and fit labels in PT/EN", () => {
+    const cl = files.ClassicLauncher
+    const expressions = propertyExpressions(cl, ["pillBg", "accentInk", "onAccent"])
+    const evaluateAccent = (accentHi, iceTop, iceBottom) => {
+        const context = {Looks: looks, Qt, accentHi, iceTop, iceBottom}
+        for (const name of ["pillBg", "accentInk", "onAccent"]) {
+            context[name] = runInNewContext(expressions[name], context)
+        }
+        return context
+    }
+    const staticPalettes = [
+        ["breeze light", "#166da6", "#f2f3f5", "#e8eaed", "#26292d", "#4d575e", "#576577", "#fdfeff"],
+        ["fluent light", "#0969c0", "#f3f8ff", "#e2edfa", "#151920", "#525a61", "#576577", "#fdfeff"],
+        ["breeze dark", "#74ccfa", "#2b3034", "#222629", "#f4f5f7", "#cdd3da", "#bdc6cf", "#32363b"],
+        ["fluent dark", "#60cdff", "#25272b", "#1d2025", "#f4f5f7", "#cdd3da", "#bdc6cf", "#32363b"]
+    ]
+    for (const [label, accentHi, iceTop, iceBottom, ink, subInk, faintInk, field] of staticPalettes) {
+        const c = evaluateAccent(accentHi, iceTop, iceBottom)
+        atLeast(`${label} lock pill`, c.accentInk, c.pillBg, 4.5)
+        atLeast(`${label} accent ink top`, c.accentInk, iceTop, 4.5)
+        atLeast(`${label} accent ink bottom`, c.accentInk, iceBottom, 4.5)
+        atLeast(`${label} view pill hover`, c.accentInk, Qt.tint(iceBottom, Qt.alpha(accentHi, .14)), 4.5)
+        atLeast(`${label} hover fill`, c.onAccent, accentHi, 4.5)
+        atLeast(`${label} ink`, ink, iceBottom, 7)
+        atLeast(`${label} sub ink`, subInk, iceBottom, 5.5)
+        atLeast(`${label} field placeholder`, faintInk, field, 5.5)
+    }
+    // Dynamic accents use theme.dynamicAccent and tinted gradients.
+    for (const raw of ["#e73e3a", "#ffbe19", "#31b353", "#007aff", "#e95420", "#a14ebc"]) {
+        for (const dark of [false, true]) {
+            const accentHi = looks.fitAccent(raw, dark ? "#242427" : "#e8e8e9")
+            const baseTop = dark ? "#2b3034" : "#f2f3f5", baseBottom = dark ? "#222629" : "#e8eaed"
+            const tintAccent = looks.fitAccent(raw, dark ? "#242427" : "#e8e8e9")
+            const iceTop = Qt.tint(baseTop, Qt.alpha(tintAccent, .08))
+            const iceBottom = Qt.tint(baseBottom, Qt.alpha(tintAccent, .12))
+            const c = evaluateAccent(accentHi, iceTop, iceBottom)
+            atLeast(`dynamic ${raw} ${dark ? "dark" : "light"} pill`, c.accentInk, c.pillBg, 4.5)
+            atLeast(`dynamic ${raw} ${dark ? "dark" : "light"} hover`, c.onAccent, accentHi, 4.5)
+            atLeast(`dynamic ${raw} ${dark ? "dark" : "light"} panel`, c.accentInk, iceBottom, 4.5)
+        }
+    }
+    // Static layout guards for the Start title/tile clipping reported by TH04.
+    assert.match(cl, /kickoff \? 594 \* k : 680 \* k/)
+    assert.match(cl, /startPad: Math\.max\(14, Math\.round\(30 \* k\)\)/)
+    assert.match(cl, /startCellGap: Math\.max\(4, Math\.round\(6 \* k\)\)/)
+    assert.match(cl, /fontSizeMode:\s*Text\.HorizontalFit/)
+    assert.match(cl, /minimumPixelSize:\s*Math\.max\(7,\s*Math\.round\(launcher\.small \* \.8\)\)/)
+    assert.match(cl, /width:\s*Math\.max\(0, parent\.width - viewToggle\.width - launcher\.gap\)/)
+    assert.match(cl, /limit:\s*Math\.max\(Math\.round\(84 \* launcher\.k\), parent\.width \* \.52\)/)
+    assert.match(cl, /Looks\.fitAccent\(accentHi,\s*pillBg,\s*5\.0\)/)
+    // Keyboard contract stays intact.
+    assert.match(cl, /Qt\.Key_Return,\s*Qt\.Key_Enter/)
+    assert.match(cl, /function press\(e: var\): void/)
+})
+
+test("Overview Launchpad and Ubuntu Overview palettes keep contrast in light and dark", () => {
+    const makePalette = runInNewContext("(" + qmlFunction(files.Overview, "makePalette") + ")",
+        {Looks: looks, Qt})
+    const mac = makePalette(true, true)
+    const macLightTone = makePalette(true, false)
+    assert.deepEqual(macLightTone, mac, "Launchpad keeps the dark scrim in both tones")
+    // Worst case: scrim over a pure white blurred wallpaper.
+    const worstWallpaper = Qt.tint("#ffffff", mac.scrim)
+    atLeast("launchpad label over light wallpaper", mac.ink, worstWallpaper, 4.5)
+    atLeast("launchpad muted over light wallpaper", mac.muted, worstWallpaper, 4.5)
+    atLeast("launchpad field text", mac.fieldInk, mac.field, 7)
+    atLeast("launchpad placeholder", mac.placeholder, mac.field, 5.5)
+    atLeast("launchpad field border", mac.fieldBorder, mac.field, 3)
+    atLeast("launchpad dot", mac.dot, worstWallpaper, 4.5)
+    assert.match(files.Overview, /scrim:"#b3101420"/)
+
+    for (const [label, dark] of [["Ubuntu dark", true], ["Ubuntu light", false]]) {
+        const p = makePalette(false, dark)
+        assert.equal(p.mac, false)
+        atLeast(`${label} ink`, p.ink, p.backdrop, 7)
+        atLeast(`${label} muted`, p.muted, p.backdrop, 5.5)
+        atLeast(`${label} field`, p.fieldInk, p.field, 7)
+        atLeast(`${label} placeholder`, p.placeholder, p.field, 5.5)
+        atLeast(`${label} border`, p.fieldBorder, p.field, 3)
+        atLeast(`${label} active border`, p.fieldActive, p.field, 4.5)
+        atLeast(`${label} accent`, p.accent, p.backdrop, 4.5)
+        atLeast(`${label} space border`, p.spaceBorder, p.space, 3)
+        atLeast(`${label} hover label`, p.ink, Qt.tint(p.backdrop, p.hover), 4.5)
+        atLeast(`${label} chosen label`, p.ink, Qt.tint(p.backdrop, p.chosen), 4.5)
+        atLeast(`${label} dots`, p.dot, p.backdrop, 4.5)
+        // Snapshot content uses white text over the scrimmed tile, even on a white preview.
+        atLeast(`${label} snapshot text`, "#ffffff", Qt.tint("#ffffff", p.snapshot), 4.5)
+    }
+    assert.match(files.Overview, /darkTone:mac \|\| prefs\.darkFor\("yaru"\)/)
+    assert.match(files.Overview, /color:view\.palette\.field/)
+    assert.match(files.Overview, /color:view\.palette\.ink/)
+    assert.doesNotMatch(files.Overview, /Qt\.alpha\(view\.theme\.base/)
+    assert.doesNotMatch(files.Overview, /color:"white"/)
+})
+
+test("SpaceLauncher board, miniatures, search and results keep contrast in light and dark", () => {
+    const makePalette = runInNewContext("(" + qmlFunction(files.SpaceLauncher, "makePalette") + ")",
+        {Looks: looks, Qt})
+    const scenarios = [
+        ["matrix dark", matrixDark],
+        ["matrix light", matrixLight],
+        ["light theme light panel", {...matrixLight, panelColor: "#fcf8ff", colors: {surface: "#fcf8ff"}}],
+        ["dark theme tinted panel", {...matrixDark, panelColor: "#2b2a3a", accent: "#c1bfff", accentText: "#232258"}]
+    ]
+    for (const [label, theme] of scenarios) {
+        const tones = makePalette(looks.popupSurface(theme), theme.ink, theme.faint, theme.accent, theme.accentText)
+        assert.equal(parse(tones.paper).a, 1, `${label}: paper opaque`)
+        assert.equal(parse(tones.tile).a, 1, `${label}: tile opaque`)
+        atLeast(`${label} tile ink`, tones.ink, tones.tile, 7)
+        atLeast(`${label} tile muted`, tones.muted, tones.tile, 5.5)
+        const tileHover = Qt.tint(tones.tile, Qt.alpha(tones.accentFill, .10))
+        atLeast(`${label} tile number`, tones.accentOnTile, tileHover, 5)
+        atLeast(`${label} selected result`, tones.accentInk, tones.accentFill, 5.5)
+        atLeast(`${label} result hover`, tones.hoverInk, tones.chip, 7)
+        atLeast(`${label} action hover`, tones.accentOnChip, tones.chip, 5)
+        atLeast(`${label} mini ink`, tones.miniInk, tones.mini, 7)
+        atLeast(`${label} mini glyph`, tones.accentOnMini, tones.mini, 5)
+        atLeast(`${label} shell ink`, tones.shellInk, tones.paper, 7)
+        atLeast(`${label} shell muted`, tones.shellMuted, tones.paper, 5.5)
+        atLeast(`${label} shell accent`, tones.shellAccent, tones.paper, 5)
+        atLeast(`${label} search`, tones.searchInk, tones.searchBg, 5)
+        const rowHover = Qt.tint(tones.tile, Qt.alpha(tones.accentFill, .18))
+        atLeast(`${label} window hover title`, tones.ink, rowHover, 4.5)
+        atLeast(`${label} window hover secondary`, tones.muted, rowHover, 4.5)
+    }
+    assert.match(files.SpaceLauncher, /makePalette\(Looks\.popupSurface\(theme\)/)
+    assert.doesNotMatch(files.SpaceLauncher, /prefs\.panelTone==="dark"/)
+    assert.doesNotMatch(files.SpaceLauncher, /Qt\.alpha\(view\.theme\.ink/)
+})
+
+test("SystemSearch box, heading and row states keep contrast across the five skins", () => {
+    const makeFg = accent => looks.foregroundFor(accent)
+    const skins = {
+        "apple light": {name: "apple", dark: false, mac: true, kde: false, win: false, ubuntu: false,
+            ink: "#212124", muted: "#656569", accent: "#007aff", accentText: makeFg("#007aff"),
+            bg: "#f6f6f7", cardColor: "#f6f6f7"},
+        "apple dark": {name: "apple", dark: true, mac: true, kde: false, win: false, ubuntu: false,
+            ink: "#f6f6f7", muted: "#c2c2c9", accent: "#0a84ff", accentText: makeFg("#0a84ff"),
+            bg: "#202021", cardColor: "#202021"},
+        "breeze light": {name: "breeze", dark: false, mac: false, kde: true, win: false, ubuntu: false,
+            ink: "#232629", muted: "#565a60", accent: "#3daee9", accentText: makeFg("#3daee9"),
+            bg: "#eff0f1", cardColor: "#fcfcfc"},
+        "breeze dark": {name: "breeze", dark: true, mac: false, kde: true, win: false, ubuntu: false,
+            ink: "#eff0f1", muted: "#c2c2c9", accent: "#3daee9", accentText: makeFg("#3daee9"),
+            bg: "#292e31", cardColor: "#232629"},
+        "fluent light": {name: "fluent", dark: false, mac: false, kde: false, win: true, ubuntu: false,
+            ink: "#191a1d", muted: "#565a60", accent: "#0067c0", accentText: makeFg("#0067c0"),
+            bg: "#f0f4f9", cardColor: "#eef3f8"},
+        "fluent dark": {name: "fluent", dark: true, mac: false, kde: false, win: true, ubuntu: false,
+            ink: "#f6f6f7", muted: "#c2c2c9", accent: "#60cdff", accentText: makeFg("#60cdff"),
+            bg: "#202227", cardColor: "#262930"},
+        "yaru light": {name: "yaru", dark: false, mac: false, kde: false, win: false, ubuntu: true,
+            ink: "#262626", muted: "#606061", accent: "#e95420", accentText: makeFg("#e95420"),
+            bg: "#fafafa", cardColor: "#ffffff"},
+        "yaru dark": {name: "yaru", dark: true, mac: false, kde: false, win: false, ubuntu: true,
+            ink: "#f6f6f7", muted: "#c2c2c9", accent: "#e95420", accentText: makeFg("#e95420"),
+            bg: "#242424", cardColor: "#313132"}
+    }
+    const rootExpressions = propertyExpressions(files.SystemSearch,
+        ["surface", "boxSurface", "textColor", "placeholderColor", "headingColor"])
+    const delegateStart = files.SystemSearch.indexOf("delegate:Controls.AbstractButton {")
+    assert.notEqual(delegateStart, -1)
+    const delegateRegion = files.SystemSearch.slice(delegateStart, files.SystemSearch.indexOf("width:list.width", delegateStart))
+    const rowExpressions = {}
+    const propPattern = /readonly property (?:bool|color) (\w+):([\s\S]*?)(?=readonly property (?:bool|color) \w+:|$)/g
+    let match
+    while ((match = propPattern.exec(delegateRegion))) rowExpressions[match[1]] = match[2].trim()
+    for (const name of ["selected", "selectedFill", "rowBg", "accentInk", "labelInk", "hintInk"]) {
+        assert.ok(rowExpressions[name], "missing row property " + name)
+    }
+    for (const [label, skin] of Object.entries(skins)) {
+        const context = {Looks: looks, Qt, skin, search: {theme: {panelColor: skin.bg, cardColor: skin.cardColor}, mac: skin.mac}}
+        for (const name of ["surface", "boxSurface", "textColor", "placeholderColor", "headingColor"]) {
+            context[name] = runInNewContext(rootExpressions[name], context)
+            context.search[name] = context[name]
+        }
+        assert.equal(parse(context.surface).a, 1, `${label}: card surface opaque`)
+        assert.equal(parse(context.boxSurface).a, 1, `${label}: search box opaque`)
+        atLeast(`${label} query`, context.textColor, context.boxSurface, 7)
+        atLeast(`${label} placeholder`, context.placeholderColor, context.boxSurface, 5.5)
+        atLeast(`${label} heading`, context.headingColor, context.surface, 5.5)
+        for (const state of [{selected: false, hovered: false}, {selected: false, hovered: true}, {selected: true, hovered: false}, {selected: true, hovered: true}]) {
+            const rowContext = {...context, index: 0, row: {hovered: state.hovered, activeFocus: false, visualFocus: false}}
+            rowContext.search = {...context.search, selected: state.selected ? 0 : 1}
+            rowContext.selected = state.selected
+            for (const name of ["selectedFill", "rowBg", "accentInk", "labelInk", "hintInk"]) {
+                rowContext[name] = runInNewContext(rowExpressions[name], rowContext)
+            }
+            const stateLabel = `${label} ${state.selected ? "selected" : state.hovered ? "hover" : "idle"}`
+            assert.equal(parse(rowContext.rowBg).a, 1, `${stateLabel}: row background opaque`)
+            atLeast(`${stateLabel} title`, rowContext.labelInk, rowContext.rowBg, 4.5)
+            atLeast(`${stateLabel} hint`, rowContext.hintInk, rowContext.rowBg, 4.5)
+            atLeast(`${stateLabel} accent/focus`, rowContext.accentInk, rowContext.rowBg, 4.5)
+        }
+    }
+    assert.doesNotMatch(files.SystemSearch, /Qt\.alpha\(search\.theme\.panelColor,\.981\)/)
+    assert.doesNotMatch(files.SystemSearch, /opacity:\.77/)
+    assert.match(files.SystemSearch, /Looks\.fitAccent\(selected && search\.mac \? skin\.accentText : skin\.ink, rowBg, 5\.0\)/)
+    assert.match(files.SystemSearch, /Controls\.ToolTip\.visible/)
+})
+
+test("Launcher controls expose hover/focus states and preserve routes, keys and preferences", () => {
+    for (const name of owned) assert.doesNotMatch(files[name], /focusPolicy\s*:\s*Qt\.NoFocus/, `${name}: NoFocus`)
+    // AppBrowser header actions are real buttons, not raw MouseAreas.
+    assert.match(files.AppBrowser, /Controls\.AbstractButton \{\s*\n\s*id: personalize/)
+    assert.match(files.AppBrowser, /focusPolicy:\s*Qt\.StrongFocus/)
+    assert.match(files.AppBrowser, /Keys\.onReturnPressed:\s*click\(\)/)
+    assert.doesNotMatch(files.AppBrowser, /id:\s*personalizeArea/)
+    assert.doesNotMatch(files.AppBrowser, /#ffb4a9|#ffc9c2/)
+    assert.match(files.AppBrowser, /emptyH:/)
+    assert.match(files.AppBrowser, /listH:\s*Math\.max\(1, footY - listY - gap\)/)
+    assert.match(files.AppBrowser, /readonly property bool gridMode: prefs\.launcherMode === "grid" && !query/)
+    // ClassicLauncher keeps its own native mode selection and keyboard contract.
+    assert.match(files.ClassicLauncher, /readonly property bool kickoff: prefs\.launcherMode !== "start"/)
+    assert.match(files.ClassicLauncher, /function toggleView\(\): void/)
+    assert.match(files.ClassicLauncher, /function selectCategory\(index: int\): void/)
+    // Radial launcher keeps paging/search and uses fitted paper surfaces.
+    assert.match(files.Launcher, /Looks\.popupSurface\(theme\)/)
+    assert.doesNotMatch(files.Launcher, /Qt\.darker\(launcher\.theme\.base/)
+    assert.match(files.Launcher, /objectName: "radial-hint"/)
+    // Overview keeps its slide pages and search contract with themed palettes.
+    assert.match(files.Overview, /function flip\(delta:int\):void/)
+    assert.match(files.Overview, /objectName:"app-page-"/)
+    assert.match(files.Overview, /readonly property int pageSize:columns\*rows/)
+    // SpaceLauncher keeps its sample reuse and input object names.
+    assert.match(files.SpaceLauncher, /objectName:"space-input"/)
+    assert.match(files.SpaceLauncher, /objectName:"space-board"/)
+    assert.match(files.SpaceLauncher, /function enter\(\):void/)
+    assert.match(files.SpaceLauncher, /focusPolicy:Qt\.StrongFocus/)
+    // SystemSearch keeps its magnifier/launch contract.
+    assert.match(files.SystemSearch, /function launch\(index:int\):void/)
+    assert.match(files.SystemSearch, /function openApps\(\):void \{query="";selected=0\}/)
+    // Launcher tabs keep focus/arrow keys and add truncation tooltips.
+    assert.match(files.LauncherTabs, /QQC\.ToolTip\.visible: \(hovered \|\| activeFocus\) && label\.truncated/)
+    assert.match(files.LauncherTabs, /Keys\.onPressed: event =>/)
+    assert.match(files.LauncherTabs, /Looks\.fitAccent\(tabs\.theme\.accentText, tabs\.theme\.accent, 5\.5\)/)
+    // Shared search/grid helpers remain routed to the same providers/views.
+    assert.match(files.LauncherSearch, /function search\(query:string\):var/)
+    assert.match(files.LauncherGrid, /objectName: "launcher-results"/)
+})
+
+test("Launcher literals stay translated in the existing PT/EN catalog", () => {
+    const lang = {}
+    runInNewContext(read("Translations.js"), lang)
+    const catalog = runInNewContext("en", lang)
+    const invariant = new Set(["", "Interface", "Widgets", "Mouse", "Mission Control", "Launchpad",
+        "Ubuntu Desktop", "Material", "Plasma", "Windows 11", "Ubuntu", "Radial", "Kickoff", "GNOME",
+        "Alt+Tab", "Super+C", "Tonal", "Dashboard", "Dock", "Digital", "Super", "Alt", "Ctrl", "Manual",
+        "macOS", "English", "Português (Brasil)"])
+    for (const name of owned) {
+        const literal = /I18n\.t\("((?:[^"\\]|\\.)*)"/g
+        let hit
+        while ((hit = literal.exec(files[name]))) {
+            const value = JSON.parse('"' + hit[1] + '"')
+            if (!value || invariant.has(value)) continue
+            assert.ok(Object.hasOwn(catalog, value), `${name}: missing translation for ${JSON.stringify(value)}`)
+        }
+    }
+})

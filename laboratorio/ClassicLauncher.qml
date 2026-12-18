@@ -109,12 +109,15 @@ Item {
     readonly property bool dark: prefs.darkFor(kickoff ? "breeze" : "fluent")
     readonly property color accentHi: prefs.dynamicColors ? theme.dynamicAccent(!dark)
         : dark ? (kickoff?"#74ccfa":"#60cdff") : (kickoff?"#166da6":"#0969c0")
-    readonly property color accentInk: Looks.fitAccent(accentHi,iceBottom)
-    readonly property color onAccent: Looks.foregroundFor(accentHi)
     readonly property color iceTop: Qt.tint(dark ? (kickoff?"#2b3034":"#25272b") : (kickoff?"#f2f3f5":"#f3f8ff"),
         Qt.alpha(theme.accent,prefs.dynamicColors?.08:0))
     readonly property color iceBottom: Qt.tint(dark ? (kickoff?"#222629":"#1d2025") : (kickoff?"#e8eaed":"#e2edfa"),
         Qt.alpha(theme.accent,prefs.dynamicColors?.12:0))
+    // The lock/preview pill tints the panel with the accent; that composite is
+    // the real background its label and glyph sit on.
+    readonly property color pillBg: Qt.tint(iceBottom, Qt.alpha(accentHi, .13))
+    readonly property color accentInk: Looks.fitAccent(accentHi, pillBg, 5.0)
+    readonly property color onAccent: Looks.fitAccent(Looks.foregroundFor(accentHi), accentHi, 5.0)
     readonly property color ink: dark ? "#f4f5f7" : kickoff?"#26292d":"#151920"
     readonly property color subInk: dark ? "#cdd3da" : kickoff?"#4d575e":"#525a61"
     readonly property color faintInk: dark ? "#bdc6cf" : "#576577"
@@ -123,7 +126,7 @@ Item {
     readonly property color hairline: Qt.alpha(ink,dark?.19:.12)
 
     readonly property real panelW: Math.max(260, Math.min(
-        kickoff ? 594 * k : 648 * k, freeW - margin * 2))
+        kickoff ? 594 * k : 680 * k, freeW - margin * 2))
     readonly property real panelRadius: kickoff
         ? Math.max(10, Math.round(8 * k)) : Math.max(7, Math.round(8 * k))
 
@@ -155,12 +158,12 @@ Item {
     readonly property real kickoffGridH: Math.max(40, contentH - gridTitleH - Math.round(4 * k))
 
     // Medidas do menu Iniciar.
-    readonly property real startPad: Math.max(14, Math.round(37 * k))
+    readonly property real startPad: Math.max(14, Math.round(30 * k))
     readonly property real startFieldH: Math.max(31, Math.round(34 * k))
     readonly property real startSectionH: Math.max(20, Math.round(26 * k))
     readonly property real startFootH: Math.max(34, Math.round(42 * k))
     readonly property real startGap: Math.max(6, Math.round(9 * k))
-    readonly property real startCellGap: Math.max(4, Math.round(7 * k))
+    readonly property real startCellGap: Math.max(4, Math.round(6 * k))
     readonly property real startInnerW: panelW - startPad * 2
     readonly property real startCellW: (startInnerW - startCellGap * 5) / 6
     readonly property real startCellH: Math.max(72, Math.round(91 * k))
@@ -524,6 +527,8 @@ Item {
             background: Rectangle {
                 radius: width / 2
                 color: clear.hovered ? Qt.alpha(launcher.ink, .10) : "transparent"
+                border.width: clear.activeFocus || clear.visualFocus ? 1 : 0
+                border.color: launcher.accentInk
             }
             contentItem: Item {
                 Glyph {
@@ -559,9 +564,13 @@ Item {
         height: tileH
         padding: 0
         hoverEnabled: true
+        activeFocusOnTab: false
         Accessible.name: modelData?.name || ""
         onClicked: launcher.choose(index)
         HoverHandler { cursorShape: Qt.PointingHandCursor }
+        Controls.ToolTip.visible: (hovered || activeFocus) && tileCopy.truncated
+        Controls.ToolTip.delay: 500
+        Controls.ToolTip.text: modelData?.name || ""
         background: Rectangle {
             anchors.fill: parent
             anchors.margins: Math.round(1 * launcher.k)
@@ -569,8 +578,9 @@ Item {
                                     : Math.max(7, Math.round(11 * launcher.k))
             color: tile.active ? Qt.alpha(launcher.accentHi, .18)
                 : tile.hovered ? launcher.tileHover : "transparent"
-            border.width: tile.active ? 1 : 0
-            border.color: tile.active ? Qt.alpha(launcher.accentHi, .72) : "transparent"
+            border.width: tile.active ? 1 : (tile.activeFocus || tile.visualFocus) ? 2 : 0
+            border.color: tile.active ? Qt.alpha(launcher.accentHi, .72)
+                : (tile.activeFocus || tile.visualFocus) ? launcher.accentInk : "transparent"
             Behavior on color { ColorAnimation { duration:launcher.prefs.millis(100) } }
         }
         contentItem: Item {
@@ -584,8 +594,9 @@ Item {
                 item: tile.modelData
             }
             Copy {
-                x: Math.round(4 * launcher.k)
-                width: parent.width - Math.round(8 * launcher.k)
+                id: tileCopy
+                x: Math.round(2 * launcher.k)
+                width: parent.width - Math.round(4 * launcher.k)
                 height: parent.labelH
                 y: parent.height - height - Math.round(4 * launcher.k)
                 text: tile.modelData?.name || ""
@@ -593,6 +604,8 @@ Item {
                 weight: tile.active ? 620 : 520
                 color: launcher.ink
                 horizontalAlignment: Text.AlignHCenter
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: Math.max(7, Math.round(launcher.small * .8))
             }
         }
     }
@@ -608,10 +621,15 @@ Item {
         Accessible.name: modelData?.label || ""
         onClicked: launcher.selectCategory(index)
         HoverHandler { cursorShape: Qt.PointingHandCursor }
+        Controls.ToolTip.visible: (hovered || activeFocus) && categoryCopy.truncated
+        Controls.ToolTip.delay: 500
+        Controls.ToolTip.text: modelData?.label || ""
         background: Rectangle {
             radius: Math.max(7, Math.round(10 * launcher.k))
             color: categoryButton.active ? launcher.accentHi
                 : categoryButton.hovered ? Qt.alpha(launcher.accentHi, .12) : "transparent"
+            border.width: categoryButton.activeFocus || categoryButton.visualFocus ? 2 : 0
+            border.color: categoryButton.active ? launcher.onAccent : launcher.accentInk
             Behavior on color { ColorAnimation { duration:launcher.prefs.millis(110) } }
         }
         contentItem: Item {
@@ -626,6 +644,7 @@ Item {
                     color: categoryButton.active ? launcher.onAccent : launcher.accentInk
                 }
                 Copy {
+                    id: categoryCopy
                     width: Math.max(0, categoryButton.width - Math.round(46 * launcher.k))
                     text: categoryButton.modelData?.label || ""
                     size: launcher.small + 1
@@ -648,13 +667,15 @@ Item {
         Accessible.name: title
         onClicked: launcher.tools.action(actionId, true)
         HoverHandler { cursorShape: Qt.PointingHandCursor }
-        Controls.ToolTip.visible: (hovered || visualFocus) && !pressed
+        Controls.ToolTip.visible: (hovered || activeFocus || visualFocus) && !pressed
         Controls.ToolTip.delay: 500
         Controls.ToolTip.text: title
         background: Rectangle {
             radius: Math.max(6, Math.round(9 * launcher.k))
             color: footerIcon.strong ? launcher.accentHi
                 : footerIcon.hovered ? Qt.alpha(launcher.ink, .09) : "transparent"
+            border.width: footerIcon.activeFocus || footerIcon.visualFocus ? 2 : 0
+            border.color: footerIcon.strong ? launcher.onAccent : launcher.accentInk
         }
         contentItem: Item {
             Glyph {
@@ -677,8 +698,8 @@ Item {
         background: Rectangle {
             radius: height / 2
             color: lockPill.hovered ? launcher.accentHi : Qt.alpha(launcher.accentHi, .13)
-            border.width: lockPill.hovered ? 0 : 1
-            border.color: Qt.alpha(launcher.accentHi, .24)
+            border.width: lockPill.hovered ? 0 : lockPill.activeFocus || lockPill.visualFocus ? 2 : 1
+            border.color: lockPill.activeFocus || lockPill.visualFocus ? launcher.accentHi : Qt.alpha(launcher.accentHi, .24)
             Behavior on color { ColorAnimation { duration:launcher.prefs.millis(110) } }
         }
         contentItem: Item {
@@ -709,12 +730,14 @@ Item {
         Accessible.name: I18n.t("Abrir ajustes da conta")
         onClicked: launcher.tools.action("settings", true)
         HoverHandler { cursorShape: Qt.PointingHandCursor }
-        Controls.ToolTip.visible: (hovered || visualFocus) && !pressed
+        Controls.ToolTip.visible: (hovered || activeFocus || visualFocus) && !pressed
         Controls.ToolTip.delay: 500
         Controls.ToolTip.text: I18n.t("Ajustes")
         background: Rectangle {
             radius: Math.max(6, Math.round(8 * launcher.k))
             color: profile.hovered ? Qt.alpha(launcher.ink, .07) : "transparent"
+            border.width: profile.activeFocus || profile.visualFocus ? 2 : 0
+            border.color: launcher.accentInk
         }
         contentItem: Row {
             id: profileRow
@@ -735,22 +758,30 @@ Item {
     component ViewPill: Controls.AbstractButton {
         id: viewPill
         property string label: ""
-        width: viewPillLabel.implicitWidth + Math.round(20 * launcher.k)
+        property real limit: Infinity
+        width: Math.min(viewPillLabel.implicitWidth + Math.round(20 * launcher.k), viewPill.limit)
         height: Math.max(22, Math.round(26 * launcher.k))
         padding: 0
         hoverEnabled: true
+        activeFocusOnTab: false
         Accessible.name: label
+        onClicked: launcher.toggleView()
         HoverHandler { cursorShape: Qt.PointingHandCursor }
+        Controls.ToolTip.visible: (hovered || activeFocus) && viewPillLabel.truncated
+        Controls.ToolTip.delay: 500
+        Controls.ToolTip.text: label
         background: Rectangle {
             radius: height / 2
             color: viewPill.hovered ? Qt.alpha(launcher.accentHi, .14) : "transparent"
-            border.width: 1
-            border.color: viewPill.hovered ? Qt.alpha(launcher.accentHi, .4) : launcher.hairline
+            border.width: viewPill.activeFocus || viewPill.visualFocus ? 2 : 1
+            border.color: viewPill.activeFocus || viewPill.visualFocus ? launcher.accentHi
+                : viewPill.hovered ? Qt.alpha(launcher.accentHi, .4) : launcher.hairline
         }
         contentItem: Item {
            Copy {
             id: viewPillLabel
             anchors.centerIn: parent
+            width: Math.min(implicitWidth, Math.max(0, viewPill.width - Math.round(10 * launcher.k)))
             text: viewPill.label
             size: launcher.small
             weight: 560
@@ -769,9 +800,14 @@ Item {
         Accessible.name: modelData?.name || ""
         onClicked: launcher.runSuggestion(modelData)
         HoverHandler { cursorShape: Qt.PointingHandCursor }
+        Controls.ToolTip.visible: (hovered || activeFocus) && (suggestionName.truncated || suggestionDetail.truncated)
+        Controls.ToolTip.delay: 500
+        Controls.ToolTip.text: suggestionDetail.text ? suggestionName.text + " · " + suggestionDetail.text : suggestionName.text
         background: Rectangle {
             radius: Math.max(5, Math.round(7 * launcher.k))
             color: suggestion.hovered ? Qt.alpha(launcher.ink, .055) : "transparent"
+            border.width: suggestion.activeFocus || suggestion.visualFocus ? 2 : 0
+            border.color: launcher.accentInk
             Behavior on color { ColorAnimation { duration:launcher.prefs.millis(100) } }
         }
         contentItem: Item {
@@ -791,6 +827,7 @@ Item {
                 item: suggestion.modelData
             }
             Copy {
+                id: suggestionName
                 x: suggestionPlate.x + suggestionPlate.width + Math.round(8 * launcher.k)
                 width: parent.width - x - Math.round(8 * launcher.k)
                 y: Math.max(Math.round(5 * launcher.k),
@@ -801,6 +838,7 @@ Item {
                 weight: 560
             }
             Copy {
+                id: suggestionDetail
                 x: suggestionPlate.x + suggestionPlate.width + Math.round(8 * launcher.k)
                 width: parent.width - x - Math.round(8 * launcher.k)
                 y: parent.height / 2 + Math.round(3 * launcher.k)
@@ -1066,6 +1104,7 @@ Item {
             width: launcher.startInnerW
             height: launcher.startSectionH
             Copy {
+                width: Math.max(0, parent.width - viewToggle.width - launcher.gap)
                 height: parent.height
                 text: launcher.searching ? I18n.t("Resultados")
                     : launcher.showAll ? I18n.t("Aplicativos") : I18n.t("Fixados")
@@ -1073,11 +1112,12 @@ Item {
                 weight: 650
             }
             ViewPill {
+                id: viewToggle
+                limit: Math.max(Math.round(84 * launcher.k), parent.width * .52)
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 label: launcher.searching ? I18n.t("Limpar")
                     : launcher.showAll ? I18n.t("Voltar") : I18n.t("Todos os aplicativos")
-                onClicked: launcher.toggleView()
             }
         }
 

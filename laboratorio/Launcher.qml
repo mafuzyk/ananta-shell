@@ -10,6 +10,18 @@ Item {
     required property var tools
     readonly property var prefs: tools.prefs
     readonly property var theme: tools.theme
+    // Material radial surfaces follow the resolved palette and fit text
+    // against the opaque paper, including the dark custom panel on light tone.
+    readonly property color surface: Qt.alpha(Looks.popupSurface(theme), 1)
+    readonly property bool lightSurface: Looks.luminance(surface) >= .5
+    readonly property color paper: Qt.tint(surface, Qt.alpha(lightSurface ? theme.ink : theme.accent, lightSurface ? .045 : .066))
+    readonly property color ink: Looks.fitAccent(theme.ink, paper, 7)
+    readonly property color faintInk: Looks.fitAccent(Qt.tint(paper, theme.faint), paper, 5.5)
+    readonly property color accentOnPaper: Looks.fitAccent(theme.accent, paper, 5)
+    readonly property color accentFill: theme.accent
+    readonly property color accentInk: Looks.fitAccent(theme.accentText, accentFill, 5.5)
+    readonly property color chip: Qt.tint(paper, Qt.alpha(ink, lightSurface ? .065 : .11))
+    readonly property color rowHover: Qt.tint(paper, Qt.alpha(ink, lightSurface ? .07 : .11))
     property int selected: -1
     property bool browsing: false
     property string query: ""
@@ -104,7 +116,7 @@ Item {
         font.family: launcher.theme.family
         font.variableAxes: ({"wght":550})
         font.pixelSize: 15
-        color: launcher.theme.ink
+        color: launcher.ink
         verticalAlignment: Text.AlignVCenter
         textFormat: Text.PlainText
         elide: Text.ElideRight
@@ -174,24 +186,30 @@ Item {
         width: Math.min(522,parent.width-24)
         height: Math.min(launcher.height-28,118+Math.max(1,launcher.choices.length)*67)
         radius: launcher.theme.curve
-        border.width: 1; border.color: Qt.alpha(launcher.theme.accent,.4)
-        color: launcher.theme.panelColor
+        border.width: 1; border.color: Qt.alpha(launcher.accentOnPaper,.4)
+        color: launcher.paper
         MouseArea { anchors.fill: parent }
         Text {
             x: 25; y: 21; font.family: launcher.theme.symbolFamily; font.features: ({"liga":1})
-            font.pixelSize:30; text:"search"; color:launcher.theme.accent
+            font.pixelSize:30; text:"search"; color:launcher.accentOnPaper
         }
         Label {
             x:69; y: 7; height:59; width: parent.width-148
             font.pixelSize:24; text: launcher.query
         }
         Controls.AbstractButton {
+            id: back
             width: 40; height: 40; x:parent.width-57; y:15
+            padding: 0; hoverEnabled: true
             Accessible.name:I18n.t("Voltar ao menu")
-            background:Rectangle { radius:21; color:launcher.theme.chip }
+            background:Rectangle {
+                radius:21; color:back.hovered ? launcher.rowHover : launcher.chip
+                border.width: back.activeFocus || back.visualFocus ? 2 : 0
+                border.color: launcher.accentOnPaper
+            }
             contentItem: Text {
                 font.family:launcher.theme.symbolFamily; font.features:({"liga":1})
-                font.pixelSize:22; text:"arrow_back"; color:launcher.theme.ink
+                font.pixelSize:22; text:"arrow_back"; color:launcher.ink
                 horizontalAlignment:Text.AlignHCenter; verticalAlignment:Text.AlignVCenter
             }
             onClicked: launcher.back()
@@ -199,7 +217,7 @@ Item {
         Label {
             visible: !launcher.matches.length
             x:26; y:70; height:55; width:parent.width-52
-            text:I18n.t("Não encontrei esse aplicativo."); color: launcher.theme.faint
+            text:I18n.t("Não encontrei esse aplicativo."); color: launcher.faintInk
         }
         ListView {
             id: found
@@ -219,14 +237,20 @@ Item {
                 hoverEnabled: true
                 Accessible.name: modelData.name
                 onClicked: launcher.choose(index)
+                Controls.ToolTip.visible: (hovered || activeFocus) && (lineName.truncated || lineHint.truncated)
+                Controls.ToolTip.delay: 500
+                Controls.ToolTip.text: lineHint.text ? lineName.text + " · " + lineHint.text : lineName.text
                 background: Rectangle {
                     anchors.fill: parent; anchors.margins: 2; radius:19
-                    color: line.active ? launcher.theme.accent : Qt.alpha(launcher.theme.ink,line.hovered ? .14:.06)
+                    color: line.active ? launcher.accentFill : line.hovered ? launcher.rowHover : "transparent"
+                    border.width: (line.activeFocus || line.visualFocus) && !line.active ? 2 : 0
+                    border.color: launcher.accentOnPaper
                 }
                 contentItem: Item {
                     Rectangle {
                         width:43; height:43; x:15; y:12; radius:14
-                        color: Qt.alpha(launcher.theme.accentText,.17)
+                        color: line.active ? Qt.tint(launcher.accentFill, Qt.alpha(launcher.accentInk, .17))
+                            : launcher.chip
                         Image {
                             id: logo
                             anchors.centerIn: parent
@@ -239,37 +263,40 @@ Item {
                             anchors.centerIn:parent
                             font.family:launcher.theme.symbolFamily;font.features:({"liga":1})
                             text:line.modelData.symbol || "apps";font.pixelSize:22
-                            color: line.active ? launcher.theme.accentText : launcher.theme.ink
+                            color: line.active ? launcher.accentInk : launcher.accentOnPaper
                         }
                     }
                     Label {
+                        id: lineName
                         x:72; height:line.modelData.hint?parent.height*.62:parent.height; width:parent.width-127
                         text:line.modelData.name; font.pixelSize:18
-                        color: line.active ? launcher.theme.accentText : launcher.theme.ink
+                        color: line.active ? launcher.accentInk : launcher.ink
                     }
                     Label {
+                        id: lineHint
                         x:72; y:parent.height*.53; height:parent.height*.4; width:parent.width-127
-                        text:line.modelData.hint || "";font.pixelSize:12;opacity:.87
-                        color: line.active ? launcher.theme.accentText : launcher.theme.ink
+                        text:line.modelData.hint || "";font.pixelSize:12
+                        color: line.active ? launcher.accentInk : launcher.faintInk
                     }
                     Text {
                         x: parent.width-47; anchors.verticalCenter: parent.verticalCenter
                         visible:line.active; font.family:launcher.theme.symbolFamily; font.features:({"liga":1})
-                        text:"keyboard_return"; color:launcher.theme.accentText; font.pixelSize:24
+                        text:"keyboard_return"; color:launcher.accentInk; font.pixelSize:24
                     }
                 }
             }
         }
         Label {
             anchors.bottom: parent.bottom; anchors.bottomMargin:14; anchors.horizontalCenter: parent.horizontalCenter
-            font.pixelSize:13; color:launcher.theme.faint
+            font.pixelSize:13; color:launcher.faintInk
             text: launcher.matches.length > 1 ? I18n.t("↑ ↓  Escolher     ·     Enter  Abrir     ·     Esc  Voltar") : I18n.t("Esc  Voltar")
         }
     }
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         y: (parent.height - launcher.diameter)/2 - height - 12
-        color: Qt.alpha(Qt.darker(launcher.theme.base,2.85),.96)
+        color: launcher.paper
+        border.width: 1; border.color: Qt.alpha(launcher.ink, .14)
         radius: 23; height: 43
         visible: !launcher.searchMode && (launcher.browsing || !!launcher.tools.error)
         width: Math.min(parent.width - 30, Math.max(260, description.implicitWidth+48))
@@ -277,6 +304,8 @@ Item {
             id: description
             anchors.centerIn: parent
             width: Math.min(implicitWidth,parent.width-32)
+            color: launcher.ink
+            horizontalAlignment: Text.AlignHCenter
             text: I18n.t(launcher.tools.error) || I18n.t("Digite para buscar nos aplicativos")
         }
     }
@@ -291,7 +320,8 @@ Item {
         width: hint.implicitWidth + 36
         height: 41
         radius: height / 2
-        color: Qt.alpha(Looks.popupSurface(launcher.theme), .96)
+        color: launcher.paper
+        border.width: 1; border.color: Qt.alpha(launcher.ink, .12)
         visible: !launcher.searchMode && launcher.prefs.showHints && width <= launcher.width - 24
         y: (parent.height + launcher.diameter)/2 + 15
         transform: Translate { y: 12 * launcher.tools.retreat }
@@ -300,7 +330,7 @@ Item {
             id: hint
             anchors.centerIn: parent
             font.pixelSize: 14
-            color: Looks.fitAccent(launcher.theme.ink, parent.color, 7)
+            color: launcher.ink
             text: launcher.browsing ? (launcher.matches.length > 8 ? I18n.t("Role para ver mais   ·   Esc volta") : I18n.t("Esc volta")) : I18n.t("Arraste do centro ou digite para buscar")
         }
     }

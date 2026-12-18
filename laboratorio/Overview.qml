@@ -5,6 +5,7 @@ import QtQuick.Effects
 import Quickshell
 import Quickshell.WindowManager
 import "WorkspaceView.js" as WorkspaceView
+import "Looks.js" as Looks
 
 // Launchpad and the app grid share keyboard navigation, filtering and the
 // user's favorites. Workspace previews show only the configured wallpaper.
@@ -15,6 +16,45 @@ Item {
     readonly property var prefs:tools.prefs
     readonly property var theme:tools.theme
     readonly property bool mac:prefs.launcherMode==="launchpad"
+    readonly property bool darkTone:mac || prefs.darkFor("yaru")
+    readonly property var palette:makePalette(mac,darkTone)
+    // Launchpad keeps white labels over a darkened blurred wallpaper in both
+    // tones (as macOS does); Ubuntu Overview follows the light/dark shell tone.
+    function makePalette(macMode:bool,darkMode:bool):var {
+        var p
+        if (macMode) p={
+            mac:true,backdrop:"#101420",scrim:"#b3101420",ink:"#ffffff",muted:"#eef0f8",
+            field:"#252a3d",fieldBorder:"#8f97b3",fieldActive:"#8ecbff",fieldInk:"#ffffff",
+            placeholder:"#eef0f8",accent:"#8ecbff",accentText:"#11151c",
+            space:"#202536",spaceBorder:"#4b5370",hover:"#2effffff",chosen:"#40ffffff",down:"#59ffffff",
+            dot:"#ffffff",dotIdle:"#8cffffff",shadow:"#aa000000",snapshot:"#ae121018"
+        }
+        else if (darkMode) p={
+            mac:false,backdrop:"#242424",scrim:"#00000000",ink:"#ffffff",muted:"#d6d3d3",
+            field:"#404043",fieldBorder:"#85858c",fieldActive:"#ff8a5c",fieldInk:"#ffffff",
+            placeholder:"#dfdfe7",accent:"#ff8a5c",accentText:"#11151c",
+            space:"#38383d",spaceBorder:"#7b7b82",hover:"#33ffffff",chosen:"#4dffffff",down:"#66ffffff",
+            dot:"#ffffff",dotIdle:"#65ffffff",shadow:"#aa000000",snapshot:"#ae121018"
+        }
+        else p={
+            mac:false,backdrop:"#f2f1ee",scrim:"#00000000",ink:"#1f1f1f",muted:"#55524f",
+            field:"#ffffff",fieldBorder:"#8a8781",fieldActive:"#b83c0e",fieldInk:"#1f1f1f",
+            placeholder:"#5c5956",accent:"#b83c0e",accentText:"#ffffff",
+            space:"#e2e0dc",spaceBorder:"#8e8b85",hover:"#17000000",chosen:"#24000000",down:"#33000000",
+            dot:"#1f1f1f",dotIdle:"#661f1f1f",shadow:"#33000000",snapshot:"#ae121018"
+        }
+        p.fieldInk=Looks.fitAccent(p.fieldInk,p.field,7)
+        p.placeholder=Looks.fitAccent(p.placeholder,p.field,5.5)
+        p.fieldBorder=Looks.fitAccent(p.fieldBorder,p.field,3)
+        if (!macMode) {
+            p.ink=Looks.fitAccent(p.ink,p.backdrop,7)
+            p.muted=Looks.fitAccent(p.muted,p.backdrop,5.5)
+            p.accent=Looks.fitAccent(p.accent,p.backdrop,4.5)
+            p.fieldActive=Looks.fitAccent(p.fieldActive,p.field,4.5)
+            p.spaceBorder=Looks.fitAccent(p.spaceBorder,p.space,3)
+        }
+        return p
+    }
     property int selected:-1
     property string query:""
     property bool keyboard:false
@@ -134,7 +174,7 @@ Item {
         anchors.leftMargin:view.prefs.dockOffset("left",view.tools.output)
         anchors.rightMargin:view.prefs.dockOffset("right",view.tools.output)
         clip:true
-        color:view.mac?Qt.alpha(view.theme.base,.83):"#242424"
+        color:view.palette.backdrop
         Image {
             id:wall
             visible:false
@@ -155,7 +195,7 @@ Item {
             brightness:-.14
             saturation:.11
         }
-        Rectangle {visible:view.mac;anchors.fill:parent;color:"#34131a24"}
+        Rectangle {visible:view.mac;anchors.fill:parent;color:view.palette.scrim}
     }
     MouseArea {
         anchors.fill:parent
@@ -186,30 +226,37 @@ Item {
             width:Math.min(parent.width*.87,(view.mac?246:390)*Math.max(.84,view.size))
             height:Math.max(32,(view.mac?32:44)*view.size)
             radius:view.mac?7:height/2
-            color:view.mac?"#331e2430":"#404043"
-            border.width:view.mac||view.query?1:0
-            border.color:view.mac?"#9fffffff":"#ff783c"
+            color:view.palette.field
+            border.width:1
+            border.color:view.query||search.activeFocus?view.palette.fieldActive:view.palette.fieldBorder
             Accessible.role:Accessible.EditableText
             Accessible.name:I18n.t("Pesquisar aplicativos")
             Accessible.description:view.query
             Row {
                 anchors.centerIn:parent;spacing:8
-                DeskLabel {theme:view.theme;glyph:"search";color:"#f0f1f6";size:20;anchors.verticalCenter:parent.verticalCenter}
+                DeskLabel {theme:view.theme;glyph:"search";color:view.palette.placeholder;size:20;anchors.verticalCenter:parent.verticalCenter}
                 Text {
                     anchors.verticalCenter:parent.verticalCenter
                     width:Math.min(implicitWidth,search.width-90)
                     text:view.query || (view.mac?I18n.t("Buscar"):I18n.t("Digite para pesquisar"))
                     textFormat:Text.PlainText;elide:Text.ElideLeft
-                    color:view.query?"#ffffff":"#dfdfe7";font.family:view.theme.family;font.pixelSize:15
+                    color:view.query?view.palette.fieldInk:view.palette.placeholder;font.family:view.theme.family;font.pixelSize:15
                 }
             }
             MouseArea {anchors.fill:parent;cursorShape:Qt.IBeamCursor}
             Controls.AbstractButton {
+                id:clearSearch
                 visible:!!view.query
                 width:34;height:parent.height;anchors.right:parent.right
+                padding:0;hoverEnabled:true;focusPolicy:Qt.StrongFocus
                 Accessible.name:I18n.t("Limpar busca")
-                background:Item{}
-                contentItem:DeskLabel {theme:view.theme;glyph:"close";size:17;color:"white"}
+                background:Rectangle {
+                    radius:height/2
+                    color:clearSearch.hovered?view.palette.hover:"transparent"
+                    border.width:clearSearch.activeFocus||clearSearch.visualFocus?2:0
+                    border.color:view.palette.fieldActive
+                }
+                contentItem:DeskLabel {theme:view.theme;glyph:"close";size:17;color:view.palette.fieldInk}
                 onClicked:view.query=""
             }
         }
@@ -228,14 +275,17 @@ Item {
                     readonly property var spaceWindows:fromSnapshot ? view.hyprlandWindows.filter(w=>w.spaceId===modelData.id) : []
                     readonly property bool canOpen:fromSnapshot && view.spaceActionable(modelData)
                     objectName:modelData ? (view.hyprland ? "overview-space-"+modelData.id : "overview-space-"+modelData.name) : "overview-desktop"
+                    focusPolicy:Qt.StrongFocus;activeFocusOnTab:true;hoverEnabled:true
                     height:Math.min(canvas.height*.105,95)
                     width:Math.min(height*1.72,canvas.width/Math.min((view.hyprland ? view.hyprlandSpaces.length : view.desktops.length)+1,9)-15)
                     Accessible.name:modelData?I18n.t("Espaço ")+modelData.name:I18n.t("Voltar à área de trabalho")
                     Accessible.selected:!modelData || modelData.active
                     Accessible.description:fromSnapshot ? (modelData.active ? I18n.t("Espaço atual") : canOpen ? I18n.t("Ativar") : I18n.t("Indisponível")) : ""
                     background:Rectangle {
-                        radius:11;color:"#38383d"
-                        border.width:space.Accessible.selected?3:1;border.color:space.Accessible.selected?"#ea5e26":"#59595d"
+                        radius:11
+                        color:space.hovered?Qt.tint(view.palette.space,view.palette.hover):view.palette.space
+                        border.width:space.Accessible.selected?3:space.activeFocus||space.visualFocus?2:1
+                        border.color:space.Accessible.selected||space.activeFocus||space.visualFocus?view.palette.accent:view.palette.spaceBorder
                     }
                     contentItem:Item {
                         RoundedArt {
@@ -245,7 +295,7 @@ Item {
                         Rectangle {
                             visible:space.fromSnapshot
                             anchors.fill:parent;anchors.margins:4;radius:8
-                            color:"#7a121018"
+                            color:view.palette.snapshot
                         }
                         Column {
                             visible:space.fromSnapshot
@@ -274,13 +324,15 @@ Item {
                                     objectName:"overview-window-"+modelData.id
                                     width:parent.width
                                     height:Math.max(14,Math.min(22,Math.round(space.height*.19)))
-                                    padding:0;hoverEnabled:true;focusPolicy:Qt.NoFocus
+                                    padding:0;hoverEnabled:true;focusPolicy:Qt.StrongFocus;activeFocusOnTab:true
                                     Accessible.name:modelData.title || modelData.appId || I18n.t("Janela")
                                     Accessible.description:modelData.active ? I18n.t("Em foco") : allowed ? I18n.t("Ativar janela") : I18n.t("Indisponível")
                                     onClicked:view.focusWindow(modelData)
                                     background:Rectangle {
                                         radius:4
-                                        color:overviewWindow.hovered?"#33ffffff":modelData.active?"#4dffffff":"transparent"
+                                        color:overviewWindow.hovered||overviewWindow.activeFocus||overviewWindow.visualFocus?"#4d000000":modelData.active?"#33000000":"transparent"
+                                        border.width:overviewWindow.activeFocus||overviewWindow.visualFocus?1:0
+                                        border.color:"#ffffffff"
                                     }
                                     contentItem:Item {
                                         Row {
@@ -364,7 +416,7 @@ Item {
                                 readonly property int globalIndex:(pane ? pane.index : 0)*view.pageSize+index
                                 readonly property bool chosen:view.keyboard && view.selected===globalIndex
                                 width:view.cellW;height:view.cellH
-                                hoverEnabled:true;padding:0
+                                hoverEnabled:true;padding:0;activeFocusOnTab:false
                                 Accessible.name:modelData.entry?.name||modelData.name
                                 Accessible.selected:chosen
                                 onClicked:view.choose(globalIndex)
@@ -373,9 +425,9 @@ Item {
                                     width:Math.min(parent.width-8,view.side+58)
                                     height:Math.min(parent.height-4,view.side+48)
                                     radius:view.mac?18:16
-                                    color:app.down?"#4cffffff":app.chosen?"#3cffffff":app.hovered?"#21ffffff":"transparent"
-                                    border.width:app.chosen?2:0
-                                    border.color:view.prefs.dynamicColors?view.theme.accent:(view.mac?"#cbffffff":"#e96129")
+                                    color:app.down?view.palette.down:app.chosen?view.palette.chosen:app.hovered?view.palette.hover:"transparent"
+                                    border.width:app.chosen||app.activeFocus||app.visualFocus?2:0
+                                    border.color:view.palette.accent
                                     Behavior on color {ColorAnimation {duration:view.prefs.millis(100)}}
                                 }
                                 contentItem: Item {
@@ -398,7 +450,7 @@ Item {
                                         font.pixelSize:Math.max(12,Math.min(19,14*view.unit))
                                         font.weight:view.mac?550:460
                                         text:app.Accessible.name
-                                        color:"white";style:view.mac?Text.Raised:Text.Normal;styleColor:"#77000000"
+                                        color:view.palette.ink;style:view.mac?Text.Raised:Text.Normal;styleColor:view.palette.shadow
                                         horizontalAlignment:Text.AlignHCenter;textFormat:Text.PlainText;elide:Text.ElideRight
                                     }
                                 }
@@ -412,7 +464,7 @@ Item {
             }
             DeskLabel {
                 anchors.centerIn:parent;theme:view.theme
-                color:"white";size:20
+                color:view.palette.ink;size:20
                 text:I18n.t("Nenhum aplicativo encontrado");visible:!view.matches.length
             }
         }
@@ -427,7 +479,7 @@ Item {
                     Accessible.name:I18n.t("Página ")+(index+1);Accessible.selected:view.page===index
                     background:Item {}
                     contentItem:Item {
-                        Rectangle { width:8;height:8;radius:5;anchors.centerIn:parent;color:parent.parent.index===view.page?"white":"#65ffffff" }
+                        Rectangle { width:8;height:8;radius:5;anchors.centerIn:parent;color:parent.parent.index===view.page?view.palette.dot:view.palette.dotIdle }
                     }
                     onClicked:view.jump(index*view.pageSize)
                 }
@@ -435,7 +487,7 @@ Item {
         }
         DeskLabel {
             visible:!!view.tools.error
-            text:I18n.t(view.tools.error);theme:view.theme;color:"#ffffff"
+            text:I18n.t(view.tools.error);theme:view.theme;color:view.palette.ink
             anchors.horizontalCenter:parent.horizontalCenter;y:dots.y-20
         }
     }

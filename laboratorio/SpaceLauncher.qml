@@ -4,6 +4,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Effects
 import Quickshell
 import "WorkspaceView.js" as WorkspaceView
+import "Looks.js" as Looks
 
 // The same input remains focused as the grid yields to apps and calculations.
 Item {
@@ -23,12 +24,56 @@ Item {
     readonly property int shown: layout.fromSnapshot ? Math.max(1,Math.min(10,names.length-offset)) : 10
     readonly property int columnCount: Math.min(columns,shown)
     readonly property int rowCount: Math.ceil(shown/columnCount)
-    readonly property bool dark: prefs.panelTone==="dark"
     readonly property real k: Math.max(.82,Math.min(1.65,Math.min(width/1920,height/1080)*prefs.size/100))
-    readonly property color shell: Qt.alpha(dark ? "#000000" : Qt.darker(theme.base,1.52),
-        prefs.panelAlpha/100*(prefs.panelTone==="glass"?.85:1))
-    readonly property color tile: dark ? "#0b0b0b" : Qt.tint(theme.base,"#06000000")
-    readonly property color accent: theme.accent
+    readonly property var tones: makePalette(Looks.popupSurface(theme),theme.ink,theme.faint,theme.accent,theme.accentText)
+    // Resolve opaque paper/tile surfaces from the selected palette and fit
+    // every label against the surface it really sits on (light or dark).
+    function makePalette(surface:color,preferredInk:color,preferredFaint:color,accentChoice:color,accentTextChoice:color):var {
+        const opaque=Qt.alpha(surface,1)
+        const isDark=Looks.luminance(opaque)<.5
+        const paper=Qt.tint(opaque,Qt.alpha(accentChoice,isDark?.08:.05))
+        const tileColor=isDark?Qt.tint("#0b0b0b",Qt.alpha(accentChoice,.06)):Qt.tint(paper,Qt.alpha(preferredInk,.04))
+        const inkColor=Looks.fitAccent(preferredInk,tileColor,7)
+        const mutedColor=Looks.fitAccent(Qt.tint(tileColor,preferredFaint),tileColor,5.5)
+        const accentFill=accentChoice
+        const accentInk=Looks.fitAccent(accentTextChoice,accentFill,5.5)
+        const tileHover=Qt.tint(tileColor,Qt.alpha(accentChoice,.10))
+        const accentOnTile=Looks.fitAccent(accentChoice,tileHover,5)
+        const chip=Qt.tint(tileColor,Qt.alpha(inkColor,isDark?.11:.07))
+        const hoverInk=Looks.fitAccent(inkColor,chip,7)
+        const accentOnChip=Looks.fitAccent(accentChoice,chip,5)
+        const mini=isDark?Qt.tint("#141319",Qt.alpha(accentChoice,.10)):Qt.tint(paper,Qt.alpha(preferredInk,.12))
+        const miniInk=Looks.fitAccent(preferredInk,mini,7)
+        const accentOnMini=Looks.fitAccent(accentChoice,mini,5)
+        const shellInk=Looks.fitAccent(preferredInk,paper,7)
+        const shellMuted=Looks.fitAccent(Qt.tint(paper,preferredFaint),paper,5.5)
+        const shellAccent=Looks.fitAccent(accentChoice,paper,5)
+        const searchBg=Qt.tint(paper,Qt.alpha(accentChoice,isDark?.17:.12))
+        const searchInk=Looks.fitAccent(accentChoice,searchBg,5)
+        return {paper:paper,shellInk:shellInk,shellMuted:shellMuted,shellAccent:shellAccent,
+            tile:tileColor,ink:inkColor,muted:mutedColor,accentFill:accentFill,accentInk:accentInk,
+            accentOnTile:accentOnTile,chip:chip,hoverInk:hoverInk,accentOnChip:accentOnChip,
+            mini:mini,miniInk:miniInk,accentOnMini:accentOnMini,searchBg:searchBg,searchInk:searchInk}
+    }
+    readonly property color shell: tones.paper
+    readonly property color tile: tones.tile
+    readonly property color accent: tones.accentFill
+    readonly property color ink: tones.ink
+    readonly property color muted: tones.muted
+    readonly property color accentInk: tones.accentInk
+    readonly property color accentOnTile: tones.accentOnTile
+    readonly property color chip: tones.chip
+    readonly property color hoverInk: tones.hoverInk
+    readonly property color accentOnChip: tones.accentOnChip
+    readonly property color miniFill: tones.mini
+    readonly property color miniInk: tones.miniInk
+    readonly property color accentOnMini: tones.accentOnMini
+    readonly property color shellInk: tones.shellInk
+    readonly property color shellMuted: tones.shellMuted
+    readonly property color shellAccent: tones.shellAccent
+    readonly property color searchBg: tones.searchBg
+    readonly property color searchInk: tones.searchInk
+    readonly property color urgentInk: Looks.fitAccent(theme.tertiary || theme.accent, tile, 3)
     readonly property real roundness: prefs.panelCurve==="square"?5:prefs.panelCurve==="soft"?17:32
     readonly property int pad: Math.round(10*k)
     readonly property int gap: Math.round(5*k)
@@ -161,12 +206,12 @@ Item {
             if (view.initialized && view.opened && !view.moved) view.slot=Math.max(0,layout.currentIndex)
         }
     }
-    component Label: DeskLabel {theme:view.theme}
+    component Label: DeskLabel {theme:view.theme;color:view.ink}
     component Button: Controls.AbstractButton {
-        padding:0;focusPolicy:Qt.NoFocus;hoverEnabled:true
+        padding:0;focusPolicy:Qt.StrongFocus;hoverEnabled:true
         Accessible.name:text
         background:null
-        Controls.ToolTip.visible:view.prefs.showHints && hovered && !!text
+        Controls.ToolTip.visible:view.prefs.showHints && (hovered || activeFocus) && !!text
         Controls.ToolTip.text:text
         Controls.ToolTip.delay:675
     }
@@ -175,8 +220,11 @@ Item {
         required property string symbol
         width:Math.round(42*view.k);height:width
         anchors.verticalCenter:parent.verticalCenter
-        background: Rectangle {radius:width/2;color:act.hovered?view.theme.chip:"transparent"}
-        contentItem:Label {glyph:act.symbol;size:Math.round(21*view.k);color:act.hovered?view.accent:view.theme.ink;scale:act.down?.86:1}
+        background: Rectangle {
+            radius:width/2;color:act.hovered||act.activeFocus?view.chip:"transparent"
+            border.width:act.activeFocus||act.visualFocus?1:0;border.color:view.shellAccent
+        }
+        contentItem:Label {glyph:act.symbol;size:Math.round(21*view.k);color:act.hovered?view.accentOnChip:view.shellInk;scale:act.down?.86:1}
     }
     MouseArea {
         anchors.fill:parent
@@ -201,11 +249,11 @@ Item {
             onClicked:if (view.listing) view.back();else view.openApps()
             background:Petal {
                 lobes:8;depth:.044
-                tone:search.hovered?view.accent:Qt.tint("#191821",Qt.alpha(view.accent,.17))
+                tone:search.hovered||search.activeFocus?view.accent:view.searchBg
             }
             contentItem:Label {
                 glyph:view.listing?"arrow_back":"search";size:Math.round(21*view.k)
-                color:search.hovered?view.theme.accentText:view.theme.ink
+                color:search.hovered||search.activeFocus?view.accentInk:view.searchInk
             }
         }
         Rectangle {
@@ -213,19 +261,20 @@ Item {
             anchors.right:actions.left;anchors.rightMargin:view.gap
             anchors.verticalCenter:parent.verticalCenter
             height:Math.round(40*view.k);radius:Math.min(height/2,cap.radius);color:view.tile
+            border.width:edit.activeFocus?1:0;border.color:view.accentOnTile
             TextInput {
                 id:edit
                 objectName:"space-input"
                 anchors.fill:parent;anchors.leftMargin:Math.round(14*view.k);anchors.rightMargin:anchors.leftMargin
                 clip:true;selectByMouse:true;maximumLength:512
                 verticalAlignment:TextInput.AlignVCenter
-                selectionColor:view.accent;selectedTextColor:view.theme.accentText
-                color:view.theme.ink;font.family:view.theme.family;font.pixelSize:Math.max(13,Math.round(15*view.k))
+                selectionColor:view.accent;selectedTextColor:view.accentInk
+                color:view.ink;font.family:view.theme.family;font.pixelSize:Math.max(13,Math.round(15*view.k))
                 Accessible.name:I18n.t("Buscar, calcular ou abrir")
                 Keys.onPressed:e=>e.accepted=view.handle(e)
                 Label {
                     visible:!edit.text && !edit.preeditText;anchors.fill:parent
-                    text:edit.Accessible.name;size:edit.font.pixelSize;weight:440;color:Qt.alpha(view.theme.ink,.7)
+                    text:edit.Accessible.name;size:edit.font.pixelSize;weight:440;color:view.muted
                 }
             }
         }
@@ -293,7 +342,7 @@ Item {
                         topRightRadius:space.index===view.columnCount-1?space.edge:space.r
                         bottomLeftRadius:space.index===(view.rowCount-1)*view.columnCount?space.edge:space.r
                         bottomRightRadius:space.index===view.shown-1?space.edge:space.r
-                        color:space.hovered?Qt.tint(view.tile,Qt.alpha(view.accent,.09)):view.tile
+                        color:space.hovered?Qt.tint(view.tile,Qt.alpha(view.accent,.10)):view.tile
                         Behavior on color {ColorAnimation{duration:view.prefs.millis(110)}}
                     }
                     contentItem:Item {
@@ -302,8 +351,7 @@ Item {
                             anchors.centerIn:parent
                             width:parent.width-view.pad*2
                             size:Math.round(Math.max(19,Math.min(46*view.k,view.cellH*.34)))
-                            color:space.hovered || (space.picked && view.moved) ? view.accent :
-                                Qt.alpha(view.theme.ink,space.ws && !space.active?.55:.23)
+                            color:space.hovered || space.activeFocus || space.visualFocus || (space.picked && view.moved) ? view.accentOnTile : view.muted
                             horizontalAlignment:Text.AlignHCenter;weight:490
                             text:space.modelData
                         }
@@ -314,7 +362,7 @@ Item {
                             width:Math.max(0,parent.width-2*anchors.leftMargin)
                             height:view.metrics.header
                             size:Math.max(11,Math.round(13*view.k));weight:600
-                            color:space.active ? view.accent : Qt.alpha(view.theme.ink,.82)
+                            color:"#ffffff"
                             horizontalAlignment:Text.AlignLeft
                             text:view.metrics.dense ? space.modelData : I18n.t("Espaço %1",[space.modelData])
                         }
@@ -337,7 +385,7 @@ Item {
                                     height:Math.max(1,Math.round((modelData.y+modelData.h)*windows.height)-y-1)
                                     radius:Math.min(11*view.k,width*.12,height*.12)
                                     clip:true
-                                    color:Qt.tint("#141319",Qt.alpha(view.accent,win?.activated?.18:.068))
+                                    color:Qt.tint(view.miniFill,Qt.alpha(view.accent,win?.activated?.18:.07))
                                     Rectangle {
                                         id:matte
                                         visible:false;anchors.fill:parent
@@ -371,7 +419,7 @@ Item {
                                             }
                                             Label {
                                                 anchors.centerIn:parent;visible:small.status!==Image.Ready
-                                                glyph:"web_asset";size:Math.max(1,parent.width*.8);color:view.accent
+                                                glyph:"web_asset";size:Math.max(1,parent.width*.8);color:view.accentOnMini
                                             }
                                         }
                                         Label {
@@ -380,6 +428,7 @@ Item {
                                             visible:width>=23 && mini.height>=38 && (view.prefs.labels || view.prefs.titleOnly)
                                             text:mini.modelData.title || mini.modelData.app || I18n.t("Janela")
                                             size:Math.max(11,Math.round(13*view.k));weight:550
+                                            color:view.miniInk
                                             horizontalAlignment:Text.AlignHCenter
                                         }
                                     }
@@ -414,7 +463,7 @@ Item {
                                         objectName:"workspace-window-"+modelData.id
                                         width:nativeList.width
                                         height:view.metrics.row
-                                        padding:0;focusPolicy:Qt.NoFocus;hoverEnabled:true
+                                        padding:0;focusPolicy:Qt.StrongFocus;hoverEnabled:true
                                         Accessible.name:modelData.title || modelData.appId || I18n.t("Janela")
                                         Accessible.description:modelData.active ? I18n.t("Em foco") :
                                             allowed ? I18n.t("Ativar janela") : I18n.t("Indisponível")
@@ -422,9 +471,9 @@ Item {
                                         onClicked:layout.focusWindow(modelData)
                                         background:Rectangle {
                                             radius:Math.min(11*view.k,height/2)
-                                            color:winRow.hovered?Qt.alpha(view.accent,.16):modelData.active?Qt.alpha(view.accent,.11):"transparent"
-                                            border.width:modelData.active?1:0
-                                            border.color:Qt.alpha(view.accent,.55)
+                                            color:winRow.hovered?Qt.alpha(view.accent,.18):winRow.activeFocus||winRow.visualFocus?Qt.alpha(view.accent,.16):modelData.active?Qt.alpha(view.accent,.11):"transparent"
+                                            border.width:winRow.activeFocus||winRow.visualFocus?2:modelData.active?1:0
+                                            border.color:winRow.activeFocus||winRow.visualFocus?view.accentOnTile:view.accent
                                         }
                                         contentItem:Item {
                                             Image {
@@ -440,7 +489,7 @@ Item {
                                                 visible:winIcon.status!==Image.Ready
                                                 anchors.verticalCenter:parent.verticalCenter
                                                 anchors.horizontalCenter:winIcon.horizontalCenter
-                                                glyph:"web_asset";size:winIcon.width;color:view.accent
+                                                glyph:"web_asset";size:winIcon.width;color:view.accentOnTile
                                             }
                                             Label {
                                                 anchors.left:winIcon.right;anchors.leftMargin:Math.round(4*view.k)
@@ -448,7 +497,7 @@ Item {
                                                 anchors.verticalCenter:parent.verticalCenter
                                                 text:winRow.Accessible.name
                                                 size:Math.max(11,Math.round(14*view.k));weight:520
-                                                color:modelData.active?view.theme.ink:Qt.alpha(view.theme.ink,.82)
+                                                color:modelData.active?view.ink:view.muted
                                                 horizontalAlignment:Text.AlignLeft
                                             }
                                         }
@@ -460,8 +509,8 @@ Item {
                             visible:!space.fromSnapshot && space.boxes.some(t=>!!layout.lastImage(t))
                             width:Math.round(22*view.k);height:width;radius:width/2
                             anchors {bottom:parent.bottom;right:parent.right;margins:view.gap}
-                            color:"#d0000000"
-                            Label {anchors.centerIn:parent;glyph:"history";size:Math.round(15*view.k);color:view.theme.ink}
+                            color:"#e6101018"
+                            Label {anchors.centerIn:parent;glyph:"history";size:Math.round(15*view.k);color:"#ffffff"}
                             Accessible.name:I18n.t("Última prévia deste espaço")
                             Accessible.role:Accessible.Graphic
                         }
@@ -472,8 +521,8 @@ Item {
                             bottomLeftRadius:space.index===(view.rowCount-1)*view.columnCount?space.edge:space.r
                             bottomRightRadius:space.index===view.shown-1?space.edge:space.r
                             color:"transparent"
-                            border.width:space.picked || space.hovered ? Math.max(2,Math.round(2*view.k)):space.active || space.ws?.urgent?1:0
-                            border.color:space.ws?.urgent ? view.theme.tertiary : Qt.alpha(view.accent,space.picked?1:space.hovered?.76:.46)
+                            border.width:space.picked || space.hovered || space.activeFocus || space.visualFocus ? Math.max(2,Math.round(2*view.k)):space.active || space.ws?.urgent?1:0
+                            border.color:space.ws?.urgent ? view.urgentInk : Qt.alpha(view.accentOnTile,space.picked || space.activeFocus || space.visualFocus ? 1:space.hovered?.82:.56)
                         }
                     }
                 }
@@ -492,7 +541,7 @@ Item {
         MouseArea { anchors.fill:parent;onClicked:view.enter() }
         Label {
             anchors.centerIn:parent
-            visible:!view.matches.length;size:Math.round(15*view.k);color:view.theme.secondary
+            visible:!view.matches.length;size:Math.round(15*view.k);color:view.shellMuted
             text:I18n.t("Nenhum resultado")
         }
         ListView {
@@ -507,15 +556,19 @@ Item {
                 required property int index
                 required property var modelData
                 readonly property bool chosen:index===view.cursorIndex
-                readonly property color ink:chosen?view.theme.accentText:view.theme.ink
+                readonly property color ink:chosen?view.accentInk:result.hovered||result.activeFocus?view.hoverInk:view.ink
+                readonly property color subInk:chosen?view.accentInk:result.hovered||result.activeFocus?view.hoverInk:view.muted
                 readonly property string label:modelData.name
                 objectName:"space-result-"+index
                 width:results.width; height:rows.rowH
+                text:modelData.hint ? label+" · "+modelData.hint : label
                 Accessible.name:label;Accessible.selected:chosen
                 onClicked:view.choose(index)
                 background:Rectangle {
                     radius:Math.min(rows.radius,16*view.k)
-                    color:result.chosen?view.accent:result.hovered?view.theme.chip:"transparent"
+                    color:result.chosen?view.accent:result.hovered||result.activeFocus?view.chip:"transparent"
+                    border.width:result.activeFocus||result.visualFocus?2:0
+                    border.color:view.shellAccent
                 }
                 contentItem:Item {
                     Item {
@@ -545,7 +598,7 @@ Item {
                         width:Math.min(implicitWidth,parent.width*.42)
                         horizontalAlignment:Text.AlignRight
                         height:parent.height;text:result.modelData.hint || ""
-                        color:result.ink;opacity:.75;size:Math.round(14*view.k)
+                        color:result.subInk;size:Math.round(14*view.k)
                     }
                 }
             }
@@ -560,6 +613,7 @@ Item {
         Label {
             id:info;anchors.centerIn:parent;size:14
             width:parent.width-24
+            color:view.shellInk
             horizontalAlignment:Text.AlignHCenter
             text:view.issue || I18n.t("Página %1 de %2 · PgUp / PgDown",[1+view.offset/10,Math.ceil(view.names.length/10)])
         }

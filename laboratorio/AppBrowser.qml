@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import Quickshell
+import "Looks.js" as Looks
 
 // Alternativa ao menu radial: uma paleta de aplicativos em dois modos.
 // "list" é uma paleta vertical com favoritos em linha e lista de apps;
@@ -37,10 +38,6 @@ Item {
     readonly property real edge: Math.max(14, Math.min(width, height) * .045)
     readonly property real k: Math.max(.8, Math.min(1.4, Math.min(width / 1570, height / 1000)*prefs.size/100))
     readonly property real panelW: Math.max(320, Math.min(width - edge * 2, (query ? 630 : gridMode ? 1160 : 690) * k))
-    readonly property real panelH: Math.max(240, Math.min(height - edge * 2,
-        (gridMode ? 795 : 670) * Math.max(1, k),
-        listY + (gridMode ? Math.max(1, rows) * (cellH + gridGap) : Math.max(1, matches.length) * rowH)
-        + gap + (hints ? footH : 0) + pad * .75))
     readonly property real pad: Math.max(18, Math.round(27 * k))
     readonly property real innerW: panelW - pad * 2
     readonly property real headH: Math.max(52, Math.round(66 * k))
@@ -68,16 +65,28 @@ Item {
     readonly property real curve: Math.max(10, Math.round(
         (prefs.panelCurve === "square" ? 12 : prefs.panelCurve === "soft" ? 22 : 30)
         * Math.max(.85, Math.min(k, 1.6))))
-    readonly property real panelOpacity: Math.max(.72, Math.min(1,
-        (Number.isFinite(prefs.panelAlpha) ? prefs.panelAlpha : 99) / 100))
-    readonly property color panelColor: {
-        if (prefs.panelTone === "glass")
-            return Qt.alpha(Qt.darker(theme.base, 4.8), .84 * panelOpacity)
-        if (prefs.panelTone === "tinted")
-            return Qt.alpha(Qt.tint(Qt.darker(theme.base, 3.5), Qt.alpha(theme.accent, .14)), .97 * panelOpacity)
-        return Qt.alpha(Qt.darker(theme.base, 4.0), .985 * panelOpacity)
-    }
-    readonly property color fieldColor: Qt.alpha(Qt.darker(theme.base, 2.7), .92)
+    // Material surfaces follow the resolved palette surface when the custom
+    // panel would hide the ink. Text is then fitted against the real paper.
+    readonly property color surface: Qt.alpha(Looks.popupSurface(theme), 1)
+    readonly property bool materialLight: Looks.luminance(surface) >= .5
+    readonly property color paper: Qt.tint(surface, Qt.alpha(materialLight ? theme.ink : theme.accent, materialLight ? .045 : .066))
+    readonly property color panelColor: paper
+    readonly property color textColor: Looks.fitAccent(theme.ink, paper, 7)
+    readonly property color mutedColor: Looks.fitAccent(Qt.tint(paper, theme.faint), paper, 5.5)
+    readonly property color accentOnPaper: Looks.fitAccent(theme.accent, paper, 5)
+    readonly property color accentFill: theme.accent
+    readonly property color accentTextOnFill: Looks.fitAccent(theme.accentText, accentFill, 5.5)
+    readonly property color fieldColor: Qt.tint(paper, Qt.alpha(materialLight ? theme.ink : theme.accent, materialLight ? .07 : .13))
+    readonly property color fieldInk: Looks.fitAccent(theme.ink, fieldColor, 7)
+    readonly property color fieldHint: Looks.fitAccent(Qt.tint(fieldColor, theme.faint), fieldColor, 5.5)
+    readonly property color hoverColor: Qt.tint(paper, Qt.alpha(textColor, materialLight ? .07 : .11))
+    readonly property color chipColor: Qt.tint(paper, Qt.alpha(textColor, materialLight ? .055 : .09))
+    readonly property color keycapColor: Qt.tint(paper, Qt.alpha(textColor, materialLight ? .07 : .10))
+    readonly property color keycapInk: Looks.fitAccent(Qt.tint(keycapColor, theme.faint), keycapColor, 5.5)
+    readonly property color hairline: Qt.alpha(textColor, materialLight ? .14 : .12)
+    readonly property color dangerColor: Looks.fitAccent(materialLight ? "#ba1a1a" : (theme.error || "#ffb4ab"), paper, 5)
+    readonly property color errorBg: Qt.tint(paper, Qt.alpha(dangerColor, .12))
+    readonly property color errorInk: Looks.fitAccent(dangerColor, errorBg, 5.5)
 
     // Altura reservada por cada bloco, usada também pela navegação.
     readonly property real headY: pad
@@ -88,8 +97,15 @@ Item {
     readonly property real bannerRowH: Math.max(30, Math.round(36 * k))
     readonly property real bannerH: errorText ? bannerRowH + gap : 0
     readonly property real listY: sectionY + appHeadH + Math.round(4 * k) + bannerH
+    readonly property real emptyH: Math.max(84, Math.round(92 * k))
+    readonly property real blockH: !matches.length ? emptyH
+        : gridMode ? Math.max(1, rows) * (cellH + gridGap) - gridGap
+        : matches.length * rowH
+    readonly property real panelH: Math.max(240, Math.min(height - edge * 2,
+        (gridMode ? 795 : 670) * Math.max(1, k),
+        listY + blockH + gap + (hints ? footH : 0) + pad * .75))
     readonly property real footY: panelH - pad * .75 - (hints ? footH : 0)
-    readonly property real listH: Math.max(48, footY - listY - gap)
+    readonly property real listH: Math.max(1, footY - listY - gap)
 
     function folded(value: string): string {
         const text = value === null || value === undefined ? "" : String(value)
@@ -295,7 +311,7 @@ Item {
         font.pixelSize: browser.body
         font.weight: weight
         font.variableAxes: ({"wght": weight})
-        color: browser.theme.ink
+        color: browser.textColor
         verticalAlignment: Text.AlignVCenter
         textFormat: Text.PlainText
         elide: Text.ElideRight
@@ -306,7 +322,7 @@ Item {
         font.family: browser.theme.symbolFamily
         font.features: ({"liga": 1})
         font.pixelSize: Math.round(20 * browser.k)
-        color: browser.theme.accent
+        color: browser.accentOnPaper
         verticalAlignment: Text.AlignVCenter
         horizontalAlignment: Text.AlignHCenter
         textFormat: Text.PlainText
@@ -317,7 +333,7 @@ Item {
         id: face
         required property var item
         property real iconSize: Math.round(24 * browser.k)
-        property color tone: browser.theme.accent
+        property color tone: browser.accentOnPaper
         implicitWidth: iconSize
         implicitHeight: iconSize
         width: iconSize
@@ -354,16 +370,22 @@ Item {
         height: browser.rowH
         padding: 0
         hoverEnabled: true
+        activeFocusOnTab: false
         Accessible.name: modelData.name
         onClicked: browser.openApp(index, true)
         HoverHandler { cursorShape: Qt.PointingHandCursor }
+        Controls.ToolTip.visible: (hovered || activeFocus) && (rowName.truncated || (rowHint.visible && rowHint.truncated))
+        Controls.ToolTip.delay: 500
+        Controls.ToolTip.text: rowHint.visible ? rowName.text + " · " + rowHint.text : rowName.text
         background: Rectangle {
             anchors.fill: parent
             anchors.topMargin: Math.round(2 * browser.k)
             anchors.bottomMargin: Math.round(2 * browser.k)
             radius: Math.round(16 * Math.max(.9, browser.k))
-            color: (row.active ? browser.theme.accent
-                : row.hovered ? Qt.alpha(browser.theme.ink, .07) : "transparent")
+            color: (row.active ? browser.accentFill
+                : row.hovered ? browser.hoverColor : "transparent")
+            border.width: (row.activeFocus || row.visualFocus) && !row.active ? 2 : 0
+            border.color: browser.accentOnPaper
             Behavior on color { ColorAnimation { duration:browser.prefs.millis(110) } }
         }
         contentItem: Item {
@@ -375,27 +397,29 @@ Item {
                 width: parent.iconSide
                 height: width
                 radius: Math.round(13 * browser.k)
-                color: row.active ? Qt.alpha(browser.theme.accentText, .17)
-                    : Qt.alpha(browser.theme.ink, .06)
+                color: row.active ? Qt.tint(browser.accentFill, Qt.alpha(browser.accentTextOnFill, .17))
+                    : browser.chipColor
             }
             Face {
                 anchors.centerIn: plate
                 iconSize: Math.round(plate.width * .54)
-                tone: row.active ? browser.theme.accentText : browser.theme.accent
+                tone: row.active ? browser.accentTextOnFill : browser.accentOnPaper
                 item: row.modelData
             }
             Label {
+                id: rowName
                 x: plate.x + plate.width + Math.round(14 * browser.k)
                 width: Math.max(20, parent.width - x - Math.round(58 * browser.k))
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.verticalCenterOffset:row.modelData.hint?-browser.rowH*.153:0
                 text: row.modelData.name
-                color: row.active ? browser.theme.accentText : browser.theme.ink
+                color: row.active ? browser.accentTextOnFill : browser.textColor
                 font.pixelSize: browser.body
                 font.weight: row.active ? 620 : 520
                 font.variableAxes: ({"wght": row.active ? 620 : 520})
             }
             Label {
+                id: rowHint
                 x:plate.x+plate.width+Math.round(14*browser.k)
                 width:Math.max(20,parent.width-x-Math.round(58*browser.k))
                 anchors.verticalCenter:parent.verticalCenter
@@ -403,8 +427,7 @@ Item {
                 visible:!!text
                 text:row.modelData.hint || ""
                 font.pixelSize:Math.max(11,Math.round(browser.body*.77))
-                color:row.active?browser.theme.accentText:browser.theme.faint
-                opacity:.87
+                color:row.active?browser.accentTextOnFill:browser.mutedColor
             }
             Symbol {
                 anchors.right: parent.right
@@ -412,7 +435,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: row.active
                 text: "keyboard_return"
-                color: browser.theme.accentText
+                color: browser.accentTextOnFill
                 font.pixelSize: Math.round(22 * browser.k)
             }
         }
@@ -433,19 +456,20 @@ Item {
             else if (browser.hoveredFavorite === index) browser.hoveredFavorite = -1
         }
         HoverHandler { cursorShape: Qt.PointingHandCursor }
+        activeFocusOnTab: false
         background: Rectangle {
             radius: Math.round(15 * Math.max(.9, browser.k))
-            color: (key.active ? browser.theme.accent
-                : key.hovered ? Qt.alpha(browser.theme.ink, .12) : Qt.alpha(browser.theme.ink, .055))
-            border.width: key.active ? 0 : 1
-            border.color: Qt.alpha(browser.theme.ink, .08)
+            color: (key.active ? browser.accentFill
+                : key.hovered ? browser.hoverColor : browser.chipColor)
+            border.width: key.active ? 0 : key.activeFocus || key.visualFocus ? 2 : 1
+            border.color: key.activeFocus || key.visualFocus ? browser.accentOnPaper : browser.hairline
             Behavior on color { ColorAnimation { duration:browser.prefs.millis(110) } }
         }
         contentItem: Item {
             Face {
                 anchors.centerIn: parent
                 iconSize: Math.round(parent.height * .48)
-                tone: key.active ? browser.theme.accentText : browser.theme.accent
+                tone: key.active ? browser.accentTextOnFill : browser.accentOnPaper
                 item: key.modelData
             }
         }
@@ -466,13 +490,17 @@ Item {
             else if (browser.hoveredFavorite === index) browser.hoveredFavorite = -1
         }
         HoverHandler { cursorShape: Qt.PointingHandCursor }
+        activeFocusOnTab: false
+        Controls.ToolTip.visible: (hovered || activeFocus) && tileLabel.truncated
+        Controls.ToolTip.delay: 500
+        Controls.ToolTip.text: modelData.name
         background: Rectangle {
             anchors.fill: parent
             radius: Math.round(18 * Math.max(.9, browser.k))
-            color: (tile.active ? browser.theme.accent
-                : tile.hovered ? Qt.alpha(browser.theme.ink, .11) : Qt.alpha(browser.theme.ink, .05))
-            border.width: tile.active ? 0 : 1
-            border.color: Qt.alpha(browser.theme.ink, .07)
+            color: (tile.active ? browser.accentFill
+                : tile.hovered ? browser.hoverColor : browser.chipColor)
+            border.width: tile.active ? 0 : tile.activeFocus || tile.visualFocus ? 2 : 1
+            border.color: tile.activeFocus || tile.visualFocus ? browser.accentOnPaper : browser.hairline
             Behavior on color { ColorAnimation { duration:browser.prefs.millis(110) } }
         }
         contentItem: Item {
@@ -481,17 +509,18 @@ Item {
                 y: Math.max(Math.round(6 * browser.k),
                     (parent.height - browser.labelH) / 2 - height / 2)
                 iconSize: Math.round(Math.min(parent.width, parent.height) * .34)
-                tone: tile.active ? browser.theme.accentText : browser.theme.accent
+                tone: tile.active ? browser.accentTextOnFill : browser.accentOnPaper
                 item: tile.modelData
             }
             Label {
+                id: tileLabel
                 visible: browser.gridLabels
                 x: Math.round(5 * browser.k)
                 y: parent.height - height - Math.round(6 * browser.k)
                 width: parent.width - Math.round(10 * browser.k)
                 height: browser.labelH
                 text: tile.modelData.name
-                color: tile.active ? browser.theme.accentText : browser.theme.ink
+                color: tile.active ? browser.accentTextOnFill : browser.textColor
                 font.pixelSize: browser.small
                 horizontalAlignment: Text.AlignHCenter
             }
@@ -509,13 +538,17 @@ Item {
         Accessible.name: modelData.name
         onClicked: browser.openApp(index, true)
         HoverHandler { cursorShape: Qt.PointingHandCursor }
+        activeFocusOnTab: false
+        Controls.ToolTip.visible: (hovered || activeFocus) && tileCopy.truncated
+        Controls.ToolTip.delay: 500
+        Controls.ToolTip.text: modelData.name
         background: Rectangle {
             anchors.fill: parent
             radius: Math.round(20 * Math.max(.9, browser.k))
-            color: (tile.active ? browser.theme.accent
-                : tile.hovered ? Qt.alpha(browser.theme.ink, .10) : Qt.alpha(browser.theme.ink, .045))
-            border.width: tile.active ? 0 : 1
-            border.color: Qt.alpha(browser.theme.ink, .06)
+            color: (tile.active ? browser.accentFill
+                : tile.hovered ? browser.hoverColor : browser.chipColor)
+            border.width: tile.active ? 0 : tile.activeFocus || tile.visualFocus ? 2 : 1
+            border.color: tile.activeFocus || tile.visualFocus ? browser.accentOnPaper : browser.hairline
             Behavior on color { ColorAnimation { duration:browser.prefs.millis(100) } }
         }
         contentItem: Item {
@@ -524,17 +557,18 @@ Item {
                 y: Math.max(Math.round(4 * browser.k),
                     (parent.height - browser.labelH) / 2 - height / 2)
                 iconSize: Math.round(Math.min(parent.width, parent.height) * .40)
-                tone: tile.active ? browser.theme.accentText : browser.theme.accent
+                tone: tile.active ? browser.accentTextOnFill : browser.accentOnPaper
                 item: tile.modelData
             }
             Label {
+                id: tileCopy
                 visible: browser.gridLabels
                 x: Math.round(6 * browser.k)
                 y: parent.height - height - Math.round(5 * browser.k)
                 width: parent.width - Math.round(12 * browser.k)
                 height: browser.labelH
                 text: tile.modelData.name
-                color: tile.active ? browser.theme.accentText : browser.theme.ink
+                color: tile.active ? browser.accentTextOnFill : browser.textColor
                 font.pixelSize: browser.small
                 horizontalAlignment: Text.AlignHCenter
             }
@@ -548,9 +582,9 @@ Item {
         width: implicitWidth
         height: implicitHeight
         radius: Math.round(7 * browser.k)
-        color: Qt.alpha(browser.theme.ink, .065)
+        color: browser.keycapColor
         border.width: 1
-        border.color: Qt.alpha(browser.theme.ink, .12)
+        border.color: browser.hairline
         Accessible.ignored: true
         Text {
             id: capText
@@ -559,7 +593,7 @@ Item {
             font.family: browser.theme.family
             font.pixelSize: browser.small
             font.weight: 560
-            color: browser.theme.faint
+            color: browser.keycapInk
             Accessible.ignored: true
         }
     }
@@ -572,7 +606,7 @@ Item {
         Label {
             text: hint.action
             font.pixelSize: browser.small
-            color: browser.theme.faint
+            color: browser.mutedColor
             anchors.verticalCenter: parent.verticalCenter
         }
     }
@@ -582,8 +616,8 @@ Item {
         id: scrim
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0; color: Qt.alpha(Qt.darker(browser.theme.base, 6), .46) }
-            GradientStop { position: 1; color: Qt.alpha(Qt.darker(browser.theme.base, 9), .72) }
+            GradientStop { position: 0; color: Qt.alpha("#0b1020", .46) }
+            GradientStop { position: 1; color: Qt.alpha("#0b1020", .72) }
         }
     }
     MouseArea {
@@ -606,7 +640,7 @@ Item {
             radius: browser.curve
             color: browser.panelColor
             border.width: 1
-            border.color: Qt.alpha(browser.theme.accent, browser.prefs.panelTone === "glass" ? .34 : .24)
+            border.color: Qt.alpha(browser.accentOnPaper, browser.prefs.panelTone === "glass" ? .42 : .30)
 
             // Absorve cliques na área vazia do painel; o direito também fecha.
             MouseArea {
@@ -623,7 +657,7 @@ Item {
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
                     GradientStop { position: 0; color: "transparent" }
-                    GradientStop { position: .5; color: Qt.alpha(browser.theme.accent, .75) }
+                    GradientStop { position: .5; color: Qt.alpha(browser.accentOnPaper, .75) }
                     GradientStop { position: 1; color: "transparent" }
                 }
             }
@@ -643,7 +677,7 @@ Item {
                     color: browser.fieldColor
                     border.width: 1
                     border.color: (browser.query.length
-                        ? Qt.alpha(browser.theme.accent, .55) : Qt.alpha(browser.theme.ink, .10))
+                        ? browser.accentOnPaper : browser.hairline)
                     Behavior on border.color { ColorAnimation { duration:browser.prefs.millis(130) } }
 
                     Symbol {
@@ -651,7 +685,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "search"
                         font.pixelSize: Math.round(23 * browser.k)
-                        color: browser.query.length ? browser.theme.accent : browser.theme.faint
+                        color: browser.query.length ? browser.accentOnPaper : browser.fieldHint
                     }
                     Text {
                         id: prompt
@@ -660,7 +694,7 @@ Item {
                             ? Math.round(58 * browser.k) : Math.round(16 * browser.k)))
                         height: parent.height
                         text: browser.query.length ? browser.query : I18n.t("Buscar aplicativos")
-                        color: browser.query.length ? browser.theme.ink : browser.theme.faint
+                        color: browser.query.length ? browser.fieldInk : browser.fieldHint
                         font.family: browser.theme.family
                         font.pixelSize: browser.querySize
                         font.weight: 480
@@ -683,7 +717,7 @@ Item {
                         width: Math.max(2, Math.round(2 * browser.k))
                         height: Math.round(prompt.font.pixelSize * 1.15)
                         radius: width / 2
-                        color: browser.theme.accent
+                        color: browser.accentOnPaper
                         visible: browser.query.length > 0 && browser.visible
                         opacity: browser.motion ? (lit ? 1 : 0) : 1
                         Timer {
@@ -711,14 +745,16 @@ Item {
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         background: Rectangle {
                             radius: width / 2
-                            color: clear.hovered ? Qt.alpha(browser.theme.ink, .14) : "transparent"
+                            color: clear.hovered ? browser.hoverColor : "transparent"
+                            border.width: clear.activeFocus || clear.visualFocus ? 2 : 0
+                            border.color: browser.accentOnPaper
                         }
                         contentItem: Item {
                             Symbol {
                                 anchors.centerIn: parent
                                 text: "close"
                                 font.pixelSize: Math.round(17 * browser.k)
-                                color: browser.theme.faint
+                                color: browser.fieldHint
                             }
                         }
                     }
@@ -731,66 +767,86 @@ Item {
                     height: parent.height
                     spacing: browser.gap
 
-                    Rectangle {
+                    Controls.AbstractButton {
                         id: personalize
                         width: personalizeRow.implicitWidth + Math.round(30 * browser.k)
                         height: Math.min(parent.height, Math.max(36, Math.round(46 * browser.k)))
-                        radius: height / 2
-                        color: (personalizeArea.containsMouse
-                            ? browser.theme.tertiary : browser.theme.accent)
-                        Behavior on color { ColorAnimation { duration:browser.prefs.millis(120) } }
-                        Accessible.role: Accessible.Button
+                        padding: 0
+                        hoverEnabled: true
+                        focusPolicy: Qt.StrongFocus
+                        activeFocusOnTab: true
+                        readonly property color fill: personalize.down
+                            ? Qt.tint(browser.accentFill, Qt.alpha(browser.accentTextOnFill, .18))
+                            : personalize.hovered ? Qt.tint(browser.accentFill, Qt.alpha(browser.accentTextOnFill, .10))
+                            : browser.accentFill
+                        readonly property color fore: Looks.fitAccent(browser.theme.accentText, fill, 5)
                         Accessible.name: I18n.t("Personalizar o menu")
-                        Accessible.onPressAction: browser.tools.action("customize", true)
-                        Row {
-                            id: personalizeRow
-                            anchors.centerIn: parent
-                            spacing: Math.round(8 * browser.k)
-                            Symbol {
-                                text: "palette"
-                                color: browser.theme.accentText
-                                font.pixelSize: Math.round(19 * browser.k)
-                            }
-                            Label {
-                                text: I18n.t("Personalizar")
-                                color: browser.theme.accentText
-                                font.pixelSize: browser.body
-                                font.weight: 570
-                                font.variableAxes: ({"wght": 570})
-                                visible: browser.panelW > 574
-                            }
+                        onClicked: browser.tools.action("customize", true)
+                        Keys.onReturnPressed: click()
+                        Keys.onEnterPressed: click()
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        Controls.ToolTip.visible: (hovered || activeFocus) && !personalizeLabel.visible
+                        Controls.ToolTip.delay: 500
+                        Controls.ToolTip.text: I18n.t("Personalizar o menu")
+                        background: Rectangle {
+                            radius: height / 2
+                            color: personalize.fill
+                            border.width: personalize.activeFocus || personalize.visualFocus ? 2 : 0
+                            border.color: browser.accentOnPaper
+                            Behavior on color { ColorAnimation { duration:browser.prefs.millis(120) } }
                         }
-                        MouseArea {
-                            id: personalizeArea
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: browser.tools.action("customize", true)
+                        contentItem: Item {
+                            Row {
+                                id: personalizeRow
+                                anchors.centerIn: parent
+                                spacing: Math.round(8 * browser.k)
+                                Symbol {
+                                    text: "palette"
+                                    color: personalize.fore
+                                    font.pixelSize: Math.round(19 * browser.k)
+                                }
+                                Label {
+                                    id: personalizeLabel
+                                    text: I18n.t("Personalizar")
+                                    color: personalize.fore
+                                    font.pixelSize: browser.body
+                                    font.weight: 570
+                                    font.variableAxes: ({"wght": 570})
+                                    visible: browser.panelW > 574
+                                }
+                            }
                         }
                     }
-                    Rectangle {
+                    Controls.AbstractButton {
                         id: close
                         width: personalize.height
                         height: personalize.height
-                        radius: height / 2
-                        color: (closeArea.containsMouse
-                            ? Qt.alpha(browser.theme.ink, .13) : Qt.alpha(browser.theme.ink, .07))
-                        Behavior on color { ColorAnimation { duration:browser.prefs.millis(120) } }
-                        Accessible.role: Accessible.Button
+                        padding: 0
+                        hoverEnabled: true
+                        focusPolicy: Qt.StrongFocus
+                        activeFocusOnTab: true
+                        readonly property color fill: close.down ? Qt.tint(browser.chipColor, Qt.alpha(browser.textColor, .12))
+                            : close.hovered ? browser.hoverColor : browser.chipColor
+                        readonly property color fore: Looks.fitAccent(browser.textColor, fill, 5.5)
                         Accessible.name: I18n.t("Fechar o seletor de aplicativos")
-                        Accessible.onPressAction: browser.tools.dismiss()
-                        Symbol {
-                            anchors.centerIn: parent
-                            text: "close"
-                            font.pixelSize: Math.round(21 * browser.k)
-                            color: browser.theme.ink
+                        onClicked: browser.tools.dismiss()
+                        Keys.onReturnPressed: click()
+                        Keys.onEnterPressed: click()
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        background: Rectangle {
+                            radius: height / 2
+                            color: close.fill
+                            border.width: close.activeFocus || close.visualFocus ? 2 : 0
+                            border.color: browser.accentOnPaper
+                            Behavior on color { ColorAnimation { duration:browser.prefs.millis(120) } }
                         }
-                        MouseArea {
-                            id: closeArea
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: browser.tools.dismiss()
+                        contentItem: Item {
+                            Symbol {
+                                anchors.centerIn: parent
+                                text: "close"
+                                font.pixelSize: Math.round(21 * browser.k)
+                                color: close.fore
+                            }
                         }
                     }
                 }
@@ -808,7 +864,7 @@ Item {
                     id: favTitle
                     height: browser.favLabelH
                     text: I18n.t("Favoritos")
-                    color: browser.zone === 0 ? browser.theme.accent : browser.theme.faint
+                    color: browser.zone === 0 ? browser.accentOnPaper : browser.mutedColor
                     font.pixelSize: browser.small
                     font.weight: 620
                     font.variableAxes: ({"wght": 620})
@@ -823,7 +879,7 @@ Item {
                             : browser.zone === 0 ? browser.favorite : -1
                         return browser.gridLabels && index >= 0 && browser.favorites[index] ? browser.favorites[index].name : ""
                     }
-                    color: browser.theme.ink
+                    color: browser.textColor
                     font.pixelSize: browser.small
                 }
 
@@ -856,7 +912,7 @@ Item {
                 y: browser.sectionY - Math.round(browser.gap / 2)
                 width: browser.innerW
                 height: 1
-                color: Qt.alpha(browser.theme.ink, .07)
+                color: browser.hairline
                 visible: browser.favorites.length > 0
             }
 
@@ -870,7 +926,7 @@ Item {
                 Label {
                     height: parent.height
                     text: browser.query.length ? I18n.t("Resultados") : I18n.t("Aplicativos")
-                    color: browser.theme.faint
+                    color: browser.mutedColor
                     font.pixelSize: browser.small
                     font.weight: 620
                     font.variableAxes: ({"wght": 620})
@@ -886,15 +942,15 @@ Item {
                 width: browser.innerW
                 height: browser.bannerRowH
                 radius: Math.round(13 * Math.max(.9, browser.k))
-                color: Qt.alpha("#ffb4a9", .12)
+                color: browser.errorBg
                 border.width: 1
-                border.color: Qt.alpha("#ffb4a9", .22)
+                border.color: Qt.alpha(browser.dangerColor, .28)
                 Symbol {
                     id: errorGlyph
                     x: Math.round(13 * browser.k)
                     anchors.verticalCenter: parent.verticalCenter
                     text: "info"
-                    color: "#ffc9c2"
+                    color: browser.errorInk
                     font.pixelSize: Math.round(18 * browser.k)
                 }
                 Label {
@@ -902,7 +958,7 @@ Item {
                     width: Math.max(0, parent.width - x - Math.round(14 * browser.k))
                     anchors.verticalCenter: parent.verticalCenter
                     text: browser.errorText
-                    color: "#ffc9c2"
+                    color: browser.errorInk
                     font.pixelSize: browser.small
                 }
             }
@@ -937,20 +993,20 @@ Item {
                     Symbol {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: "search"
-                        color: browser.theme.faint
-                        font.pixelSize: Math.round(34 * browser.k)
+                        color: browser.accentOnPaper
+                        font.pixelSize: Math.round(30 * browser.k)
                     }
                     Label {
                         width: parent.width
                         text: I18n.t("Nenhum aplicativo com esse nome.")
-                        color: browser.theme.ink
+                        color: browser.textColor
                         font.pixelSize: browser.body
                         horizontalAlignment: Text.AlignHCenter
                     }
                     Label {
                         width: parent.width
                         text: I18n.t("Apague a busca ou tente outra palavra.")
-                        color: browser.theme.faint
+                        color: browser.mutedColor
                         font.pixelSize: browser.small
                         horizontalAlignment: Text.AlignHCenter
                     }
@@ -988,9 +1044,8 @@ Item {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     text: browser.gridMode ? "grid_view" : "view_agenda"
-                    color: browser.theme.faint
+                    color: browser.mutedColor
                     font.pixelSize: Math.round(18 * browser.k)
-                    opacity: .7
                 }
             }
         }

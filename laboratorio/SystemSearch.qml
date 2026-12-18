@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls as Controls
+import "Looks.js" as Looks
 
 Item {
     id: search
@@ -9,6 +10,11 @@ Item {
     readonly property var prefs:tools.prefs
     DesktopSurface {id: skin;theme:search.tools.theme}
     readonly property var theme:skin.ui
+    readonly property color surface: Qt.alpha(search.theme.panelColor, 1)
+    readonly property color boxSurface: skin.kde || skin.ubuntu ? Qt.alpha(search.theme.cardColor, 1) : search.surface
+    readonly property color textColor: Looks.fitAccent(skin.ink, search.boxSurface, 7)
+    readonly property color placeholderColor: Looks.fitAccent(skin.muted, search.boxSurface, 5.5)
+    readonly property color headingColor: Looks.fitAccent(skin.muted, search.surface, 5.5)
     readonly property bool mac:skin.mac
     readonly property bool compact:skin.kde || mac
     readonly property int barHeight:skin.kde?52:skin.ubuntu?54:72
@@ -69,7 +75,7 @@ Item {
             fromBottom ? Math.max(0,search.roomHeight-height):
             skin.ubuntu ? Math.min(35,Math.max(0,search.roomHeight-height)) : 0)
         radius:skin.curve
-        color:separate?"transparent":Qt.alpha(search.theme.panelColor,.981)
+        color:separate?"transparent":search.surface
         border.width:separate?0:1;border.color:skin.border
         readonly property bool fromBottom: skin.win && search.prefs.barEdge==="bottom"
         transformOrigin: fromBottom ? Item.Bottom : Item.Top
@@ -84,16 +90,16 @@ Item {
             width:card.separate?Math.min(465,parent.width):skin.kde?parent.width-14:parent.width
             height:search.barHeight-y*2
             radius:card.separate?height/2:skin.buttonRadius
-            color:card.separate || skin.kde?search.theme.cardColor:"transparent"
+            color:card.separate || skin.kde?search.boxSurface:"transparent"
             border.width:card.separate || skin.kde?2:0;border.color:skin.link
             DeskLabel {
                 x:skin.kde?9:18;width:31;anchors.verticalCenter:parent.verticalCenter
-                glyph:"search";color:skin.muted;theme:search.theme;size:search.mac?30:skin.kde?20:23
+                glyph:"search";color:search.placeholderColor;theme:search.theme;size:search.mac?30:skin.kde?20:23
             }
             Text {
                 x:skin.kde?42:57;height:parent.height;width:parent.width-x-19
                 font.family:search.theme.family;font.pixelSize:search.mac?25:skin.kde?15:skin.ubuntu?17:20
-                color:search.query?skin.ink:skin.muted
+                color:search.query?search.textColor:search.placeholderColor
                 text:search.query || (search.mac?I18n.t("Busca do Spotlight"):skin.kde?I18n.t("Pesquisar aplicativos e ações…"):
                     skin.ubuntu?I18n.t("Digite para pesquisar"):I18n.t("Pesquisar aplicativos e ações"))
                 textFormat:Text.PlainText;elide:Text.ElideLeft;verticalAlignment:Text.AlignVCenter
@@ -102,14 +108,14 @@ Item {
         Rectangle {
             visible:card.separate && list.visible
             width:parent.width;height:parent.height-y;y:card.extra;radius:skin.curve
-            color:search.theme.panelColor;border.width:1;border.color:skin.border
+            color:search.surface;border.width:1;border.color:skin.border
         }
         Rectangle {visible:list.visible && !card.separate;width:parent.width-34;x:17
             y:card.extra-1;height:skin.win?2:1;color:skin.win?skin.link:skin.border}
         Text {
             visible:list.visible;x:skin.kde?15:22;y:card.extra+8
             text:!search.results.length?I18n.t("Nada encontrado"):search.query?I18n.t("Resultados"):I18n.t("Fixados")
-            font.family:search.theme.family;font.pixelSize:13;font.weight:620;color:skin.muted
+            font.family:search.theme.family;font.pixelSize:13;font.weight:620;color:search.headingColor
         }
         ListView {
             id:list;visible:!!search.query || !search.mac
@@ -124,17 +130,29 @@ Item {
                 id:row
                 required property int index
                 required property var modelData
+                readonly property bool selected: index===search.selected
+                readonly property color selectedFill: search.mac ? Qt.alpha(skin.accent,1)
+                    : Qt.tint(search.surface, Qt.alpha(skin.accent, skin.kde?.23:.13))
+                readonly property color rowBg: selected ? selectedFill
+                    : row.hovered ? Qt.tint(search.surface, Qt.alpha(skin.ink, skin.dark?.12:.063)) : search.surface
+                readonly property color accentInk: Looks.fitAccent(selected && search.mac ? skin.accentText : skin.accent, rowBg, 4.5)
+                readonly property color labelInk: Looks.fitAccent(selected && search.mac ? skin.accentText : skin.ink, rowBg, 5.0)
+                readonly property color hintInk: Looks.fitAccent(selected && search.mac ? skin.accentText : Qt.tint(rowBg, skin.muted), rowBg, 5.0)
                 width:list.width;height:search.rowHeight;hoverEnabled:true;padding:0
+                activeFocusOnTab:false
                 Accessible.name:modelData.name
-                Accessible.selected:index===search.selected
+                Accessible.selected:selected
                 onClicked:search.launch(index)
+                Controls.ToolTip.visible:(row.hovered || row.activeFocus) && (rowName.truncated || rowHint.truncated)
+                Controls.ToolTip.delay:500
+                Controls.ToolTip.text:modelData.name + (modelData.hint ? "\n" + modelData.hint : "")
                 background:Rectangle {
                     radius:skin.buttonRadius
-                    color:row.Accessible.selected?(search.mac?skin.accent:Qt.alpha(skin.accent,skin.kde?.23:.13)):
-                          row.hovered?skin.hovered:"transparent"
-                    border.width:skin.kde && row.Accessible.selected?1:0;border.color:skin.link
-                    Rectangle {visible:skin.win && row.Accessible.selected;x:0;width:3;height:24;radius:2;
-                        color:skin.link;anchors.verticalCenter:parent.verticalCenter}
+                    color:row.rowBg
+                    border.width:row.activeFocus || row.visualFocus ? 2 : skin.kde && row.selected ? 1 : 0
+                    border.color:row.accentInk
+                    Rectangle {visible:skin.win && row.selected;x:0;width:3;height:24;radius:2;
+                        color:row.accentInk;anchors.verticalCenter:parent.verticalCenter}
                 }
                 contentItem:Item {
                     SystemIcon {
@@ -145,16 +163,17 @@ Item {
                         fallback:row.modelData.symbol
                     }
                     Text {
+                        id:rowName
                         x:search.compact?52:61;height:row.modelData.hint?parent.height*.6:parent.height;width:parent.width-x-14
                         text:row.modelData.name;font.family:search.theme.family;font.pixelSize:search.compact?14:16
-                        color:row.Accessible.selected && search.mac?skin.accentText:skin.ink
+                        color:row.labelInk
                         textFormat:Text.PlainText;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight
                     }
                     Text {
+                        id:rowHint
                         x:search.compact?52:61;y:parent.height*.50;height:parent.height*.43;width:parent.width-x-14
                         text:row.modelData.hint || "";font.family:search.theme.family;font.pixelSize:search.compact?11:12
-                        opacity:.77
-                        color:row.Accessible.selected && search.mac?skin.accentText:skin.ink
+                        color:row.hintInk
                         textFormat:Text.PlainText;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight
                     }
                 }

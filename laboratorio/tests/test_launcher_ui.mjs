@@ -114,6 +114,20 @@ function matchingBrace(text, open) {
     }
     throw new Error("unbalanced braces")
 }
+function blockFollowing(source, marker) {
+    const at = source.indexOf(marker)
+    assert.notEqual(at, -1, `missing ${marker}`)
+    const open = source.indexOf("{", at + marker.length - 1)
+    assert.notEqual(open, -1, `missing block for ${marker}`)
+    return source.slice(at, matchingBrace(source, open) + 1)
+}
+function blockForId(source, id) {
+    const match = new RegExp(`\\bid:\\s*${id}\\b`).exec(source)
+    assert.ok(match, `missing id:${id}`)
+    const open = source.lastIndexOf("{", match.index)
+    assert.notEqual(open, -1, `missing block for id:${id}`)
+    return source.slice(open, matchingBrace(source, open) + 1)
+}
 function qmlFunction(source, name) {
     const start = source.search(new RegExp(`function\\s+${name}\\s*\\(`))
     assert.notEqual(start, -1, `missing function ${name}`)
@@ -147,6 +161,12 @@ test("Material AppBrowser paper, field, hints and actions keep contrast in light
         atLeast(`${label} hover label`, c.textColor, c.hoverColor, 4.5)
         atLeast(`${label} keycap`, c.keycapInk, c.keycapColor, 5.5)
         atLeast(`${label} error`, c.errorInk, c.errorBg, 5.5)
+        // Personalizar focus ring uses its fitted foreground over the button fill.
+        for (const [state, amount] of [["idle", 0], ["hover", .10], ["down", .18]]) {
+            const fill = amount ? Qt.tint(c.accentFill, Qt.alpha(c.accentTextOnFill, amount)) : c.accentFill
+            const fore = looks.fitAccent(theme.accentText, fill, 5)
+            atLeast(`${label} personalize focus ${state}`, fore, fill, 4.5)
+        }
     }
     // The light decision surface must ignore the dark custom panelColor.
     const light = evaluateBindings(files.AppBrowser, ["surface", "materialLight", "paper"], {Looks: looks, Qt, theme: matrixLight})
@@ -230,9 +250,11 @@ test("ClassicLauncher Kickoff and Start fix pill contrast and fit labels in PT/E
 test("Overview Launchpad and Ubuntu Overview palettes keep contrast in light and dark", () => {
     const makePalette = runInNewContext("(" + qmlFunction(files.Overview, "makePalette") + ")",
         {Looks: looks, Qt})
-    const mac = makePalette(true, true)
-    const macLightTone = makePalette(true, false)
+    const mac = makePalette(true, true, "")
+    const macLightTone = makePalette(true, false, "")
     assert.deepEqual(macLightTone, mac, "Launchpad keeps the dark scrim in both tones")
+    atLeast("launchpad selection border", mac.accent, mac.backdrop, 4.5)
+    atLeast("launchpad selection border over space", mac.accent, mac.space, 3)
     // Worst case: scrim over a pure white blurred wallpaper.
     const worstWallpaper = Qt.tint("#ffffff", mac.scrim)
     atLeast("launchpad label over light wallpaper", mac.ink, worstWallpaper, 4.5)
@@ -244,8 +266,9 @@ test("Overview Launchpad and Ubuntu Overview palettes keep contrast in light and
     assert.match(files.Overview, /scrim:"#b3101420"/)
 
     for (const [label, dark] of [["Ubuntu dark", true], ["Ubuntu light", false]]) {
-        const p = makePalette(false, dark)
+        const p = makePalette(false, dark, "")
         assert.equal(p.mac, false)
+        atLeast(`${label} selection border over space`, p.accent, p.space, 3)
         atLeast(`${label} ink`, p.ink, p.backdrop, 7)
         atLeast(`${label} muted`, p.muted, p.backdrop, 5.5)
         atLeast(`${label} field`, p.fieldInk, p.field, 7)
@@ -267,6 +290,43 @@ test("Overview Launchpad and Ubuntu Overview palettes keep contrast in light and
     assert.doesNotMatch(files.Overview, /color:"white"/)
 })
 
+test("Overview dynamic colors drive Launchpad and Ubuntu selection borders with fitted contrast", () => {
+    const makePalette = runInNewContext("(" + qmlFunction(files.Overview, "makePalette") + ")",
+        {Looks: looks, Qt})
+    const paletteExpr = propertyExpressions(files.Overview, ["palette"]).palette
+    assert.match(paletteExpr, /prefs\.dynamicColors \? theme\.dynamicAccent\(!darkTone\) : ""/)
+    assert.match(qmlFunction(files.Overview, "makePalette"),
+        /const requestedAccent=dynamicAccent \? dynamicAccent : p\.accent/)
+    assert.match(qmlFunction(files.Overview, "makePalette"),
+        /p\.accent=Looks\.fitAccent\(requestedAccent,p\.backdrop,4\.5\)/)
+    const cases = [
+        {label: "launchpad", mac: true, dark: true, light: false, raw: "#26304f"},
+        {label: "ubuntu dark", mac: false, dark: true, light: false, raw: "#5b3524"},
+        {label: "ubuntu light", mac: false, dark: false, light: true, raw: "#f0c9b8"}
+    ]
+    for (const c of cases) {
+        const asked = []
+        const theme = {dynamicAccent(light) { asked.push(light); return c.raw }}
+        const palette = runInNewContext(paletteExpr, {makePalette, mac: c.mac, darkTone: c.dark,
+            prefs: {dynamicColors: true}, theme})
+        assert.deepEqual(asked, [c.light], `${c.label}: uses the dynamic accent for its surface tone`)
+        atLeast(`${c.label} dynamic selection border`, palette.accent, palette.backdrop, 4.5)
+        atLeast(`${c.label} dynamic selection border over space`, palette.accent, palette.space, 3)
+        assert.notEqual(palette.accent, c.raw, `${c.label}: low-contrast dynamic accent is fitted`)
+    }
+    // A dynamic accent already legible on the backdrop is preserved.
+    const kept = makePalette(false, true, "#ffb37a")
+    atLeast("ubuntu dark legible dynamic accent", kept.accent, kept.backdrop, 4.5)
+    assert.equal(kept.accent, "#ffb37a")
+    // With dynamic colors off, the static palette never asks the theme for a
+    // wallpaper accent and keeps the fixed Launchpad/Ubuntu selection color.
+    let asked = 0
+    const staticPalette = runInNewContext(paletteExpr, {makePalette, mac: false, darkTone: false,
+        prefs: {dynamicColors: false}, theme: {dynamicAccent() { asked++; return "#000000" }}})
+    assert.equal(asked, 0, "dynamicColors off keeps the static accent")
+    assert.equal(staticPalette.accent, makePalette(false, false, "").accent)
+})
+
 test("SpaceLauncher board, miniatures, search and results keep contrast in light and dark", () => {
     const makePalette = runInNewContext("(" + qmlFunction(files.SpaceLauncher, "makePalette") + ")",
         {Looks: looks, Qt})
@@ -284,11 +344,23 @@ test("SpaceLauncher board, miniatures, search and results keep contrast in light
         atLeast(`${label} tile muted`, tones.muted, tones.tile, 5.5)
         const tileHover = Qt.tint(tones.tile, Qt.alpha(tones.accentFill, .10))
         atLeast(`${label} tile number`, tones.accentOnTile, tileHover, 5)
+        // Snapshot headers sit on the tile itself: active uses the accent ink,
+        // idle uses tile ink, never white over a light tile.
+        atLeast(`${label} snapshot header active`, tones.accentOnTile, tones.tile, 4.5)
+        atLeast(`${label} snapshot header active hover`, tones.accentOnTile, tileHover, 4.5)
+        atLeast(`${label} snapshot header idle`, tones.ink, tones.tile, 4.5)
+        atLeast(`${label} snapshot header idle hover`, tones.ink, tileHover, 4.5)
         atLeast(`${label} selected result`, tones.accentInk, tones.accentFill, 5.5)
         atLeast(`${label} result hover`, tones.hoverInk, tones.chip, 7)
         atLeast(`${label} action hover`, tones.accentOnChip, tones.chip, 5)
         atLeast(`${label} mini ink`, tones.miniInk, tones.mini, 7)
         atLeast(`${label} mini glyph`, tones.accentOnMini, tones.mini, 5)
+        const miniIdle = Qt.tint(tones.mini, Qt.alpha(tones.accentFill, .07))
+        const miniActive = Qt.tint(tones.mini, Qt.alpha(tones.accentFill, .18))
+        atLeast(`${label} idle mini ink`, tones.miniInk, miniIdle, 4.5)
+        atLeast(`${label} idle mini glyph`, tones.accentOnMini, miniIdle, 4.5)
+        atLeast(`${label} active mini ink`, tones.miniActiveInk, miniActive, 7)
+        atLeast(`${label} active mini glyph`, tones.accentOnMiniActive, miniActive, 5)
         atLeast(`${label} shell ink`, tones.shellInk, tones.paper, 7)
         atLeast(`${label} shell muted`, tones.shellMuted, tones.paper, 5.5)
         atLeast(`${label} shell accent`, tones.shellAccent, tones.paper, 5)
@@ -300,6 +372,24 @@ test("SpaceLauncher board, miniatures, search and results keep contrast in light
     assert.match(files.SpaceLauncher, /makePalette\(Looks\.popupSurface\(theme\)/)
     assert.doesNotMatch(files.SpaceLauncher, /prefs\.panelTone==="dark"/)
     assert.doesNotMatch(files.SpaceLauncher, /Qt\.alpha\(view\.theme\.ink/)
+    // Snapshot header labels no longer hardcode white over a light tile.
+    const snapshotStart = files.SpaceLauncher.indexOf("visible:space.fromSnapshot && space.hasWindows")
+    const snapshotHeader = files.SpaceLauncher.slice(snapshotStart,
+        files.SpaceLauncher.indexOf("text:view.metrics.dense", snapshotStart))
+    assert.match(snapshotHeader, /color:space\.active \? view\.accentOnTile : view\.ink/)
+    assert.doesNotMatch(snapshotHeader, /#ffffff/)
+    // Idle results and hints sit on the shell, so they use shell inks.
+    const resultBlock = blockForId(files.SpaceLauncher, "result")
+    assert.match(resultBlock,
+        /readonly property color ink:chosen\?view\.accentInk:result\.hovered\|\|result\.activeFocus\?view\.hoverInk:view\.shellInk/)
+    assert.match(resultBlock,
+        /readonly property color subInk:chosen\?view\.accentInk:result\.hovered\|\|result\.activeFocus\?view\.hoverInk:view\.shellMuted/)
+    // Active miniatures use their own fitted text and glyph colors over the
+    // 18% accent tint.
+    assert.match(files.SpaceLauncher,
+        /color:Qt\.tint\(view\.miniFill,Qt\.alpha\(view\.accent,win\?\.activated\?\.18:\.07\)\)/)
+    assert.match(files.SpaceLauncher, /color:win\?\.activated \? view\.accentOnMiniActive : view\.accentOnMini/)
+    assert.match(files.SpaceLauncher, /color:win\?\.activated \? view\.miniActiveInk : view\.miniInk/)
 })
 
 test("SystemSearch box, heading and row states keep contrast across the five skins", () => {
@@ -374,11 +464,15 @@ test("SystemSearch box, heading and row states keep contrast across the five ski
 })
 
 test("Launcher controls expose hover/focus states and preserve routes, keys and preferences", () => {
-    for (const name of owned) assert.doesNotMatch(files[name], /focusPolicy\s*:\s*Qt\.NoFocus/, `${name}: NoFocus`)
     // AppBrowser header actions are real buttons, not raw MouseAreas.
     assert.match(files.AppBrowser, /Controls\.AbstractButton \{\s*\n\s*id: personalize/)
     assert.match(files.AppBrowser, /focusPolicy:\s*Qt\.StrongFocus/)
     assert.match(files.AppBrowser, /Keys\.onReturnPressed:\s*click\(\)/)
+    const personalizeBlock = blockForId(files.AppBrowser, "personalize")
+    assert.match(personalizeBlock, /readonly property color fore: Looks\.fitAccent\(browser\.theme\.accentText, fill, 5\)/)
+    assert.match(personalizeBlock, /border\.width: personalize\.activeFocus \|\| personalize\.visualFocus \? 2 : 0/)
+    assert.match(personalizeBlock, /border\.color: personalize\.fore/)
+    assert.doesNotMatch(personalizeBlock, /border\.color:\s*browser\.accentOnPaper/)
     assert.doesNotMatch(files.AppBrowser, /id:\s*personalizeArea/)
     assert.doesNotMatch(files.AppBrowser, /#ffb4a9|#ffc9c2/)
     assert.match(files.AppBrowser, /emptyH:/)
@@ -400,7 +494,7 @@ test("Launcher controls expose hover/focus states and preserve routes, keys and 
     assert.match(files.SpaceLauncher, /objectName:"space-input"/)
     assert.match(files.SpaceLauncher, /objectName:"space-board"/)
     assert.match(files.SpaceLauncher, /function enter\(\):void/)
-    assert.match(files.SpaceLauncher, /focusPolicy:Qt\.StrongFocus/)
+    assert.match(files.SpaceLauncher, /Keys\.onPressed:e=>e\.accepted=view\.handle\(e\)/)
     // SystemSearch keeps its magnifier/launch contract.
     assert.match(files.SystemSearch, /function launch\(index:int\):void/)
     assert.match(files.SystemSearch, /function openApps\(\):void \{query="";selected=0\}/)
@@ -411,6 +505,36 @@ test("Launcher controls expose hover/focus states and preserve routes, keys and 
     // Shared search/grid helpers remain routed to the same providers/views.
     assert.match(files.LauncherSearch, /function search\(query:string\):var/)
     assert.match(files.LauncherGrid, /objectName: "launcher-results"/)
+})
+
+test("SpaceLauncher and Overview keep pointer controls out of the central keyboard focus", () => {
+    const blocks = [
+        ["SpaceLauncher Button", blockFollowing(files.SpaceLauncher, "component Button: Controls.AbstractButton {")],
+        ["SpaceLauncher winRow", blockForId(files.SpaceLauncher, "winRow")],
+        ["Overview space", blockForId(files.Overview, "space")],
+        ["Overview overviewWindow", blockForId(files.Overview, "overviewWindow")]
+    ]
+    for (const [label, block] of blocks) {
+        assert.match(block, /focusPolicy\s*:\s*Qt\.NoFocus/, `${label}: pointer control keeps NoFocus`)
+        assert.doesNotMatch(block, /activeFocusOnTab\s*:\s*true/, `${label}: must not join the Tab chain`)
+        assert.doesNotMatch(block, /focusPolicy\s*:\s*Qt\.StrongFocus/, `${label}: StrongFocus removed`)
+    }
+    // Only the explicitly keyboard-centred controls opt out of pointer focus.
+    for (const name of owned) {
+        const count = (files[name].match(/focusPolicy\s*:\s*Qt\.NoFocus/g) || []).length
+        assert.equal(count, name === "SpaceLauncher" || name === "Overview" ? 2 : 0, `${name}: NoFocus count`)
+    }
+    assert.match(blockForId(files.Overview, "clearSearch"), /focusPolicy\s*:\s*Qt\.StrongFocus/)
+    assert.match(blockForId(files.AppBrowser, "personalize"), /focusPolicy:\s*Qt\.StrongFocus/)
+    assert.match(blockForId(files.AppBrowser, "personalize"), /activeFocusOnTab:\s*true/)
+    assert.match(blockForId(files.AppBrowser, "close"), /activeFocusOnTab:\s*true/)
+    // Central key handlers stay in charge of Tab, Space, Enter and typing.
+    assert.match(files.SpaceLauncher, /key===Qt\.Key_Tab/)
+    assert.match(files.SpaceLauncher, /!listing && key===Qt\.Key_Space/)
+    assert.match(files.SpaceLauncher, /e\.text && !\(e\.modifiers&\(Qt\.ControlModifier\|Qt\.MetaModifier\|Qt\.AltModifier\)\)/)
+    assert.match(files.Overview, /Qt\.Key_Tab,Qt\.Key_Backtab/)
+    assert.match(files.Overview, /k===Qt\.Key_Space && !query/)
+    assert.match(files.Overview, /function press\(e:var\):void/)
 })
 
 test("Launcher literals stay translated in the existing PT/EN catalog", () => {

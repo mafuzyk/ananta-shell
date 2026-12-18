@@ -17,10 +17,12 @@ Item {
     readonly property var theme:tools.theme
     readonly property bool mac:prefs.launcherMode==="launchpad"
     readonly property bool darkTone:mac || prefs.darkFor("yaru")
-    readonly property var palette:makePalette(mac,darkTone)
+    readonly property var palette:makePalette(mac,darkTone,prefs.dynamicColors ? theme.dynamicAccent(!darkTone) : "")
     // Launchpad keeps white labels over a darkened blurred wallpaper in both
     // tones (as macOS does); Ubuntu Overview follows the light/dark shell tone.
-    function makePalette(macMode:bool,darkMode:bool):var {
+    // The selection border follows the wallpaper accent when dynamic colors
+    // are on, then is fitted against the real backdrop for contrast.
+    function makePalette(macMode:bool,darkMode:bool,dynamicAccent:var):var {
         var p
         if (macMode) p={
             mac:true,backdrop:"#101420",scrim:"#b3101420",ink:"#ffffff",muted:"#eef0f8",
@@ -43,13 +45,14 @@ Item {
             space:"#e2e0dc",spaceBorder:"#8e8b85",hover:"#17000000",chosen:"#24000000",down:"#33000000",
             dot:"#1f1f1f",dotIdle:"#661f1f1f",shadow:"#33000000",snapshot:"#ae121018"
         }
+        const requestedAccent=dynamicAccent ? dynamicAccent : p.accent
         p.fieldInk=Looks.fitAccent(p.fieldInk,p.field,7)
         p.placeholder=Looks.fitAccent(p.placeholder,p.field,5.5)
         p.fieldBorder=Looks.fitAccent(p.fieldBorder,p.field,3)
+        p.accent=Looks.fitAccent(requestedAccent,p.backdrop,4.5)
         if (!macMode) {
             p.ink=Looks.fitAccent(p.ink,p.backdrop,7)
             p.muted=Looks.fitAccent(p.muted,p.backdrop,5.5)
-            p.accent=Looks.fitAccent(p.accent,p.backdrop,4.5)
             p.fieldActive=Looks.fitAccent(p.fieldActive,p.field,4.5)
             p.spaceBorder=Looks.fitAccent(p.spaceBorder,p.space,3)
         }
@@ -275,7 +278,7 @@ Item {
                     readonly property var spaceWindows:fromSnapshot ? view.hyprlandWindows.filter(w=>w.spaceId===modelData.id) : []
                     readonly property bool canOpen:fromSnapshot && view.spaceActionable(modelData)
                     objectName:modelData ? (view.hyprland ? "overview-space-"+modelData.id : "overview-space-"+modelData.name) : "overview-desktop"
-                    focusPolicy:Qt.StrongFocus;activeFocusOnTab:true;hoverEnabled:true
+                    focusPolicy:Qt.NoFocus;hoverEnabled:true
                     height:Math.min(canvas.height*.105,95)
                     width:Math.min(height*1.72,canvas.width/Math.min((view.hyprland ? view.hyprlandSpaces.length : view.desktops.length)+1,9)-15)
                     Accessible.name:modelData?I18n.t("Espaço ")+modelData.name:I18n.t("Voltar à área de trabalho")
@@ -324,7 +327,7 @@ Item {
                                     objectName:"overview-window-"+modelData.id
                                     width:parent.width
                                     height:Math.max(14,Math.min(22,Math.round(space.height*.19)))
-                                    padding:0;hoverEnabled:true;focusPolicy:Qt.StrongFocus;activeFocusOnTab:true
+                                    padding:0;hoverEnabled:true;focusPolicy:Qt.NoFocus
                                     Accessible.name:modelData.title || modelData.appId || I18n.t("Janela")
                                     Accessible.description:modelData.active ? I18n.t("Em foco") : allowed ? I18n.t("Ativar janela") : I18n.t("Indisponível")
                                     onClicked:view.focusWindow(modelData)

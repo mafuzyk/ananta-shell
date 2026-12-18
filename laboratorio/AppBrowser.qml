@@ -792,7 +792,7 @@ Item {
                             radius: height / 2
                             color: personalize.fill
                             border.width: personalize.activeFocus || personalize.visualFocus ? 2 : 0
-                            border.color: browser.accentOnPaper
+                            border.color: personalize.fore
                             Behavior on color { ColorAnimation { duration:browser.prefs.millis(120) } }
                         }
                         contentItem: Item {

@@ -45,6 +45,11 @@ Item {
         const mini=isDark?Qt.tint("#141319",Qt.alpha(accentChoice,.10)):Qt.tint(paper,Qt.alpha(preferredInk,.12))
         const miniInk=Looks.fitAccent(preferredInk,mini,7)
         const accentOnMini=Looks.fitAccent(accentChoice,mini,5)
+        // Active miniatures tint the fill with 18% accent; fit their labels
+        // against that composite instead of the idle fill.
+        const miniActive=Qt.tint(mini,Qt.alpha(accentChoice,.18))
+        const miniActiveInk=Looks.fitAccent(preferredInk,miniActive,7)
+        const accentOnMiniActive=Looks.fitAccent(accentChoice,miniActive,5)
         const shellInk=Looks.fitAccent(preferredInk,paper,7)
         const shellMuted=Looks.fitAccent(Qt.tint(paper,preferredFaint),paper,5.5)
         const shellAccent=Looks.fitAccent(accentChoice,paper,5)
@@ -53,7 +58,9 @@ Item {
         return {paper:paper,shellInk:shellInk,shellMuted:shellMuted,shellAccent:shellAccent,
             tile:tileColor,ink:inkColor,muted:mutedColor,accentFill:accentFill,accentInk:accentInk,
             accentOnTile:accentOnTile,chip:chip,hoverInk:hoverInk,accentOnChip:accentOnChip,
-            mini:mini,miniInk:miniInk,accentOnMini:accentOnMini,searchBg:searchBg,searchInk:searchInk}
+            mini:mini,miniInk:miniInk,accentOnMini:accentOnMini,
+            miniActiveInk:miniActiveInk,accentOnMiniActive:accentOnMiniActive,
+            searchBg:searchBg,searchInk:searchInk}
     }
     readonly property color shell: tones.paper
     readonly property color tile: tones.tile
@@ -68,6 +75,8 @@ Item {
     readonly property color miniFill: tones.mini
     readonly property color miniInk: tones.miniInk
     readonly property color accentOnMini: tones.accentOnMini
+    readonly property color miniActiveInk: tones.miniActiveInk
+    readonly property color accentOnMiniActive: tones.accentOnMiniActive
     readonly property color shellInk: tones.shellInk
     readonly property color shellMuted: tones.shellMuted
     readonly property color shellAccent: tones.shellAccent
@@ -207,8 +216,10 @@ Item {
         }
     }
     component Label: DeskLabel {theme:view.theme;color:view.ink}
+    // Keyboard input is handled centrally by edit/handle; pointer buttons
+    // must not steal focus or join the Tab chain.
     component Button: Controls.AbstractButton {
-        padding:0;focusPolicy:Qt.StrongFocus;hoverEnabled:true
+        padding:0;focusPolicy:Qt.NoFocus;hoverEnabled:true
         Accessible.name:text
         background:null
         Controls.ToolTip.visible:view.prefs.showHints && (hovered || activeFocus) && !!text
@@ -362,7 +373,7 @@ Item {
                             width:Math.max(0,parent.width-2*anchors.leftMargin)
                             height:view.metrics.header
                             size:Math.max(11,Math.round(13*view.k));weight:600
-                            color:"#ffffff"
+                            color:space.active ? view.accentOnTile : view.ink
                             horizontalAlignment:Text.AlignLeft
                             text:view.metrics.dense ? space.modelData : I18n.t("Espaço %1",[space.modelData])
                         }
@@ -419,7 +430,7 @@ Item {
                                             }
                                             Label {
                                                 anchors.centerIn:parent;visible:small.status!==Image.Ready
-                                                glyph:"web_asset";size:Math.max(1,parent.width*.8);color:view.accentOnMini
+                                                glyph:"web_asset";size:Math.max(1,parent.width*.8);color:win?.activated ? view.accentOnMiniActive : view.accentOnMini
                                             }
                                         }
                                         Label {
@@ -428,7 +439,7 @@ Item {
                                             visible:width>=23 && mini.height>=38 && (view.prefs.labels || view.prefs.titleOnly)
                                             text:mini.modelData.title || mini.modelData.app || I18n.t("Janela")
                                             size:Math.max(11,Math.round(13*view.k));weight:550
-                                            color:view.miniInk
+                                            color:win?.activated ? view.miniActiveInk : view.miniInk
                                             horizontalAlignment:Text.AlignHCenter
                                         }
                                     }
@@ -463,7 +474,7 @@ Item {
                                         objectName:"workspace-window-"+modelData.id
                                         width:nativeList.width
                                         height:view.metrics.row
-                                        padding:0;focusPolicy:Qt.StrongFocus;hoverEnabled:true
+                                        padding:0;focusPolicy:Qt.NoFocus;hoverEnabled:true
                                         Accessible.name:modelData.title || modelData.appId || I18n.t("Janela")
                                         Accessible.description:modelData.active ? I18n.t("Em foco") :
                                             allowed ? I18n.t("Ativar janela") : I18n.t("Indisponível")
@@ -556,8 +567,8 @@ Item {
                 required property int index
                 required property var modelData
                 readonly property bool chosen:index===view.cursorIndex
-                readonly property color ink:chosen?view.accentInk:result.hovered||result.activeFocus?view.hoverInk:view.ink
-                readonly property color subInk:chosen?view.accentInk:result.hovered||result.activeFocus?view.hoverInk:view.muted
+                readonly property color ink:chosen?view.accentInk:result.hovered||result.activeFocus?view.hoverInk:view.shellInk
+                readonly property color subInk:chosen?view.accentInk:result.hovered||result.activeFocus?view.hoverInk:view.shellMuted
                 readonly property string label:modelData.name
                 objectName:"space-result-"+index
                 width:results.width; height:rows.rowH

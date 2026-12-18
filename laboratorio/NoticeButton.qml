@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls as Controls
+import "Looks.js" as Looks
 
 Controls.AbstractButton {
     id: button
@@ -11,20 +12,24 @@ Controls.AbstractButton {
     property string hint: caption
     property bool filled: false
     property bool destructive: false
-    readonly property color emphasis: destructive ? (s.material ? "#ffb4ab" : s.error) : s.tint
+    readonly property color emphasis: destructive ? s.danger : s.tint
+    readonly property color preferredInk: destructive ? emphasis : filled ? s.highlightText : s.material ? s.tint : s.text
+    readonly property color labelColor: Looks.fitAccent(preferredInk, Qt.tint(s.paper, fill.color))
     property bool plain: !caption
     property int iconSize:18
     readonly property var s:paletteStyle
+    opacity: enabled ? 1 : 0.48
     implicitWidth: caption ? messageLabel.implicitWidth + (glyph?iconSize+6:0) + (s.kde?18:24) : height
     implicitHeight: s.mac ? 28 : 31
     hoverEnabled:true
     padding:0
-    HoverHandler {cursorShape:Qt.PointingHandCursor}
+    HoverHandler {cursorShape:button.enabled?Qt.PointingHandCursor:Qt.ArrowCursor}
     focusPolicy:Qt.NoFocus
     Accessible.name:hint
     background:Rectangle {
+        id:fill
         radius:button.s.material || button.s.mac || button.plain ? height/2 : button.s.kde ? 4 : button.s.win ? 5 : 9
-        color:button.destructive ? Qt.alpha(button.emphasis,button.hovered?.22:.13) :
+        color:button.destructive ? Qt.alpha(button.emphasis,button.down?.28:button.hovered?.20:.12) :
             button.filled ? button.down ? Qt.darker(button.s.highlight,1.10) :
             button.hovered ? Qt.lighter(button.s.highlight,1.06) : button.s.highlight : button.down?Qt.alpha(button.s.text,.2):
             button.hovered?Qt.alpha(button.s.text,.12):button.plain?"transparent":button.s.material?
@@ -44,7 +49,7 @@ Controls.AbstractButton {
                 glyph:button.glyph
                 visible:!!glyph
                 size:button.iconSize
-                color:button.filled?button.s.highlightText:button.s.text
+                color:button.labelColor
                 anchors.verticalCenter:parent.verticalCenter
             }
             DeskLabel {
@@ -55,9 +60,9 @@ Controls.AbstractButton {
                 size:button.s.mac?12:13
                 font.family:button.s.uiFont
                 weight:button.s.ubuntu || button.s.material?625:500
-                color:button.destructive ? button.emphasis : button.filled?button.s.highlightText:button.s.material?button.s.tint:button.s.text
+                color:button.labelColor
                 anchors.verticalCenter:parent.verticalCenter
-                width:Math.min(implicitWidth,Math.max(0,button.width-(button.glyph?42:12)))
+                width:Math.min(implicitWidth,Math.max(0,button.width-(button.glyph?button.iconSize+18:16)))
             }
         }
     }

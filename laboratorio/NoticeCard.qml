@@ -22,7 +22,7 @@ Rectangle {
     readonly property int pad:s.padX
     readonly property int side: s.mac?38:s.material?40:s.ubuntu?32:s.win?27:26
     readonly property bool topIcon: s.kde || s.win
-    readonly property color mark: message?.urgent ? (s.material?"#ffb4aa":s.error) : s.tint
+    readonly property color mark: message?.urgent ? s.danger : s.tint
     readonly property string time:message ? s.prefs.minutes(new Date(message.time)) : ""
     // Only the built-in example belongs to Ananta, never translate app content.
     readonly property bool demo: message?.id === "demo-notice"
@@ -37,10 +37,19 @@ Rectangle {
         return s.host.iconUrl(name) || Quickshell.iconPath(name,true)
     }
 
+    readonly property int actionColumns: {
+        const count = choices.length
+        if (count <= 1) return 1
+        if (width < 290) return 1
+        if (width < 390 && count >= 3) return 2
+        return Math.min(3, count)
+    }
+    readonly property real rightEdgeGap: Math.max(0, lines.x + lines.width - when.x + 8)
+
     implicitHeight: Math.max((topIcon?9:pad)+side, lines.y+lines.implicitHeight)+(choices.length?buttons.implicitHeight+10:0)+(s.mac?11:pad)
     Behavior on implicitHeight { MotionNumber { prefs:card.s.prefs; token:"elementMove" } }
     radius:s.cardRadius
-    color:Qt.tint(s.paper, selected ? Qt.alpha(s.highlight,.095) : hover.containsMouse && openable ? Qt.alpha(s.text,.034) : "transparent")
+    color:Qt.tint(s.paper, selected ? Qt.alpha(s.highlight,.095) : hover.containsMouse && (openable || canExpand) ? Qt.alpha(s.text,.038) : "transparent")
     border.width:selected?2:banner || s.win || s.mac || s.kde ? 1 : 0
     border.color:selected?s.tint:s.lineColor
     Accessible.role:Accessible.ListItem
@@ -121,7 +130,7 @@ Rectangle {
         }
         Copy {
             id:title
-            width:Math.max(1,parent.width-(card.compact ? 101 : 0))
+            width:Math.max(1,parent.width-(card.compact ? card.rightEdgeGap : 0))
             text:card.headline+card.repeatCount
             maximumLineCount:card.expanded?12:2
             wrapMode:Text.Wrap
@@ -142,12 +151,13 @@ Rectangle {
     }
     Copy {
         id:when
-        x:card.width-width-39-(card.canExpand?26:0)
+        x:cardControls.x-width-6
         y:lines.y
         height:card.topIcon?card.side+1:18
         text:card.time;color:card.s.hint;size:card.s.mac?11:12
     }
     Row {
+        id:cardControls
         x:card.width-width-6
         y:Math.round(lines.y+((card.topIcon ? card.side+1 : 18)-26)/2)
         NoticeButton {
@@ -172,7 +182,7 @@ Rectangle {
         x:card.pad
         y:card.height-height-(card.s.mac?11:card.pad)
         width:card.width-2*card.pad
-        columns:Math.min(3,Math.max(1,card.choices.length))
+        columns:card.actionColumns
         spacing:6
         Repeater {
             model:card.banner?card.choices.slice(0,3):card.choices

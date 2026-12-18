@@ -8,17 +8,22 @@ SettingsStyle {
     name: prefs.notificationSkin
     accentChoice: "auto"
     readonly property bool material: name==="material"
+    readonly property color materialSurface: Looks.popupSurface(theme)
+    readonly property bool materialDark: Looks.luminance(materialSurface) < 0.5
     readonly property string uiFont: material ? theme.family : family
-    readonly property color text: material ? theme.ink : ink
-    readonly property color hint: material ? theme.faint : muted
-    readonly property color highlight: material ? theme.accent : accent
-    readonly property color highlightText: material ? theme.accentText : accentText
-    readonly property color tint: material ? theme.accent : Looks.fitAccent(accent, paper)
-    readonly property color lineColor: Qt.alpha(text, material ? .14 : mac ? .09 : kde ? .20 : .10)
-    readonly property color backing: material ? Qt.alpha(theme.panelColor,.984) : mac ? Qt.alpha(side,.94) :
+    readonly property color backing: material ? Qt.alpha(materialSurface,.984) : mac ? Qt.alpha(side,.94) :
         win ? (dark?"#f726282e":"#f8eef3fc") : bg
-    readonly property color paper: material ? Qt.tint(theme.cardColor,Qt.alpha(theme.accent,.066)) :
+    readonly property color paper: material ? Qt.tint(
+        materialDark && Looks.contrastRatio(theme.ink, theme.cardColor) >= 4.5 ? theme.cardColor : materialSurface,
+        Qt.alpha(materialDark ? theme.accent : theme.ink, materialDark ? .066 : .045)) :
         mac ? (dark?"#f6363638":"#f6fcfcfd") : dark ? (kde ? "#31363b" : "#343437") : "#ffffff"
+    readonly property color text: material ? Looks.fitAccent(theme.ink, paper, 7) : ink
+    readonly property color hint: material ? Looks.fitAccent(theme.faint, paper, 4.5) : muted
+    readonly property color highlight: material ? theme.accent : accent
+    readonly property color highlightText: Looks.fitAccent(material ? theme.accentText : accentText, highlight)
+    readonly property color tint: Looks.fitAccent(material ? theme.accent : accent, paper)
+    readonly property color danger: Looks.fitAccent(material ? (theme.error || error) : error, paper)
+    readonly property color lineColor: Qt.alpha(text, material ? .14 : mac ? .09 : kde ? .20 : .10)
     readonly property int panelRadius: material ? theme.curve : mac ? 23 : ubuntu ? 20 : win ? 10 : 6
     readonly property int cardRadius: material ? Math.min(theme.curve,21) : mac ? 17 : ubuntu ? 13 : win ? 7 : 4
     readonly property int panelWidth: material ? 426 : mac ? 362 : win ? 386 : kde ? 430 : 410

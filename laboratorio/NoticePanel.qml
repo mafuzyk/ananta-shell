@@ -20,6 +20,7 @@ Item {
     readonly property bool empty:!feed.items.length
     readonly property int headerHeight:s.material?68:s.mac?52:s.kde?45:56
     readonly property int footerHeight:s.material?61:s.ubuntu?58:0
+    readonly property int footerZoneMax:Math.max(40,Math.floor((board.width-2*s.gutter-8)/2))
     readonly property var stream: {
         const groups=new Map()
         for(const item of feed.items) {
@@ -209,7 +210,7 @@ Item {
                     theme:s.theme
                     visible:entry.modelData.count>1
                     leftPadding:6;width:parent.width
-                    height:31;size:13;weight:630;color:s.hint
+                    height:31;size:13;weight:630;color:s.hint;font.family:s.uiFont
                     text:(entry.modelData.item.app||I18n.t("Sistema"))+"  ·  "+entry.modelData.count
                 }
                 NoticeCard {
@@ -225,6 +226,7 @@ Item {
         }
         Column {
             visible:panel.empty
+            width:Math.max(0,parent.width-2*s.gutter)
             y:panel.headerHeight+Math.max(0,(list.height-height)/2)
             anchors.horizontalCenter:parent.horizontalCenter
             spacing:11
@@ -238,13 +240,17 @@ Item {
             }
             DeskLabel {
                 theme:s.theme
-                anchors.horizontalCenter:parent.horizontalCenter
+                width:parent.width
+                horizontalAlignment:Text.AlignHCenter
+                wrapMode:Text.Wrap;maximumLineCount:2
                 text:panel.quiet?I18n.t("Não perturbe ativado"):I18n.t("Nenhuma notificação")
                 font.family:s.uiFont;size:16;weight:620;color:s.text
             }
             DeskLabel {
                 theme:s.theme;visible:panel.quiet
-                anchors.horizontalCenter:parent.horizontalCenter
+                width:parent.width
+                horizontalAlignment:Text.AlignHCenter
+                wrapMode:Text.Wrap;maximumLineCount:2
                 text:I18n.t("Os novos avisos ficam aqui.")
                 font.family:s.uiFont;size:13;color:s.hint
             }
@@ -253,8 +259,9 @@ Item {
             id:foot
             anchors.bottom:parent.bottom;width:parent.width
             height:panel.footerHeight
-            Item {id:quietZone;x:s.gutter;y:0;height:parent.height;width:panel.asking?cancelButton.width:quietButton.width}
-            Item {id:clearZone;anchors.right:parent.right;anchors.rightMargin:s.gutter;height:parent.height;width:clearButton.width}
+            Rectangle {visible:panel.footerHeight>0 && !panel.empty;width:parent.width;height:1;anchors.top:parent.top;color:s.lineColor}
+            Item {id:quietZone;x:s.gutter;y:0;height:parent.height;width:Math.min(panel.footerZoneMax,panel.asking?cancelButton.implicitWidth:quietButton.implicitWidth)}
+            Item {id:clearZone;anchors.right:parent.right;anchors.rightMargin:s.gutter;height:parent.height;width:Math.min(panel.footerZoneMax,clearButton.implicitWidth)}
         }
     }
 }

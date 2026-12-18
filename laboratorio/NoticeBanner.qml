@@ -62,7 +62,9 @@ Item {
             radius: visual.cardRadius
             blur: visual.mac ? 34 : 24
             offset: Qt.vector2d(0, 8)
-            color: visual.mac ? "#4a080814" : "#3a060812"
+            color: visual.material ? (visual.materialDark ? "#4a060812" : "#22060812") :
+                visual.mac ? (visual.dark ? "#4a080814" : "#28080814") :
+                (visual.dark ? "#3a060812" : "#22060812")
         }
         NoticeCard {
             id: card

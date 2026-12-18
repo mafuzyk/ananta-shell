@@ -1,0 +1,236 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/ananta-mark-inverse.svg">
+  <img src=".github/assets/ananta-mark.svg" width="132" alt="Serpente enrolada da Ananta em meio-tom">
+</picture>
+
+<h1>Ananta Shell</h1>
+
+<p><a href="README.md">English</a> · Português (Brasil)</p>
+
+<p>Uma área de trabalho em Quickshell para Hyprland e Jay. Escolha um papel de parede, organize a tela e salve o conjunto como um estilo.</p>
+
+<p><a href="#instalação"><strong>Instalação</strong></a> · <a href="#teste-em-uma-janela">Teste em uma janela</a> · <a href="#personalização">Personalização</a> · <a href="#atalhos">Atalhos</a> · <a href="#atualizações-e-recuperação">Atualizações e recuperação</a> · <a href="#roadmap">Roadmap</a></p>
+
+<a href=".github/assets/Ananta-Hyprland-V3.mp4?raw=true">
+  <img src=".github/assets/desktop.webp" width="960" alt="Ananta no Hyprland com visualizador de áudio, lançador radial, prévia da tela de bloqueio e seletor de estilos">
+</a>
+
+<p><sub><a href=".github/assets/Ananta-Hyprland-V3.mp4?raw=true"><strong>Ver demonstração com som</strong></a> · Hyprland · 1:06 · MP4 em 1080p · 19 MB</sub></p>
+
+</div>
+
+**[0.1.0-beta.1](VERSION)** · O Hyprland é o ambiente principal da Ananta. Para experimentar o lançador, os widgets e os temas sem sair da sua área de trabalho, abra a Ananta em uma janela com o Jay.
+
+## Instalação
+
+Você vai precisar do Git e do Python 3.11 ou mais recente. Execute os comandos com a sua conta de usuário. A opção `--plan` mostra o que falta antes de abrir o instalador.
+
+```sh
+git clone https://github.com/mafuzyk/ananta-shell.git
+cd ananta-shell
+./install --plan
+./install
+```
+
+Se o idioma do sistema for português, o instalador abre em português do Brasil. Nos demais idiomas, abre em inglês. Pressione **F2** para trocar de idioma sem perder suas escolhas. Para escolher ao iniciar, use `./install --lang pt` ou `./install --lang en`. A opção `--lang auto` segue o idioma do sistema.
+
+Navegue com **↑ ↓**, marque ou desmarque recursos com **Espaço** e pressione **Enter** para revisar o plano. Role até o fim e pressione **I** para instalar ou **Esc** para cancelar. Só o gerenciador de pacotes do sistema precisa de privilégios de administrador.
+
+O instalador cria o comando `~/.local/bin/ananta-hyprland` e três atalhos no menu de aplicativos. Sua área de trabalho atual e as configurações de login permanecem intactas.
+
+<details>
+<summary>Prévia do instalador, distribuições e pacotes opcionais</summary>
+
+<img src=".github/assets/installer.png" width="860" alt="Instalador no aerynOS com seis grupos de recursos e dois pacotes que faltam nesta máquina">
+
+O instalador inclui listas de pacotes para aerynOS, Arch Linux, Fedora e Ubuntu. A disponibilidade depende da distribuição e dos repositórios habilitados. Se faltar um pacote essencial no catálogo local, o instalador para antes de modificar o sistema. No NixOS, execute `./install --nix` e aplique primeiro o módulo gerado.
+
+| Na pasta do projeto | O que faz |
+| --- | --- |
+| `./install --minimal` | Começa só com os recursos essenciais para o Hyprland selecionados. |
+| `./install --with-jay` | Inclui o Jay para testar a Ananta em uma janela. |
+| `./install --local` | Instala apenas a shell e os atalhos se você já tiver as dependências. |
+| `./install --yes` | Pula o menu. O gerenciador de pacotes ainda pede confirmação. |
+| `./ananta-hyprland doctor` | Verifica as ferramentas essenciais e opcionais sem iniciar uma sessão. |
+
+A interface usa Quickshell e Qt. O Matugen extrai as cores do papel de parede. Fundos em vídeo usam Qt Multimedia, FFmpeg e ffprobe. A captura de tela usa grim, Cairo e wl-copy, além do ImageMagick para JPEG e WebP. A gravação de tela usa wf-recorder.
+
+</details>
+
+## Teste em uma janela
+
+Com o Jay e o `dbus-run-session` instalados, execute este comando em uma sessão Wayland.
+
+```sh
+~/.local/bin/ananta-hyprland preview
+```
+
+A janela tem perfil e área de transferência próprios. Ao fechá-la, você perde os ajustes e as capturas salvas dentro da prévia. Se o compositor interceptar algum atalho, use os botões da barra.
+
+Para experimentar miniaturas de janelas, execute `./open.sh --window --thumbnails` na pasta do projeto. Para iniciar uma sessão dedicada do Jay, execute `./open.sh --session` em um TTY.
+
+## Como iniciar no Hyprland
+
+Se **nenhuma outra shell gráfica estiver em execução**, abra um terminal no Hyprland e inicie a Ananta.
+
+```sh
+~/.local/bin/ananta-hyprland start
+```
+
+Acrescente `--brightness` para habilitar os controles de brilho, gama e luz noturna em equipamentos compatíveis. Para encerrar a Ananta, use `~/.local/bin/ananta-hyprland stop`.
+
+<details>
+<summary>Já usa o end4-pC?</summary>
+
+Salve antes o que quiser manter do histórico temporário do end4-pC. O primeiro comando verifica a sessão sem alterá-la. Se a verificação passar, o segundo fecha a interface do end4-pC e inicia a Ananta. O Hyprland e seus aplicativos continuam abertos.
+
+```sh
+~/.local/bin/ananta-hyprland check && ~/.local/bin/ananta-hyprland try
+```
+
+Para voltar ao end4-pC, execute `~/.local/bin/ananta-hyprland stop`. Para testar os controles de tela durante a troca, acrescente `--brightness` ao comando `try`.
+
+</details>
+
+**Iniciar no login.** Para usar a versão em execução no próximo login, rode `~/.local/bin/ananta-hyprland enable`. Na instalação independente, a Ananta adiciona um bloco ao `hyprland.conf` existente. Se esse arquivo não existir, ela usa um serviço de usuário do systemd e precisa de uma sessão que inicie `graphical-session.target`. Use `disable` para desativar o início automático.
+
+## Personalização
+
+As duas imagens mostram a Ananta no Hyprland. Ao trocar de estilo, o lançador, a barra e a dock mudam juntos. Você também pode manter a disposição dos elementos e trocar só as cores.
+
+| macOS Sonoma · Launchpad e dock de vidro | KDE Plasma 6 · Kickoff e painel flutuante |
+| :---: | :---: |
+| [![Grade de aplicativos em tela cheia sobre a dock centralizada](.github/assets/launchpad.webp)](.github/assets/launchpad.webp) | [![Menu por categorias acima do painel inferior ao pôr do sol](.github/assets/kickoff.webp)](.github/assets/kickoff.webp) |
+
+**Comece pelo papel de parede.** Escolha uma paleta fixa ou deixe o Matugen extrair as cores da imagem. **Exportar prévia** abre uma página local para comparar as nove paletas com o mesmo fundo.
+
+**Experimente um estilo.** Em **Estilos**, escolha **Completo** para aplicar o papel de parede, a paleta e as imagens de perfil junto com o layout. Escolha **Só layout** para manter suas imagens e cores. Se mudar de ideia durante o download, escolha outro estilo. A Ananta aplica sua última escolha.
+
+**Salve o layout.** Mova a barra, experimente a opção **Côncavas** e organize os widgets. Ao sair do formato côncavo, a barra recupera a distância anterior da borda. Em **Estilos**, escolha **Salvar como novo** para manter os dois layouts. Suas notas, tarefas e favoritos do lançador ficam no computador ao exportar um perfil.
+
+**Papel de parede em vídeo.** Os vídeos começam sem som. Em **Ajustes finos**, você pode ativar o áudio, ajustar o volume separadamente e pausar o vídeo quando estiver na bateria ou com um aplicativo em tela cheia.
+
+**Capture o momento certo.** Ao iniciar uma captura de região, a tela congela. Selecione a área com calma e faça anotações antes de copiar ou salvar a imagem.
+
+## Atalhos
+
+Ao adicionar atalhos ao `hyprland.conf`, o comando `enable` pula as combinações que já estão em uso nesse arquivo. Em outras configurações, use os [nomes dos atalhos do Quickshell](laboratorio/daily_install.py#L54-L74) para definir suas combinações.
+
+| Teclas | Ação |
+| --- | --- |
+| Super + I | Abrir os ajustes |
+| Super + W | Escolher o papel de parede |
+| Super + Alt + T | Alternar entre os modos claro e escuro |
+| Super + Tab | Mostrar as áreas de trabalho |
+| Super + V | Abrir o histórico da área de transferência |
+| Super + M | Abrir os controles de mídia |
+| Super + Shift + S | Congelar a tela e selecionar uma região |
+| Super + Alt + R | Abrir a gravação de tela |
+
+Na primeira vez que pressionar **Super + V**, escolha **Só texto** ou **Texto e imagens**. A Ananta lembra sua escolha neste computador. O histórico fica na memória mesmo se você reiniciar ou atualizar a shell durante a mesma sessão. Bloquear a tela, sair da sessão ou escolher **Desativar e limpar** apaga todos os itens, inclusive os fixados. Pause o histórico antes de copiar dados privados.
+
+## Atualizações e recuperação
+
+Abra **Ajustes → Atualizações** e escolha **Verificar atualizações**. A Ananta usa o Git para comparar os arquivos instalados com a branch `main` no GitHub. Confira a versão e o commit antes de escolher **Instalar atualização → Baixar e instalar**. Se você iniciou a Ananta pela pasta do projeto, escolha **Instalar nesta conta** para criar uma instalação local.
+
+A nova versão entra em uso na próxima vez que você abrir a Ananta. A sessão atual, o perfil e os pacotes do sistema permanecem intactos. Para voltar, escolha **Restaurar versão anterior**. Essa opção funciona mesmo sem internet.
+
+Se a Ananta já inicia automaticamente, escolha **Usar no próximo login** para atualizar essa cópia também. Seus atalhos e ajustes de tela serão mantidos. A lista de pacotes do sistema nos ajustes rápidos é independente das atualizações da Ananta.
+
+**Usa uma versão antiga?** Se a página de atualizações não aparecer ou faltarem dependências, execute o instalador na pasta do projeto.
+
+```sh
+git pull --ff-only
+./install
+```
+
+Execute `~/.local/bin/ananta-hyprland help` para ver a lista completa. Os comandos em português continuam funcionando.
+
+| Comando | O que faz |
+| --- | --- |
+| `settings` | Abre os ajustes da Ananta. |
+| `version` | Mostra a versão e o hash do conteúdo. |
+| `status` | Verifica a sessão em execução. |
+| `stop` | Encerra a Ananta ou traz o end4-pC de volta. |
+| `enable` | Inicia a versão em execução no próximo login. |
+| `disable` | Desativa o início automático. |
+| `update --source DIR` | Instala a partir de uma cópia local do código novo. |
+| `rollback` | Volta a usar a versão instalada anteriormente. |
+| `uninstall` | Remove a Ananta e mantém o perfil. Antes, encerre a shell, desative o início automático e feche o editor e a prévia. |
+
+<details>
+<summary>Onde ficam os ajustes e como rodar os testes</summary>
+
+A sessão do Hyprland salva os ajustes em `~/.local/state/ananta/daily/shell.json`. O editor independente e a sessão dedicada do Jay usam `~/.local/state/jay-preview/`. A prévia de paletas exportada fica em `~/.cache/jay-preview/dashboard.html` e os vídeos preparados ficam em `~/.cache/ananta/wallpapers/`. A Ananta respeita `XDG_STATE_HOME` e `XDG_CACHE_HOME`.
+
+```mermaid
+flowchart LR
+    H[Hyprland] --> D[Sessão de uso diário]
+    J[Jay] --> P[Sessão dedicada]
+    J --> W[Prévia em janela]
+    D --> A[ananta/daily]
+    P --> B[jay-preview]
+    W --> C[Perfil temporário]
+```
+
+Para rodar os testes de Python e JavaScript, use Python 3.11 ou mais recente e Node.js na raiz do repositório.
+
+```sh
+python3 -B -m unittest discover -s laboratorio/tests
+node --test laboratorio/tests/test_*.mjs
+```
+
+Ao relatar problemas de hardware, informe o compositor, a distribuição, a configuração dos monitores e a saída de `./ananta-hyprland doctor`. Confira se há caminhos pessoais antes de publicar.
+
+</details>
+
+## Roadmap
+
+Marcamos cada item quando ele chega a uma versão publicada e incluímos o link para as notas de lançamento. As etapas seguem a ordem de prioridade.
+
+- [x] [**v0.1.0-beta.1**](https://github.com/mafuzyk/ananta-shell/releases/tag/v0.1.0-beta.1) — Primeira beta pública com cinco temas, instalador bilíngue e atualizador integrado.
+
+### 1. Uso diário
+
+- [ ] Tornar o foco, a navegação pelo teclado e o fechamento previsíveis em painéis, menus e diálogos.
+- [ ] Manter os controles acessíveis em telas pequenas e em configurações com vários monitores e escalas diferentes.
+
+### 2. Detalhes dos temas
+
+- [ ] Levar a disposição e os controles de cada tema ao lançador, aos ajustes rápidos e às notificações.
+- [ ] Revisar espaçamento, contraste e encaixe dos textos nos modos claro e escuro de Material, KDE Plasma, Windows, macOS e Ubuntu.
+
+### 3. Animações
+
+- [ ] Abrir cada painel a partir do botão que o acionou e permitir que a animação mude de direção sem saltos.
+- [ ] Animar as mudanças nas notificações e na dock, respeitando a opção de reduzir movimentos.
+
+### 4. Desempenho e estabilidade
+
+- [ ] Medir o uso de CPU em repouso, o consumo de memória em sessões longas e o tempo de abertura do lançador e dos ajustes.
+- [ ] Reduzir o consumo de recursos do papel de parede e recuperar serviços com falha sem reiniciar a área de trabalho.
+
+### 5. Edição visual
+
+- [ ] Entrar no modo de edição pelo menu de contexto da área de trabalho. Arrastar e redimensionar widgets com encaixe e guias de alinhamento.
+- [ ] Adicionar, remover e reorganizar itens da barra e da dock diretamente na área de trabalho.
+- [ ] Ver as mudanças de aparência em tempo real, com opções para desfazer, refazer, aplicar e cancelar.
+- [ ] Recriar os cinco estilos originais pelo editor e compartilhar presets completos com suas imagens.
+
+### 6. Tema próprio da Ananta
+
+- [ ] Usar o editor visual para criar um tema com layout, controles, animações e papéis de parede próprios da Ananta.
+
+### 7. Versão estável
+
+- [ ] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador.
+- [ ] Orientar a configuração inicial e ajudar a recuperar uma configuração funcional.
+- [ ] Automatizar testes de regressão e verificar a instalação e as atualizações em diferentes distribuições, no Hyprland e no Jay.
+
+## Créditos e licença
+
+Criada por [Mafu](https://github.com/mafuzyk). Partes do sistema de animações e oito esquemas de cores vêm do [end4-pC](https://github.com/pctrade/end4-pC). [Serpantinum](https://github.com/ilyamiro/serpantinum) e [Caelestia](https://github.com/caelestia-dots/caelestia) inspiraram a tela de boas-vindas e o instalador de terminal, respectivamente.
+
+O código e a arte originais seguem a licença [GPL-3.0-or-later](LICENSE). Consulte os [créditos de terceiros](TERCEIROS.md) para ver as fontes, os ícones, as bibliotecas e os protocolos incluídos.

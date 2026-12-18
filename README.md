@@ -7,9 +7,11 @@
 
 <h1>Ananta Shell</h1>
 
+<p>English · <a href="README.pt-BR.md">Português (Brasil)</a></p>
+
 <p>A Quickshell desktop for Hyprland and Jay. Pick a wallpaper, build a layout around it, and save the whole look as a preset.</p>
 
-<p><a href="#install"><strong>Install</strong></a> · <a href="#try-it-in-a-window">Try it in a window</a> · <a href="#make-it-yours">Make it yours</a> · <a href="#shortcuts">Shortcuts</a> · <a href="#updates-and-recovery">Updates and recovery</a></p>
+<p><a href="#install"><strong>Install</strong></a> · <a href="#try-it-in-a-window">Try it in a window</a> · <a href="#make-it-yours">Make it yours</a> · <a href="#shortcuts">Shortcuts</a> · <a href="#updates-and-recovery">Updates and recovery</a> · <a href="#roadmap">Roadmap</a></p>
 
 <a href=".github/assets/Ananta-Hyprland-V3.mp4?raw=true">
   <img src=".github/assets/desktop.webp" width="960" alt="Ananta on Hyprland with a live audio visualizer, the radial launcher, a lock screen preview and the style picker">
@@ -183,6 +185,49 @@ node --test laboratorio/tests/test_*.mjs
 For hardware issues, include the compositor, distribution, monitor setup and output of `./ananta-hyprland doctor` in your report. Check the output for personal paths before sharing it.
 
 </details>
+
+## Roadmap
+
+We check off each item when it ships and link to the release notes. The phases below show our priorities in order.
+
+- [x] [**v0.1.0-beta.1**](https://github.com/mafuzyk/ananta-shell/releases/tag/v0.1.0-beta.1) — First public beta with five themes, a bilingual installer and an in-app updater.
+
+### 1. Everyday use
+
+- [ ] Make focus, keyboard navigation and dismissal predictable across panels, menus and dialogs.
+- [ ] Keep controls within reach on small screens, mixed-scale monitors and multi-display setups.
+
+### 2. Theme details
+
+- [ ] Carry each theme’s layout and controls through the launcher, quick settings and notifications.
+- [ ] Check spacing, contrast and text fit in Material, KDE Plasma, Windows, macOS and Ubuntu, in both light and dark modes.
+
+### 3. Motion
+
+- [ ] Open panels from their triggers and let transitions reverse smoothly when you change direction.
+- [ ] Animate notification and dock changes while respecting reduced motion.
+
+### 4. Performance and stability
+
+- [ ] Measure idle CPU use, memory over long sessions and launch times for the launcher and settings.
+- [ ] Reduce wallpaper resource use and recover from service failures without restarting the desktop.
+
+### 5. Visual editing
+
+- [ ] Enter edit mode from the desktop context menu. Drag and resize widgets with snapping and alignment guides.
+- [ ] Add, remove and reorder bar and dock items directly on the desktop.
+- [ ] Preview appearance changes as you make them, with undo, redo, apply and cancel.
+- [ ] Recreate all five built-in styles in the editor and share complete presets with their artwork.
+
+### 6. Ananta’s own theme
+
+- [ ] Build a signature Ananta theme with its own layout, controls, motion and wallpapers using the visual editor.
+
+### 7. Stable release
+
+- [ ] Offer stable, beta and nightly update channels with release notes in the updater.
+- [ ] Guide first-time setup and help users recover a working configuration.
+- [ ] Automate regression tests and verify installation and updates across distributions, Hyprland and Jay.
 
 ## Credits and license
 

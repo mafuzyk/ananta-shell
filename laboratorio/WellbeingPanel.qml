@@ -41,7 +41,7 @@ Item {
     readonly property color ink: style.ink
     readonly property color soft: material ? theme.faint : skin.muted
     readonly property color accent: style.accent
-    readonly property color onAccent: style.accentText
+    readonly property color accentForeground: style.accentText
     readonly property color focusColor: material ? accent : style.link
     readonly property color cardBg: material ? Qt.alpha(ink, .085) : skin.cardColor
     readonly property color activeCardBg: Qt.alpha(accent, material ? .15 : .14)
@@ -235,7 +235,7 @@ Item {
                     visible: !!action.symbol
                     text: action.symbol
                     font.pixelSize: 17
-                    color: action.primary ? panel.onAccent : panel.ink
+                    color: action.primary ? panel.accentForeground : panel.ink
                 }
                 Label {
                     id: actionLabel
@@ -243,7 +243,7 @@ Item {
                     horizontalAlignment: Text.AlignHCenter
                     text: action.text
                     font.weight: 600
-                    color: action.primary ? panel.onAccent : panel.ink
+                    color: action.primary ? panel.accentForeground : panel.ink
                     elide: Text.ElideNone
                 }
             }
@@ -442,7 +442,7 @@ Item {
                                     anchors.centerIn: parent
                                     text: "hourglass_top"
                                     font.pixelSize: 20
-                                    color: panel.breakActive ? panel.onAccent : panel.accent
+                                    color: panel.breakActive ? panel.accentForeground : panel.accent
                                 }
                             }
 

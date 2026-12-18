@@ -52,7 +52,7 @@ Item {
     readonly property color ink: style.ink
     readonly property color soft: material && theme ? theme.faint : skin.muted
     readonly property color accent: style.accent
-    readonly property color onAccent: style.accentText
+    readonly property color accentForeground: style.accentText
     readonly property color focusColor: material ? accent : style.link
     readonly property color cardBg: material ? Qt.alpha(ink, .085) : skin.cardColor
     readonly property color activeCardBg: Qt.alpha(accent, material ? .15 : .14)
@@ -329,7 +329,7 @@ Item {
         property bool compactButton: false
         property bool ringItem: true
         readonly property bool tight: compactButton || panel.compact
-        readonly property color fg: filled ? panel.onAccent : panel.ink
+        readonly property color fg: filled ? panel.accentForeground : panel.ink
         implicitHeight: compactButton ? 34 : 40
         implicitWidth: Math.max(compactButton ? 48 : panel.compact ? 62 : 84,
             actionRow.implicitWidth + (compactButton ? 20 : panel.compact ? 18 : 28))
@@ -343,7 +343,7 @@ Item {
             color: actionBtn.filled ? panel.accent
                 : actionBtn.hovered ? Qt.alpha(panel.ink, .15) : panel.controlBg
             border.width: actionBtn.visualFocus ? 2 : (actionBtn.filled ? 0 : 1)
-            border.color: actionBtn.visualFocus ? (actionBtn.filled ? panel.onAccent : panel.focusColor) : panel.borderLine
+            border.color: actionBtn.visualFocus ? (actionBtn.filled ? panel.accentForeground : panel.focusColor) : panel.borderLine
             Behavior on color { ColorAnimation { duration: panel.animMs } }
         }
         contentItem: Item {
@@ -433,7 +433,7 @@ Item {
             color: chip.chosen ? panel.accent
                 : chip.hovered ? Qt.alpha(panel.ink, .14) : panel.controlBg
             border.width: chip.visualFocus ? 2 : 0
-            border.color: chip.visualFocus ? (chip.chosen ? panel.onAccent : panel.focusColor) : "transparent"
+            border.color: chip.visualFocus ? (chip.chosen ? panel.accentForeground : panel.focusColor) : "transparent"
             Behavior on color { ColorAnimation { duration: panel.animMs } }
         }
         contentItem: Label {
@@ -442,7 +442,7 @@ Item {
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: 11
             font.weight: 660
-            color: chip.chosen ? panel.onAccent : panel.ink
+            color: chip.chosen ? panel.accentForeground : panel.ink
         }
     }
 

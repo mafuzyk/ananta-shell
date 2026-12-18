@@ -174,10 +174,10 @@ test("Material radial Launcher results, hints and description chip keep contrast
 
 test("ClassicLauncher Kickoff and Start fix pill contrast and fit labels in PT/EN", () => {
     const cl = files.ClassicLauncher
-    const expressions = propertyExpressions(cl, ["pillBg", "accentInk", "onAccent"])
+    const expressions = propertyExpressions(cl, ["pillBg", "accentInk", "accentForeground"])
     const evaluateAccent = (accentHi, iceTop, iceBottom) => {
         const context = {Looks: looks, Qt, accentHi, iceTop, iceBottom}
-        for (const name of ["pillBg", "accentInk", "onAccent"]) {
+        for (const name of ["pillBg", "accentInk", "accentForeground"]) {
             context[name] = runInNewContext(expressions[name], context)
         }
         return context
@@ -194,7 +194,7 @@ test("ClassicLauncher Kickoff and Start fix pill contrast and fit labels in PT/E
         atLeast(`${label} accent ink top`, c.accentInk, iceTop, 4.5)
         atLeast(`${label} accent ink bottom`, c.accentInk, iceBottom, 4.5)
         atLeast(`${label} view pill hover`, c.accentInk, Qt.tint(iceBottom, Qt.alpha(accentHi, .14)), 4.5)
-        atLeast(`${label} hover fill`, c.onAccent, accentHi, 4.5)
+        atLeast(`${label} hover fill`, c.accentForeground, accentHi, 4.5)
         atLeast(`${label} ink`, ink, iceBottom, 7)
         atLeast(`${label} sub ink`, subInk, iceBottom, 5.5)
         atLeast(`${label} field placeholder`, faintInk, field, 5.5)
@@ -209,7 +209,7 @@ test("ClassicLauncher Kickoff and Start fix pill contrast and fit labels in PT/E
             const iceBottom = Qt.tint(baseBottom, Qt.alpha(tintAccent, .12))
             const c = evaluateAccent(accentHi, iceTop, iceBottom)
             atLeast(`dynamic ${raw} ${dark ? "dark" : "light"} pill`, c.accentInk, c.pillBg, 4.5)
-            atLeast(`dynamic ${raw} ${dark ? "dark" : "light"} hover`, c.onAccent, accentHi, 4.5)
+            atLeast(`dynamic ${raw} ${dark ? "dark" : "light"} hover`, c.accentForeground, accentHi, 4.5)
             atLeast(`dynamic ${raw} ${dark ? "dark" : "light"} panel`, c.accentInk, iceBottom, 4.5)
         }
     }

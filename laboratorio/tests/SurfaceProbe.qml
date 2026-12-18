@@ -463,6 +463,9 @@ ShellRoot {
                 if (!link) return test.fail("panel "+detail)
                 if (detail==="timer") {
                     const timer=test.find(quick,"time-panel")
+                    if (!timer || !Qt.colorEqual(timer.accentForeground, timer.style.accentText) ||
+                            Looks.contrastRatio(timer.accentForeground, timer.accent) < 4.5)
+                        return test.fail("timer action contrast " + title)
                     if (test.index===0) {
                         test.find(timer,"time-stopwatch-toggle").click()
                         if (!clocks.stopwatchRunning || !clocks.active) return test.fail("start clock")

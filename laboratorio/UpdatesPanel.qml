@@ -130,7 +130,7 @@ Item {
     readonly property color ink: style.ink
     readonly property color soft: material && theme ? theme.faint : skin.muted
     readonly property color accent: style.accent
-    readonly property color onAccent: style.accentText
+    readonly property color accentForeground: style.accentText
     readonly property color danger: skin.error
     readonly property color focusColor: material ? accent : style.link
     readonly property color cardBg: material ? Qt.alpha(ink, .085) : skin.cardColor
@@ -352,7 +352,7 @@ Item {
             color: actionBtn.filled ? panel.accent
                 : actionBtn.hovered ? Qt.alpha(panel.ink, .15) : panel.controlBg
             border.width: actionBtn.visualFocus ? 2 : 0
-            border.color: actionBtn.filled ? panel.onAccent : panel.focusColor
+            border.color: actionBtn.filled ? panel.accentForeground : panel.focusColor
             Behavior on color { ColorAnimation { duration: panel.animMs } }
         }
         contentItem: Item {
@@ -363,13 +363,13 @@ Item {
                 Glyph {
                     text: actionBtn.symbol
                     font.pixelSize: 17
-                    color: actionBtn.filled ? panel.onAccent : panel.ink
+                    color: actionBtn.filled ? panel.accentForeground : panel.ink
                 }
                 Label {
                     text: actionBtn.caption || actionBtn.title
                     font.pixelSize: panel.smallSize
                     font.weight: 600
-                    color: actionBtn.filled ? panel.onAccent : panel.ink
+                    color: actionBtn.filled ? panel.accentForeground : panel.ink
                     elide: Text.ElideNone
                 }
             }
@@ -414,14 +414,14 @@ Item {
                     text: chip.caption
                     font.pixelSize: panel.smallSize - 1
                     font.weight: chip.selected ? 640 : 540
-                    color: chip.selected ? panel.onAccent : panel.ink
+                    color: chip.selected ? panel.accentForeground : panel.ink
                     elide: Text.ElideNone
                 }
                 Label {
                     text: String(chip.amount)
                     font.pixelSize: panel.smallSize - 2
                     font.weight: 560
-                    color: chip.selected ? Qt.alpha(panel.onAccent, .78) : panel.soft
+                    color: chip.selected ? Qt.alpha(panel.accentForeground, .78) : panel.soft
                     elide: Text.ElideNone
                 }
             }
@@ -710,7 +710,7 @@ Item {
                             placeholderText: I18n.t("Buscar por nome, versão ou fonte")
                             placeholderTextColor: panel.soft
                             selectionColor: panel.accent
-                            selectedTextColor: panel.onAccent
+                            selectedTextColor: panel.accentForeground
                             inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
                             Accessible.name: I18n.t("Buscar")
                             Accessible.description: I18n.t("Buscar por nome, versão ou fonte")

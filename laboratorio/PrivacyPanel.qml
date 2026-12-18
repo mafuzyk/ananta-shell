@@ -63,7 +63,7 @@ Item {
     readonly property color ink: style.ink
     readonly property color soft: material ? theme.faint : skin.muted
     readonly property color accent: style.accent
-    readonly property color onAccent: style.accentText
+    readonly property color accentForeground: style.accentText
     readonly property color focusColor: material ? accent : style.link
     readonly property color cardBg: material ? Qt.alpha(ink, .085) : skin.cardColor
     readonly property color activeCardBg: Qt.alpha(accent, material ? .15 : .14)
@@ -279,7 +279,7 @@ Item {
                     anchors.centerIn: parent
                     text: pill.symbol
                     font.pixelSize: 17
-                    color: pill.on ? panel.onAccent : panel.ink
+                    color: pill.on ? panel.accentForeground : panel.ink
                 }
             }
             Column {

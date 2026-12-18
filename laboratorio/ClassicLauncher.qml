@@ -117,7 +117,7 @@ Item {
     // the real background its label and glyph sit on.
     readonly property color pillBg: Qt.tint(iceBottom, Qt.alpha(accentHi, .13))
     readonly property color accentInk: Looks.fitAccent(accentHi, pillBg, 5.0)
-    readonly property color onAccent: Looks.fitAccent(Looks.foregroundFor(accentHi), accentHi, 5.0)
+    readonly property color accentForeground: Looks.fitAccent(Looks.foregroundFor(accentHi), accentHi, 5.0)
     readonly property color ink: dark ? "#f4f5f7" : kickoff?"#26292d":"#151920"
     readonly property color subInk: dark ? "#cdd3da" : kickoff?"#4d575e":"#525a61"
     readonly property color faintInk: dark ? "#bdc6cf" : "#576577"
@@ -629,7 +629,7 @@ Item {
             color: categoryButton.active ? launcher.accentHi
                 : categoryButton.hovered ? Qt.alpha(launcher.accentHi, .12) : "transparent"
             border.width: categoryButton.activeFocus || categoryButton.visualFocus ? 2 : 0
-            border.color: categoryButton.active ? launcher.onAccent : launcher.accentInk
+            border.color: categoryButton.active ? launcher.accentForeground : launcher.accentInk
             Behavior on color { ColorAnimation { duration:launcher.prefs.millis(110) } }
         }
         contentItem: Item {
@@ -641,7 +641,7 @@ Item {
                 Glyph {
                     text: categoryButton.modelData?.symbol || "apps"
                     size: Math.round(17 * launcher.k)
-                    color: categoryButton.active ? launcher.onAccent : launcher.accentInk
+                    color: categoryButton.active ? launcher.accentForeground : launcher.accentInk
                 }
                 Copy {
                     id: categoryCopy
@@ -649,7 +649,7 @@ Item {
                     text: categoryButton.modelData?.label || ""
                     size: launcher.small + 1
                     weight: categoryButton.active ? 620 : 540
-                    color: categoryButton.active ? launcher.onAccent : launcher.ink
+                    color: categoryButton.active ? launcher.accentForeground : launcher.ink
                 }
             }
         }
@@ -675,14 +675,14 @@ Item {
             color: footerIcon.strong ? launcher.accentHi
                 : footerIcon.hovered ? Qt.alpha(launcher.ink, .09) : "transparent"
             border.width: footerIcon.activeFocus || footerIcon.visualFocus ? 2 : 0
-            border.color: footerIcon.strong ? launcher.onAccent : launcher.accentInk
+            border.color: footerIcon.strong ? launcher.accentForeground : launcher.accentInk
         }
         contentItem: Item {
             Glyph {
                 anchors.centerIn: parent
                 text: footerIcon.symbol
                 size: Math.round(17 * launcher.k)
-                color: footerIcon.strong ? launcher.onAccent : launcher.accentInk
+                color: footerIcon.strong ? launcher.accentForeground : launcher.accentInk
             }
         }
     }
@@ -710,13 +710,13 @@ Item {
             Glyph {
                 text: launcher.tools.services.lockGlyph
                 size: Math.round(15 * launcher.k)
-                color: lockPill.hovered ? launcher.onAccent : launcher.accentInk
+                color: lockPill.hovered ? launcher.accentForeground : launcher.accentInk
             }
             Copy {
                 text: launcher.tools.services.hasLock ? I18n.t("Bloquear") : I18n.t("Prévia")
                 size: launcher.small
                 weight: 600
-                color: lockPill.hovered ? launcher.onAccent : launcher.accentInk
+                color: lockPill.hovered ? launcher.accentForeground : launcher.accentInk
             }
           }
         }

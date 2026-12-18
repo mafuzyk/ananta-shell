@@ -44,7 +44,7 @@ Item {
     readonly property color ink: style.ink
     readonly property color soft: skin.material ? theme.faint : skin.muted
     readonly property color accent: style.accent
-    readonly property color onAccent: style.accentText
+    readonly property color accentForeground: style.accentText
     readonly property color cardBg: skin.material ? Qt.alpha(ink, .085) : skin.cardColor
     readonly property color activeCardBg: Qt.alpha(accent, skin.material ? .15 : .14)
     readonly property color controlBg: skin.material ? Qt.alpha(ink, .11) : skin.button
@@ -200,7 +200,7 @@ Item {
         contentItem: Glyph {
             text: btn.symbol
             font.pixelSize: 19
-            color: btn.active ? mixer.onAccent : mixer.ink
+            color: btn.active ? mixer.accentForeground : mixer.ink
         }
     }
 
@@ -232,7 +232,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             font.pixelSize: mixer.compact ? 11 : 12
             font.weight: tab.selected ? 640 : 520
-            color: tab.selected ? mixer.onAccent : mixer.ink
+            color: tab.selected ? mixer.accentForeground : mixer.ink
         }
     }
 
@@ -411,13 +411,13 @@ Item {
                             visible: row.isDefault
                             text: "check"
                             font.pixelSize: 14
-                            color: mixer.onAccent
+                            color: mixer.accentForeground
                         }
                         Label {
                             text: row.isDefault ? I18n.t("Padrão") : I18n.t("Usar")
                             font.pixelSize: 11
                             font.weight: 620
-                            color: row.isDefault ? mixer.onAccent : mixer.ink
+                            color: row.isDefault ? mixer.accentForeground : mixer.ink
                         }
                     }
                 }

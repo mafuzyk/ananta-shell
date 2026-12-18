@@ -32,7 +32,7 @@ Item {
     readonly property color ink: style.ink
     readonly property color soft: material ? theme.faint : style.faint
     readonly property color accent: style.accent
-    readonly property color onAccent: style.accentText
+    readonly property color accentForeground: style.accentText
     readonly property color plate: style.panelColor
     readonly property color focusColor: material ? accent : style.link
     readonly property color danger: skin.error
@@ -621,7 +621,7 @@ Item {
                 radius: 11
                 x: picker.radioOn ? 21 : 3
                 y: 3
-                color: picker.radioOn ? picker.onAccent : picker.ink
+                color: picker.radioOn ? picker.accentForeground : picker.ink
                 Behavior on x { NumberAnimation { duration: picker.prefs.motion ? 140 : 0; easing.type: Easing.OutCubic } }
             }
         }

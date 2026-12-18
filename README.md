@@ -202,6 +202,12 @@ We check off each item when it ships and link to the release notes. The phases b
 - [ ] Carry each theme’s layout and controls through the launcher, quick settings and notifications.
 - [ ] Check spacing, contrast and text fit in Material, KDE Plasma, Windows, macOS and Ubuntu, in both light and dark modes.
 
+### 2.5. Ananta for Windows
+
+- [ ] Run a preview alongside Explorer with [Quickshell for Windows](https://github.com/nunreasonable/quickshell-windows). Start with the bar, app search and keyboard navigation. Keep the Windows taskbar available and make the preview easy to close.
+- [ ] Share themes and presets with Linux. Connect the dock, tray, notifications, audio and quick settings to Windows services.
+- [ ] Test installation, updates, recovery and optional startup on Windows 11. Check multiple displays, scaling and fullscreen apps before declaring support.
+
 ### 3. Motion
 
 - [ ] Open panels from their triggers and let transitions reverse smoothly when you change direction.

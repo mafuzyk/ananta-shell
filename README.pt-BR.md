@@ -202,6 +202,12 @@ Marcamos cada item quando ele chega a uma versão publicada e incluímos o link 
 - [ ] Levar a disposição e os controles de cada tema ao lançador, aos ajustes rápidos e às notificações.
 - [ ] Revisar espaçamento, contraste e encaixe dos textos nos modos claro e escuro de Material, KDE Plasma, Windows, macOS e Ubuntu.
 
+### 2.5. Ananta para Windows
+
+- [ ] Rodar uma prévia ao lado do Explorer com o [Quickshell para Windows](https://github.com/nunreasonable/quickshell-windows). Começar pela barra, busca de aplicativos e navegação por teclado. Manter a barra de tarefas do Windows acessível e facilitar a saída da prévia.
+- [ ] Compartilhar temas e presets com o Linux. Integrar dock, bandeja, notificações, áudio e controles rápidos aos serviços do Windows.
+- [ ] Testar instalação, atualizações, recuperação e início automático opcional no Windows 11. Verificar vários monitores, escalas e aplicativos em tela cheia antes de anunciar suporte.
+
 ### 3. Animações
 
 - [ ] Abrir cada painel a partir do botão que o acionou e permitir que a animação mude de direção sem saltos.

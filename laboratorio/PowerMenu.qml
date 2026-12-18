@@ -64,6 +64,10 @@ Item {
         shortPress=false
         index=Rules.initial(entries,prefs.setup.powerDefault,power.states)
     }
+    function reconcileSelection():void {
+        if (confirming && !entries.includes(chosen)) {enter();return}
+        index=Rules.reconcile(entries,power.states,index,columns)
+    }
     function back():void {
         cancelHold()
         if (power.busy) return
@@ -114,8 +118,11 @@ Item {
             return
         }
         if (submit) {if (index>=0) pick(index);return}
-        const delta=key===Qt.Key_Up?-columns:key===Qt.Key_Down?columns:
-            key===Qt.Key_Left || key===Qt.Key_Backtab || (key===Qt.Key_Tab && (e.modifiers & Qt.ShiftModifier))?-1:
+        if (key===Qt.Key_Up || key===Qt.Key_Down) {
+            index=Rules.moveVertical(entries,power.states,index,key===Qt.Key_Up?-1:1,columns)
+            return
+        }
+        const delta=key===Qt.Key_Left || key===Qt.Key_Backtab || (key===Qt.Key_Tab && (e.modifiers & Qt.ShiftModifier))?-1:
             key===Qt.Key_Right || key===Qt.Key_Tab?1:0
         if (delta) index=Rules.move(entries,power.states,index,delta)
     }
@@ -129,7 +136,9 @@ Item {
         function onUpdated():void {menu.enter()}
         function onStatesChanged():void {
             if (menu.confirming && !Rules.enabled(menu.power.states[menu.chosen])) menu.enter()
+            else menu.reconcileSelection()
         }
+        function onEntriesChanged():void {menu.reconcileSelection()}
     }
     Connections {
         target:menu.tools

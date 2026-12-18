@@ -161,7 +161,7 @@ Rectangle {
         x:card.width-width-6
         y:Math.round(lines.y+((card.topIcon ? card.side+1 : 18)-26)/2)
         NoticeButton {
-            paletteStyle:card.s
+            paletteStyle:card.s; underlay:card.color
             visible:card.canExpand
             hint:card.expanded?I18n.t("Recolher"):I18n.t("Expandir")
             glyph:card.expanded?"expand_less":"expand_more"
@@ -169,7 +169,7 @@ Rectangle {
             onClicked:card.expanded=!card.expanded
         }
         NoticeButton {
-            paletteStyle:card.s
+            paletteStyle:card.s; underlay:card.color
             width:26;height:26
             glyph:"close"
             iconSize:card.s.mac?15:17
@@ -189,7 +189,7 @@ Rectangle {
             NoticeButton {
                 required property var modelData
                 required property int index
-                paletteStyle:card.s
+                paletteStyle:card.s; underlay:card.color
                 width:Math.floor((buttons.width-(buttons.columns-1)*buttons.spacing)/buttons.columns)
                 caption:card.demo?I18n.t(modelData.label):modelData.label
                 filled:card.currentAction===index || (card.currentAction<0 && index===0 &&

@@ -56,3 +56,20 @@ test("NoticePanel has no duplicate footerZoneMax and guards empty/narrow states"
     assert.match(panel, /wrapMode:Text\.Wrap;maximumLineCount:2/)
     assert.match(banner, /visual\.materialDark/)
 })
+
+test("Notification actions account for the selected card and confirmation backgrounds", () => {
+    const formula = button.match(/readonly property color labelColor:\s*([\s\S]+?)\n    property bool plain/)
+    assert.ok(formula)
+    const Qt = { tint: (underlay, fill) => {
+        assert.equal(fill, "transparent")
+        return underlay.value
+    }}
+    for (const [ink, background, opacity] of [
+        ["#4f5b92", "#cecfe0", 1], ["#c1bfff", "#52506b", 1], ["#b11d32", "#ddccd5", .94]
+    ]) {
+        const color = runInNewContext(formula[1], { Looks: looks, preferredInk: ink, Qt,
+            underlay: {a: opacity, value: background}, fill: {color: "transparent"} })
+        assert.ok(looks.contrastRatio(color, background) >= 4.5)
+    }
+    assert.match(card, /underlay:\s*card\.color/)
+})

@@ -56,9 +56,13 @@
             const tune = root.probeButton(lab, "tune-search")
             const delay = root.probeButton(lab,"tune-barRevealDelay")
             const card = root.probeButton(body,"quick-detail") || root.probeButton(body,"quick-card")
+            const focused = body?.Window?.activeFocusItem || null
             const a = card?.mapToItem(null,0,0)
             const b = card?.mapToItem(null,card.width,card.height)
             return JSON.stringify({
+                focusName: focused?.objectName || "",
+                focusOk: !!(focused?.visible && focused.enabled && focused.width > 0 && focused.height > 0),
+                focusSafe: !["quick-power","quick-logout","quick-lock"].includes(focused?.objectName || ""),
                 actionsAligned: !!cancel && !!accept && cancel.visible && accept.visible
                     && cancel.y === accept.y && cancel.height === accept.height
                     && cancel.width === accept.width && cancel.x === 0
@@ -282,6 +286,20 @@
             }
             if (key === "cancel-region") return events.mouseClick(body,380,330,Qt.RightButton,Qt.NoModifier,5)
             if (key === "controls") { desktop.action("controls", false); return true }
+            if (key === "hide-detail-links") return options.setTune("showDetailLinks", false)
+            if (key === "show-detail-links") return options.setTune("showDetailLinks", true)
+            if (key === "focus-detail-audio") {
+                const btn = root.probeButton(body, "quick-detail-audio")
+                if (!btn) return false
+                btn.forceActiveFocus(Qt.TabFocusReason)
+                return btn.activeFocus
+            }
+            if (key === "detail-audio-direct") {
+                desktop.action("audio", false)
+                return desktop.page === "controls" && desktop.controlDetail === "audio"
+            }
+            if (key === "tab") return events.keyClick(Qt.Key_Tab, Qt.NoModifier, 5)
+            if (key === "backtab") return events.keyClick(Qt.Key_Backtab, Qt.ShiftModifier, 5)
             if (key === "power") { desktop.action("power-menu", false); return true }
             if (key === "dismiss") { desktop.dismiss(); root.expanded = false; return true }
             if (key === "escape") return events.keyClick(Qt.Key_Escape,Qt.NoModifier,5)

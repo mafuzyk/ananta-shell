@@ -59,7 +59,7 @@ Item {
         required property string commandId
         readonly property var info:center.tools.host.info(commandId)
         readonly property bool isLock:commandId==="lock"
-        objectName:isLock?"quick-lock":""
+        objectName:isLock?"quick-lock":commandId==="settings"?"quick-settings":""
         glyph:isLock?center.tools.services.lockGlyph:info?.symbol || "edit"
         label:isLock?center.tools.services.lockLabel:info?.name||I18n.t("Editar barra")
         onClicked:center.tools.action(isLock?center.tools.services.lockAction:commandId,true)
@@ -255,7 +255,7 @@ Item {
                 Shortcut {commandId:"settings"}
                 ExitControl {}
                 Shortcut {commandId:"lock"}
-                Control {label:I18n.t("Fechar");glyph:"close";onClicked:center.tools.dismiss()}
+                Control {objectName:"quick-close";label:I18n.t("Fechar");glyph:"close";onClicked:center.tools.dismiss()}
             }
             Volume {x:20;y:66;width:parent.width-40}
             Volume {x:20;y:111;width:parent.width-40;mic:true}
@@ -305,7 +305,7 @@ Item {
                 anchors.right:parent.right;anchors.rightMargin:10;y:8;spacing:4
                 ExitControl {}
                 Shortcut {commandId:"settings"}
-                Control {label:I18n.t("Fechar");glyph:"close";onClicked:center.tools.dismiss()}
+                Control {objectName:"quick-close";label:I18n.t("Fechar");glyph:"close";onClicked:center.tools.dismiss()}
             }
             Rectangle {
                 x:1;y:49;width:parent.width-2;height:334-center.micOffset

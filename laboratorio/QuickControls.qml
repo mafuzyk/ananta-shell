@@ -49,6 +49,30 @@ Item {
     readonly property bool showLinks:setup.showDetailLinks!==false
     readonly property int extraHeight:(showLinks?46:0) - (showInput?0:59)
     property var sender:null
+    function canFocus(item:var):bool {
+        return !!item && item.visible && item.enabled && item.width>0 && item.height>0 && item.activeFocusOnTab===true
+    }
+    function findFocus(item:var,targetName:string,allowAny:bool):var {
+        if (!item || !item.visible) return null
+        const objName=item.objectName || ""
+        if (canFocus(item)) {
+            if (targetName && objName===targetName) return item
+            if (allowAny && !["quick-power","quick-logout","quick-lock"].includes(objName) && item.activeFocusOnTab) return item
+        }
+        const kids=item.children || []
+        for (let i=0;i<kids.length;++i) {
+            const hit=findFocus(kids[i],targetName,allowAny)
+            if (hit) return hit
+        }
+        return null
+    }
+    function homeTarget():var {
+        if (canFocus(sender)) return sender
+        const rootItem=material?card:systemLoader.item
+        return findFocus(rootItem,"quick-close",false)
+            || findFocus(rootItem,"quick-settings",false)
+            || findFocus(rootItem,"",true)
+    }
     function details(kind:string,button:var):void {
         sender=button
         if (kind==="timer") tools.clockTab=0
@@ -56,9 +80,10 @@ Item {
     }
     function home():void {
         tools.controlDetail=""
-        if (sender) sender.forceActiveFocus(Qt.TabFocusReason)
-        else quick.forceActiveFocus()
+        const target=homeTarget()
         sender=null
+        if (target) target.forceActiveFocus(Qt.TabFocusReason)
+        else quick.forceActiveFocus()
     }
     readonly property var nightDevice:tools.devices?.find(d=>d.name===tools.output?.name)
     readonly property var actions: ({
@@ -226,6 +251,7 @@ Item {
     }
     MouseArea { anchors.fill:parent;onClicked:quick.tools.dismiss() }
     Loader {
+        id:systemLoader
         anchors.fill:parent;active:!quick.material;visible:!quick.detail
         sourceComponent:Component { SystemControls { controls:quick } }
     }
@@ -261,8 +287,8 @@ Item {
             title:quick.tools.services.lockLabel
             onClicked:quick.tools.action(quick.tools.services.lockAction,true)
         }
-        Btn { x:315;y:15;symbol:"settings";title:I18n.t("Ajustes");onClicked:quick.tools.action("settings",true) }
-        Btn { x:367;y:15;symbol:"close";title:I18n.t("Fechar");onClicked:quick.tools.dismiss() }
+        Btn { objectName:"quick-settings";x:315;y:15;symbol:"settings";title:I18n.t("Ajustes");onClicked:quick.tools.action("settings",true) }
+        Btn { objectName:"quick-close";x:367;y:15;symbol:"close";title:I18n.t("Fechar");onClicked:quick.tools.dismiss() }
         Grid {
             x:20;y:74;spacing:8;columns:2
             Repeater {

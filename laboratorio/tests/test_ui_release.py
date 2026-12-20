@@ -190,10 +190,12 @@ class UiTest(unittest.TestCase):
         en = (LAB.parent / "README.md").read_text(encoding="utf-8")
         for text in (pt, en):
             self.assertNotIn("### 2.5. Ananta", text)
+            self.assertNotIn("Ananta para Windows", text)
+            self.assertNotIn("Ananta for Windows", text)
             self.assertNotIn("quickshell-windows", text)
             self.assertIn("Windows 8.1 Revamped", text)
             self.assertIn("#eef2f6", text)
             self.assertIn("#14181f", text)
-            self.assertIn("contrato --puro", text)
+            self.assertIn("python3 testar-portabilidade.py contrato --puro", text)
         self.assertIn("Metro + Fluent", pt)
         self.assertIn("Metro + Fluent", en)

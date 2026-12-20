@@ -573,3 +573,53 @@ test("A local tray survives every system layout without changing the preset", ()
     assert.equal(looks.barWithTray(moved,true),moved)
     assert.deepEqual(local(looks.barWithTray([[],[],["agenda"]],true)),[[],[],["agenda","tray"]])
 })
+
+test("Tokens oficiais cobrem os skins, mantêm contraste e fixam a geometria Metro", ()=>{
+    const skins = ["material","breeze","fluent","apple","yaru","metro"]
+    for (const skin of skins) for (const dark of [false,true]) {
+        const t = looks.themeTokens(skin,dark)
+        for (const key of ["surface","surfaceContainer","ink","accent","accentText","corner","containerCorner","contrastMin"]) {
+            assert.ok(Object.hasOwn(t,key), skin+" "+key)
+        }
+        for (const key of ["surface","surfaceContainer","ink","accent","accentText"])
+            assert.match(t[key],/^#[0-9a-f]{6}$/i,skin+" "+key)
+        assert.equal(t.contrastMin,4.5,skin)
+        assert.ok(looks.contrastRatio(t.ink,t.surface) >= 4.5,skin+" ink")
+        assert.ok(looks.contrastRatio(t.accentText,t.accent) >= 4.5,skin+" accentText")
+        assert.ok(Number.isInteger(t.corner) && t.corner >= 0 && t.corner <= 28,skin+" corner")
+        assert.ok(Number.isInteger(t.containerCorner) && t.containerCorner >= 0 && t.containerCorner <= 28,skin+" containerCorner")
+    }
+    const light = looks.themeTokens("metro",false)
+    const dark = looks.themeTokens("metro",true)
+    assert.equal(light.surface,"#eef2f6")
+    assert.equal(light.ink,"#14181f")
+    assert.equal(dark.surface,"#14181f")
+    assert.equal(dark.ink,"#f3f5f8")
+    assert.equal(light.corner,2)
+    assert.equal(light.containerCorner,6)
+    assert.equal(looks.themeTokens("fluent",false).surface,"#deebfa")
+    assert.equal(looks.themeTokens("fluent",true).surface,"#202329")
+    assert.equal(looks.themeTokens("desconhecido",false).surface,looks.themeTokens("material",false).surface)
+    const metroDark = looks.palette("metro")
+    assert.equal(metroDark.surface,"#14181f")
+    assert.equal(metroDark.on_surface,"#f3f5f8")
+    assert.equal(metroDark.primary,dark.accent)
+    assert.equal(metroDark.on_primary,dark.accentText)
+    assert.equal(looks.palette("metro","light").surface,"#eef2f6")
+})
+
+test("resolveTileContrast corrige acentos colidentes e aceita entradas inválidas", ()=>{
+    for (const [bg,fg] of [["#f3f5f8","#f9fbd8"],["#14181f","#0b1424"],["#0067c0","#2d7fd3"]]) {
+        const out = looks.resolveTileContrast(bg,fg)
+        assert.ok(looks.contrastRatio(out,bg) >= 4.5,bg+" "+fg)
+        assert.ok(looks.contrastRatio(looks.foregroundFor(out),out) >= 4.5)
+    }
+    assert.equal(looks.resolveTileContrast("#14181f","#f3f5f8"),"#f3f5f8")
+    assert.equal(looks.resolveTileContrast("bad","#f3f5f8"),"#f3f5f8")
+    assert.equal(looks.resolveTileContrast("bad","bad"),"#ffffff")
+    assert.equal(looks.resolveTileContrast("#14181f","not-a-color"),looks.foregroundFor("#14181f"))
+    for (const skin of ["material","breeze","fluent","apple","yaru"]) for (const dark of [false,true]) {
+        const colors = looks.barSkinColors(skin,false,dark)
+        assert.ok(looks.contrastRatio(colors.ink,colors.surface) >= 4.5,skin+" bar ink")
+    }
+})

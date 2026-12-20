@@ -360,6 +360,11 @@ const namedPalettes = {
     apple:["#b4c8ff","#cbc8de","#efbdd7","#39466f","#132449","#151728","#f2f1fc","#38394c","#0a84ff"],
     yaru:["#ffb79f","#e2c0be","#ecb2d5","#5a3231","#512408","#1c191c","#f4eff3","#41393f","#e95420"]
 }
+const metroTokens = {
+    light:{surface:"#eef2f6",surfaceContainer:"#f3f5f8",ink:"#14181f",accent:"#0067c0",corner:2,containerCorner:6},
+    dark:{surface:"#14181f",surfaceContainer:"#1d222b",ink:"#f3f5f8",accent:"#4cc2ff",corner:2,containerCorner:6}
+}
+const skinCorners = {material:20,breeze:6,fluent:8,apple:11,yaru:12}
 // Named schemes copied from end4-pC's scripts/colors/schemes/*.json.
 // Each scheme has faithful dark and light roles plus selectable accents.
 const namedSchemes = {
@@ -419,6 +424,18 @@ function palette(name, mode, primaryName, secondaryName) {
             primary_container:hexMix(block.surface, primary, tone === "dark" ? .30 : .22),
             on_primary:block.on_accent, surface:block.surface, on_surface:block.on_surface,
             surface_container_highest:block.surface_container_highest, source_color:primary
+        }
+    }
+    if (name === "metro") {
+        const tone = mode === "light" ? "light" : "dark"
+        const t = themeTokens("metro", tone === "dark")
+        return {
+            primary:t.accent, secondary:tone === "dark" ? "#c2d9ee" : "#4a6a8a",
+            tertiary:tone === "dark" ? "#d6c0ff" : "#6b4ea8",
+            primary_container:hexMix(t.surface, t.accent, tone === "dark" ? .30 : .22),
+            on_primary:t.accentText, surface:t.surface, on_surface:t.ink,
+            surface_container_highest:hexMix(t.surface, t.ink, tone === "dark" ? .16 : .12),
+            source_color:t.accent
         }
     }
     const values = namedPalettes[name]
@@ -538,11 +555,40 @@ function darkScheme(skin, tone, hour, clear) {
     if (skin === "material") return true
     return barSkinColors(skin, clear).dark || hour >= 18 || hour < 6
 }
+function resolveTileContrast(background, foreground, minimum) {
+    if (!hexValid(background)) return hexValid(foreground) ? foreground : "#ffffff"
+    if (!hexValid(foreground)) return foregroundFor(background)
+    const floor = typeof minimum === "number" && Number.isFinite(minimum) && minimum > 1 ? minimum : 4.5
+    return fitAccent(foreground, background, floor)
+}
+function themeTokens(skin, dark) {
+    const key = ["material","breeze","fluent","apple","yaru","metro"].includes(skin) ? skin : "material"
+    let base
+    if (key === "metro") {
+        base = metroTokens[dark ? "dark" : "light"]
+    } else if (key === "material") {
+        const p = basePalette(dark ? "dark" : "light")
+        base = {
+            surface:p.surface, surfaceContainer:p.surface_container_highest,
+            ink:p.on_surface, accent:p.primary,
+            corner:skinCorners.material, containerCorner:skinCorners.material
+        }
+    } else {
+        const colors = barSkinColors(key, false, !!dark)
+        base = {
+            surface:colors.surface, surfaceContainer:colors.surface,
+            ink:colors.ink, accent:colors.accent,
+            corner:skinCorners[key], containerCorner:skinCorners[key]
+        }
+    }
+    return Object.assign({}, base, {accentText:foregroundFor(base.accent), contrastMin:4.5})
+}
 function barSkinColors(skin, clear, dim) {
     const dark = !!dim || skin === "apple" || skin === "yaru" || !!clear
     const surface = ({apple:"#141417",yaru:"#131313",fluent:dark?"#202329":"#deebfa",breeze:dark?"#24282b":"#f0f2f5"})[skin] || "#191922"
     const accent = ({apple:"#a9c8ff",yaru:"#ffab82",fluent:dark?"#60cdff":"#0067c0",breeze:dark?"#6ac6ff":"#116ea9"})[skin] || "#c5baff"
-    return {dark, surface, accent, ink:dark?"#ffffff":skin==="fluent"?"#141923":"#202429"}
+    const ink = dark?"#ffffff":skin==="fluent"?"#141923":"#202429"
+    return {dark, surface, accent, ink:resolveTileContrast(surface, ink)}
 }
 // The native bar and the Ubuntu rail share the same effective QML color.
 function barSurface(prefs, theme) {

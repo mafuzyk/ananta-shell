@@ -390,3 +390,42 @@ class InstallerLanguageTests(unittest.TestCase):
             self.assertEqual(ui.main(["instalar", "--lang=en", "--yes"]), 130)
         self.assertIn("Installation interrupted.", err.getvalue())
         self.assertEqual(ui.i18n.language, previous)
+
+
+class DistroDetectionTests(unittest.TestCase):
+    def detected(self, release=None, error=None, available=()):
+        resolver = lambda name: "/usr/bin/" + name if name in available else None
+        if error is not None:
+            context = patch.object(pkgs.platform, "freedesktop_os_release", side_effect=error)
+        else:
+            context = patch.object(pkgs.platform, "freedesktop_os_release", return_value=release or {})
+        with context, patch.object(pkgs.binaries, "resolve", side_effect=resolver):
+            return pkgs.distro()
+
+    def test_distro_reads_id_and_id_like_before_fallback(self):
+        self.assertEqual(self.detected({"ID":"aerynos"}), "aerynos")
+        self.assertEqual(self.detected({"ID":"AERYNOS"}), "aerynos")
+        self.assertEqual(self.detected({"ID":"endeavouros"}), "arch")
+        self.assertEqual(self.detected({"ID":"cachyos"}), "arch")
+        self.assertEqual(self.detected({"ID":"pop","ID_LIKE":"ubuntu debian"}), "ubuntu")
+        self.assertEqual(self.detected({"ID":"unknown","ID_LIKE":"rhel fedora"}), "fedora")
+
+    def test_distro_falls_back_to_trusted_package_manager_when_unreadable(self):
+        for manager, expected in (("moss","aerynos"),("pacman","arch"),("dnf","fedora"),("apt-get","ubuntu")):
+            with self.subTest(manager=manager):
+                self.assertEqual(self.detected(error=PermissionError, available={manager}), expected)
+        self.assertEqual(self.detected(error=PermissionError, available=set()), "")
+
+    def test_inventory_plans_aerynos_without_readable_os_release(self):
+        with patch.object(pkgs.platform,"freedesktop_os_release",side_effect=PermissionError), \
+             patch.object(pkgs.binaries,"resolve",side_effect=lambda name: "/usr/bin/moss" if name=="moss" else None), \
+             patch.object(pkgs,"installed",return_value={"python"}), \
+             patch.object(pkgs,"_programs",return_value=set()), \
+             patch.object(pkgs,"_extra_candidates",return_value=set()):
+            inv = pkgs.Inventory.scan()
+        self.assertEqual(inv.os_id, "aerynos")
+        plan = inv.plan(pkgs.DEFAULT)
+        self.assertEqual(plan["distribution"], "aerynOS")
+        self.assertEqual(plan["command"][:3], ["moss", "pkg", "add"])
+        self.assertFalse(plan["blockers"])
+        self.assertIn("quickshell", plan["packages"])

@@ -79,6 +79,9 @@ MANAGERS = {
 GAPS = {"ubuntu": {"quickshell", "matugen", "jay"}, "fedora": {"hyprland", "hyprlock", "jay"}, "arch": {"jay"}}
 PROVIDERS = {"quickshell": "qs", "hyprland": "Hyprland", "hyprlock": "hyprlock", "jay": "jay",
              "matugen": "matugen", "ffmpeg-free": "ffmpeg", "curl": "curl"}
+DISTRO_ALIASES = {"endeavouros": "arch", "cachyos": "arch", "manjaro": "arch", "garuda": "arch",
+                  "aeryn": "aerynos"}
+MANAGER_PROBES = (("moss", "aerynos"), ("pacman", "arch"), ("dnf", "fedora"), ("apt-get", "ubuntu"))
 
 
 class InstallError(RuntimeError):
@@ -87,10 +90,21 @@ class InstallError(RuntimeError):
 
 def distro():
     try:
-        value = platform.freedesktop_os_release().get("ID", "")
+        info = platform.freedesktop_os_release()
     except OSError:
-        return ""
-    return {"endeavouros": "arch", "cachyos": "arch"}.get(value, value)
+        info = {}
+    value = str(info.get("ID", "")).strip().lower()
+    value = DISTRO_ALIASES.get(value, value)
+    if value in MANAGERS:
+        return value
+    for candidate in str(info.get("ID_LIKE", "")).lower().split():
+        candidate = DISTRO_ALIASES.get(candidate, candidate)
+        if candidate in MANAGERS:
+            return candidate
+    for executable, os_id in MANAGER_PROBES:
+        if binaries.resolve(executable):
+            return os_id
+    return value
 
 
 def _query(command):

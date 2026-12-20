@@ -84,6 +84,15 @@ def commands(mode):
         yield [PY,"-u","-B","tests/validar_jay.py",JAY[mode],"--limite","90"]
 
 
+def run_pure():
+    env = dict(os.environ, PYTHONPATH="tests", PYTHONDONTWRITEBYTECODE="1",
+               LC_ALL="C.UTF-8", LANG="C.UTF-8")
+    for command in commands("contrato"):
+        result = subprocess.run(command, cwd=LAB, env=env, stdin=subprocess.DEVNULL)
+        if result.returncode:
+            raise SystemExit(result.returncode)
+
+
 def group_memory(group):
     # Only this private cgroup. Do not inspect command lines, files or the host session.
     sizes=[]
@@ -186,8 +195,13 @@ def main():
     parser.add_argument("--jay",help="binário Jay para o VO-Lab privado")
     parser.add_argument("--render-node",help="opt-in para renderização em monitor virtual. Exemplo: /dev/dri/renderD128")
     parser.add_argument("--capturas",type=Path,help="nova pasta para as capturas do Hyprland privado")
+    parser.add_argument("--puro",action="store_true",help="Executa só o contrato sem systemd-run/cgroup.")
     parser.add_argument("--isolado",action="store_true",help=argparse.SUPPRESS)
     args=parser.parse_args()
+    if args.puro and args.modo != "contrato":
+        parser.error("--puro exige o modo contrato.")
+    if args.puro and (args.isolado or args.render_node or args.capturas):
+        parser.error("--puro não combina com opções de isolamento.")
     if args.modo in ("hyprland-delta", "hyprland-daily", "hyprland-video", "hyprland-ux") and (args.render_node!="/dev/dri/renderD128" or args.jay):
         parser.error("O diferencial exige apenas --render-node /dev/dri/renderD128.")
     if args.modo in STOCK and not args.render_node:
@@ -201,12 +215,15 @@ def main():
     if args.isolado:
         if args.modo not in MODES: parser.error("Escolha um teste por grupo privado.")
         return worker(args.modo,args.jay,args.render_node,str(args.capturas) if args.capturas else None)
-    modes=("contrato","interface","editor","jay","hyprland") if args.modo=="todos" else (args.modo,)
-    if args.modo=="todos" and args.render_node:
-        modes+=("hyprland-real",)
     with HERE.open("rb") as lock:
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:raise SystemExit("Já há um teste desta árvore em execução.")
+        if args.puro:
+            run_pure()
+            return
+        modes=("contrato","interface","editor","jay","hyprland") if args.modo=="todos" else (args.modo,)
+        if args.modo=="todos" and args.render_node:
+            modes+=("hyprland-real",)
         for mode in modes:
             cap,tasks=MODES[mode]
             extra=[]

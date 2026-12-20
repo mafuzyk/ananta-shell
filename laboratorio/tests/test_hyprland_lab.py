@@ -180,6 +180,44 @@ class HyprlandLab(unittest.TestCase):
             self.assertTrue((out/"client/shell.qml").is_file())
             self.assertFalse(any(path.is_symlink() for path in out.rglob("*")))
 
+    def test_pure_contract_skips_systemd_isolation_and_propagates_failure(self):
+        with tempfile.NamedTemporaryFile() as lock, \
+                patch.object(entry,"HERE",Path(lock.name)), \
+                patch.object(entry,"safety",side_effect=AssertionError("safety called")), \
+                patch.object(entry,"check_host_usr",side_effect=AssertionError("host called")), \
+                patch.object(entry.subprocess,"run",return_value=SimpleNamespace(returncode=0)) as run, \
+                patch.object(sys,"argv",["test","contrato","--puro"]):
+            entry.main()
+        calls=[call.args[0] for call in run.call_args_list]
+        self.assertEqual(calls,[list(command) for command in entry.commands("contrato")])
+        for argv in calls:
+            self.assertNotIn("/usr/bin/systemd-run",argv)
+        self.assertEqual(run.call_args_list[0].kwargs["cwd"],entry.LAB)
+        self.assertEqual(run.call_args_list[0].kwargs["stdin"],entry.subprocess.DEVNULL)
+
+        with tempfile.NamedTemporaryFile() as lock, \
+                patch.object(entry,"HERE",Path(lock.name)), \
+                patch.object(entry.subprocess,"run",side_effect=[
+                    SimpleNamespace(returncode=0),SimpleNamespace(returncode=7)
+                ]) as run, \
+                patch.object(sys,"argv",["test","contrato","--puro"]):
+            with self.assertRaises(SystemExit) as ex:
+                entry.main()
+        self.assertEqual(ex.exception.code,7)
+        self.assertEqual(run.call_count,2)
+
+    def test_pure_rejects_host_or_non_contract_modes(self):
+        for args in (["test","interface","--puro"],
+                     ["test","contrato","--puro","--render-node","/dev/dri/renderD128"],
+                     ["test","contrato","--puro","--capturas","shots"]):
+            with self.subTest(args=args), patch.object(sys,"argv",["test",*args]), \
+                    patch.object(entry.subprocess,"run") as start, \
+                    contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as ex:
+                    entry.main()
+                self.assertEqual(ex.exception.code,2)
+                start.assert_not_called()
+
     @staticmethod
     def guest():
         guest=importlib.util.spec_from_file_location("guest",TESTS/"hyprland/guest.py")

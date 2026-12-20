@@ -195,7 +195,9 @@ Item {
                         x: strip.vertical ? 0 : (parent.width-width)/2
                         y: strip.vertical ? (parent.height-height)/2 : parent.height-height+1
                         color: strip.rail ? "#f3732e" : strip.apple ? "#303032" : button.lit?"#1675d6":"#7c8186"
-                        Behavior on width { NumberAnimation {duration:strip.prefs.motion ? 120:0} }
+                        Behavior on width {
+                            MotionNumber { prefs: strip.prefs; base: 120; curveName: "standardDecel" }
+                        }
                     }
                     Rectangle {
                         objectName: "strip-dot-"+button.index
@@ -233,8 +235,12 @@ Item {
                         skin: strip.skin; entry: button.entry; appId: button.windowItem?.appId || ""
                         fallback: button.pin?.symbol || "web_asset"
                         scale: button.down ? .88 : strip.apple ? 1 + button.bump*.135 : button.hovered ? 1.045 : 1
-                        Behavior on scale { NumberAnimation {duration:strip.prefs.motion ? 145:0; easing.type:Easing.OutCubic} }
-                        Behavior on y { NumberAnimation {duration:strip.prefs.motion ? 145:0; easing.type:Easing.OutCubic} }
+                        Behavior on scale {
+                            MotionNumber { prefs: strip.prefs; base: 145; curveName: "expressiveDefaultSpatial" }
+                        }
+                        Behavior on y {
+                            MotionNumber { prefs: strip.prefs; base: 145; curveName: "expressiveDefaultSpatial" }
+                        }
                     }
                 }
             }

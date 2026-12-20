@@ -309,7 +309,9 @@ Item {
                 anchors.centerIn:parent
                 width:dock.geometry.size;height:width
                 scale:btn.visualScale*(btn.down ? .94 : 1)
-                Behavior on scale { NumberAnimation {duration:dock.animMs(240);easing.type:Easing.OutCubic} }
+                Behavior on scale {
+                    MotionNumber { prefs: dock.prefs; base: 240; curveName: "expressiveDefaultSpatial" }
+                }
                 Rectangle {
                     visible:dock.style==="cards"
                     width:dock.geometry.size*.9375;height:width
@@ -317,7 +319,9 @@ Item {
                     y:(parent.height-height)/2+(visible && btn.hovered && !dock.vertical ? (dock.atTop ? 4 : -4) : 0)
                     radius:dock.prefs.panelCurve==="square" ? 6 : width*.35
                     color:btn.kind==="launcher" ? dock.theme.accent : Qt.alpha(dock.theme.ink,btn.hovered ? .17 : .064)
-                    Behavior on y { NumberAnimation {duration:dock.animMs(240);easing.type:Easing.OutCubic} }
+                    Behavior on y {
+                        MotionNumber { prefs: dock.prefs; base: 240; curveName: "expressiveDefaultSpatial" }
+                    }
                     Image {
                         id:logo
                         anchors.centerIn:parent
@@ -442,12 +446,18 @@ Item {
         transform:Translate {
             x:dock.raised ? 0 : (dock.vertical ? (dock.edge==="left" ? -1 : 1)*dock.width : 0)
             y:dock.raised ? 0 : (!dock.vertical ? (dock.edge==="top" ? -1 : 1)*dock.height : 0)
-            Behavior on x {NumberAnimation {duration:dock.animMs(180);easing.type:Easing.OutCubic}}
-            Behavior on y {NumberAnimation {duration:dock.animMs(180);easing.type:Easing.OutCubic}}
+            Behavior on x {
+                MotionNumber { prefs: dock.prefs; base: 180; curveName: "standardDecel" }
+            }
+            Behavior on y {
+                MotionNumber { prefs: dock.prefs; base: 180; curveName: "standardDecel" }
+            }
         }
         opacity:dock.raised ? 1 : 0
         enabled:dock.raised
-        Behavior on opacity {NumberAnimation {duration:dock.animMs(130)}}
+        Behavior on opacity {
+            MotionNumber { prefs: dock.prefs; base: 130; curveName: "standardDecel" }
+        }
         WheelHandler {
             onWheel:event=>{
                 const delta = event.angleDelta.y!==0 ? event.angleDelta.y : event.angleDelta.x

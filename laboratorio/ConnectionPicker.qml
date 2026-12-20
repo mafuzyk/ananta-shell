@@ -612,7 +612,9 @@ Item {
             color: picker.radioOn ? picker.accent : Qt.alpha(picker.ink, .18)
             border.width: power.visualFocus ? 2 : 0
             border.color: picker.material ? "#ffffffff" : picker.focusColor
-            Behavior on color { ColorAnimation { duration: picker.prefs.motion ? 120 : 0 } }
+            Behavior on color {
+                MotionColor { prefs: picker.prefs; base: 120; curveName: "standardDecel" }
+            }
         }
         contentItem: Item {
             Rectangle {
@@ -622,7 +624,9 @@ Item {
                 x: picker.radioOn ? 21 : 3
                 y: 3
                 color: picker.radioOn ? picker.accentForeground : picker.ink
-                Behavior on x { NumberAnimation { duration: picker.prefs.motion ? 140 : 0; easing.type: Easing.OutCubic } }
+                Behavior on x {
+                    MotionNumber { prefs: picker.prefs; base: 140; curveName: "expressiveDefaultSpatial" }
+                }
             }
         }
         Controls.ToolTip.visible: power.hovered

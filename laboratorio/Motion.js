@@ -11,6 +11,8 @@ var CURVES = {
     expressiveDefaultSpatial: [0.38, 1.21, 0.22, 1.00, 1, 1],
     expressiveSlowSpatial: [0.39, 1.29, 0.35, 0.98, 1, 1],
     expressiveEffects: [0.34, 0.80, 0.34, 1.00, 1, 1],
+    expressiveFastEffects: [0.31, 0.94, 0.34, 1, 1, 1],
+    expressiveSlowEffects: [0.34, 0.88, 0.34, 1, 1, 1],
     emphasized: [0.05, 0, 2 / 15, 0.06, 1 / 6, 0.4, 5 / 24, 0.82, 0.25, 1, 1, 1],
     emphasizedAccel: [0.3, 0, 0.8, 0.15, 1, 1],
     emphasizedDecel: [0.05, 0.7, 0.1, 1, 1, 1],
@@ -31,7 +33,13 @@ var TOKENS = {
     clickBounce: {ms: 400, curve: "expressiveDefaultSpatial", velocity: 850, runToEnd: true},
     scroll: {ms: 200, curve: "standardDecel"},
     sidebarSlideEnter: {ms: 300, curve: "standardDecel", velocity: 650, runToEnd: true},
-    sidebarSlideExit: {ms: 250, curve: "standardAccel", velocity: 650, runToEnd: true}
+    sidebarSlideExit: {ms: 250, curve: "standardAccel", velocity: 650, runToEnd: true},
+    standardSmall: {ms: 200, curve: "standardDecel"},
+    standardNormal: {ms: 400, curve: "standard", runToEnd: true},
+    standardLarge: {ms: 600, curve: "standard", runToEnd: true},
+    standardExtraLarge: {ms: 1000, curve: "standard", runToEnd: true},
+    expressiveFastEffects: {ms: 150, curve: "expressiveFastEffects", runToEnd: true},
+    expressiveSlowEffects: {ms: 300, curve: "expressiveSlowEffects", runToEnd: true}
 }
 
 function clamp(value, min, max) {

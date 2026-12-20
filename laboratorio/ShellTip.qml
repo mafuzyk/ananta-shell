@@ -71,9 +71,10 @@ Item {
     property real fade: armed && eligible ? 1 : 0
     Behavior on fade {
         id: fadeBehavior
-        NumberAnimation {
-            duration: Motion.ms(fadeBehavior.targetValue > 0 ? 105 : 115, root.host?.profile)
-            easing.type: Easing.OutCubic
+        MotionNumber {
+            prefs: root.host?.profile
+            base: fadeBehavior.targetValue > 0 ? 105 : 115
+            curveName: "expressiveFastEffects"
         }
     }
 

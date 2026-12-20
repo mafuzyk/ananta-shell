@@ -18,6 +18,8 @@ const CURVES = {
     expressiveDefaultSpatial: [0.38, 1.21, 0.22, 1.00, 1, 1],
     expressiveSlowSpatial: [0.39, 1.29, 0.35, 0.98, 1, 1],
     expressiveEffects: [0.34, 0.80, 0.34, 1.00, 1, 1],
+    expressiveFastEffects: [0.31, 0.94, 0.34, 1, 1, 1],
+    expressiveSlowEffects: [0.34, 0.88, 0.34, 1, 1, 1],
     emphasized: [0.05, 0, 2 / 15, 0.06, 1 / 6, 0.4, 5 / 24, 0.82, 0.25, 1, 1, 1],
     emphasizedAccel: [0.3, 0, 0.8, 0.15, 1, 1],
     emphasizedDecel: [0.05, 0.7, 0.1, 1, 1, 1],
@@ -38,7 +40,13 @@ const TOKENS = {
     clickBounce: {ms: 400, curve: "expressiveDefaultSpatial", velocity: 850, runToEnd: true},
     scroll: {ms: 200, curve: "standardDecel"},
     sidebarSlideEnter: {ms: 300, curve: "standardDecel", velocity: 650, runToEnd: true},
-    sidebarSlideExit: {ms: 250, curve: "standardAccel", velocity: 650, runToEnd: true}
+    sidebarSlideExit: {ms: 250, curve: "standardAccel", velocity: 650, runToEnd: true},
+    standardSmall: {ms: 200, curve: "standardDecel"},
+    standardNormal: {ms: 400, curve: "standard", runToEnd: true},
+    standardLarge: {ms: 600, curve: "standard", runToEnd: true},
+    standardExtraLarge: {ms: 1000, curve: "standard", runToEnd: true},
+    expressiveFastEffects: {ms: 150, curve: "expressiveFastEffects", runToEnd: true},
+    expressiveSlowEffects: {ms: 300, curve: "expressiveSlowEffects", runToEnd: true}
 }
 
 test("Qt 6 pure JS compatibility and forbidden primitives guard", () => {
@@ -164,6 +172,33 @@ test("MotionNumber and MotionColor bind alwaysRunToEnd to Motion.runsToEnd(resol
     for (const bad of ["missing", "constructor", "", null, undefined, 12]) {
         assert.equal(motion.runsToEnd(bad), false, String(bad))
     }
+})
+
+test("Novos tokens seguem Caelestia e respeitam movimento e velocidade", () => {
+    assert.deepEqual(plain(motion.curve("expressiveFastEffects")), [0.31, 0.94, 0.34, 1, 1, 1])
+    assert.deepEqual(plain(motion.curve("expressiveSlowEffects")), [0.34, 0.88, 0.34, 1, 1, 1])
+    assert.equal(motion.ms("standardSmall", {animationSpeed: 200}), 100)
+    assert.equal(motion.ms("standardSmall", {animationSpeed: 50}), 400)
+    assert.equal(motion.ms("standardExtraLarge", {animationSpeed: 50}), 2000)
+    assert.equal(motion.ms("expressiveFastEffects", {animationSpeed: 200}), 75)
+    assert.equal(motion.ms("expressiveSlowEffects", {animationSpeed: 200}), 150)
+    assert.deepEqual(plain(motion.token("standardNormal")), {ms: 400, curve: "standard", runToEnd: true})
+    for (const name of ["standardSmall", "standardNormal", "standardLarge", "standardExtraLarge",
+        "expressiveFastEffects", "expressiveSlowEffects"]) {
+        assert.ok(motion.curveFor(name, "", "standard"), name)
+        assert.equal(motion.ms(name, {motion: false}), 0, name)
+    }
+})
+
+test("Superfícies principais usam MotionNumber/MotionColor em vez de OutCubic ad-hoc", () => {
+    for (const file of ["AppDock.qml", "AppStrip.qml", "ConnectionPicker.qml", "ShellTip.qml"]) {
+        const qml = readFileSync(new URL("../" + file, import.meta.url), "utf8")
+        assert.doesNotMatch(qml, /Easing\.OutCubic/, file)
+        assert.match(qml, /Motion(?:Number|Color)/, file)
+    }
+    const note = readFileSync(new URL("../../docs/superpowers/notes/2026-12-20-motion-research.md", import.meta.url), "utf8")
+    for (const needle of ["caelestia-dots/shell", "2b5eb204", "noctalia-dev/noctalia-shell", "e56a9db5",
+        "expressiveFastEffects", "75/150/300/450/750"]) assert.ok(note.includes(needle), needle)
 })
 
 test("ThemeLab nine-scheme selector wraps in two rows inside the 540x233 plate", () => {

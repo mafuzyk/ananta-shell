@@ -108,6 +108,8 @@ As duas imagens mostram a Ananta no Hyprland. Ao trocar de estilo, o lançador, 
 
 **Experimente um estilo.** Em **Estilos**, escolha **Completo** para aplicar o papel de parede, a paleta e as imagens de perfil junto com o layout. Escolha **Só layout** para manter suas imagens e cores. Se mudar de ideia durante o download, escolha outro estilo. A Ananta aplica sua última escolha.
 
+**Windows 8.1 Revamped (Metro + Fluent).** Em **Estilos**, escolha o estilo de sistema **Windows 8.1 Revamped**. Ele combina blocos de cantos retos e acento azul do Metro com superfícies translúcidas do Fluent, nos tons claros (#eef2f6) e escuros (#14181f). É uma releitura para Hyprland/Quickshell, não um clone do Explorer ou do Win32.
+
 **Salve o layout.** Mova a barra, experimente a opção **Côncavas** e organize os widgets. Ao sair do formato côncavo, a barra recupera a distância anterior da borda. Em **Estilos**, escolha **Salvar como novo** para manter os dois layouts. Suas notas, tarefas e favoritos do lançador ficam no computador ao exportar um perfil.
 
 **Papel de parede em vídeo.** Os vídeos começam sem som. Em **Ajustes finos**, você pode ativar o áudio, ajustar o volume separadamente e pausar o vídeo quando estiver na bateria ou com um aplicativo em tela cheia.
@@ -182,6 +184,12 @@ python3 -B -m unittest discover -s laboratorio/tests
 node --test laboratorio/tests/test_*.mjs
 ```
 
+Para rodar os contratos sem `systemd-run`, cgroup ou GPU:
+
+```sh
+python3 testar-portabilidade.py contrato --puro
+```
+
 Ao relatar problemas de hardware, informe o compositor, a distribuição, a configuração dos monitores e a saída de `./ananta-hyprland doctor`. Confira se há caminhos pessoais antes de publicar.
 
 </details>
@@ -200,13 +208,7 @@ Marcamos cada item quando ele chega a uma versão publicada e incluímos o link 
 ### 2. Detalhes dos temas
 
 - [ ] Levar a disposição e os controles de cada tema ao lançador, aos ajustes rápidos e às notificações.
-- [ ] Revisar espaçamento, contraste e encaixe dos textos nos modos claro e escuro de Material, KDE Plasma, Windows, macOS e Ubuntu.
-
-### 2.5. Ananta para Windows
-
-- [ ] Rodar uma prévia ao lado do Explorer com o [Quickshell para Windows](https://github.com/nunreasonable/quickshell-windows). Começar pela barra, busca de aplicativos e navegação por teclado. Manter a barra de tarefas do Windows acessível e facilitar a saída da prévia.
-- [ ] Compartilhar temas e presets com o Linux. Integrar dock, bandeja, notificações, áudio e controles rápidos aos serviços do Windows.
-- [ ] Testar instalação, atualizações, recuperação e início automático opcional no Windows 11. Verificar vários monitores, escalas e aplicativos em tela cheia antes de anunciar suporte.
+- [ ] Revisar espaçamento, contraste e encaixe dos textos nos modos claro e escuro de Material, KDE Plasma, Windows, macOS e Ubuntu, além do tema oficial Windows 8.1 Revamped (Metro + Fluent).
 
 ### 3. Animações
 
@@ -225,9 +227,10 @@ Marcamos cada item quando ele chega a uma versão publicada e incluímos o link 
 - [ ] Ver as mudanças de aparência em tempo real, com opções para desfazer, refazer, aplicar e cancelar.
 - [ ] Recriar os cinco estilos originais pelo editor e compartilhar presets completos com suas imagens.
 
-### 6. Tema próprio da Ananta
+### 6. Tema próprio da Ananta e Windows 8.1 Revamped
 
 - [ ] Usar o editor visual para criar um tema com layout, controles, animações e papéis de parede próprios da Ananta.
+- [ ] Entregar o tema oficial **Windows 8.1 Revamped (Metro + Fluent)** — releitura inspirada em grade de blocos, superfícies translúcidas e alto contraste para o Hyprland/Quickshell.
 
 ### 7. Versão estável
 

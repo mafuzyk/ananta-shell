@@ -108,6 +108,8 @@ Both desktops below are Ananta running on Hyprland. Switching styles changes the
 
 **Try a preset.** In **Styles**, choose **Full** to apply the wallpaper, palette and profile artwork with the layout. Choose **Layout only** to keep your current images and colors. If you change your mind while a preset downloads, pick another one. Ananta applies your last choice.
 
+**Windows 8.1 Revamped (Metro + Fluent).** In **Styles**, choose the **Windows 8.1 Revamped** system style. It pairs sharp Metro tiles and a blue accent with translucent Fluent surfaces in light (#eef2f6) and dark (#14181f) tones. It is a Hyprland/Quickshell reinterpretation, not an Explorer or Win32 clone.
+
 **Save a layout.** Move the bar, try **Concave** corners and arrange your widgets. Switching back from **Concave** restores your previous screen gap. In **Styles**, choose **Save as new** to keep both layouts. Your notes, tasks and launcher favorites stay on your machine when you export a profile.
 
 **Video wallpapers** start muted. Turn on sound and set a separate volume in **Fine-tuning**. You can pause playback on battery or while an app is fullscreen.
@@ -182,6 +184,12 @@ python3 -B -m unittest discover -s laboratorio/tests
 node --test laboratorio/tests/test_*.mjs
 ```
 
+To run the contracts without `systemd-run`, cgroup or GPU:
+
+```sh
+python3 testar-portabilidade.py contrato --puro
+```
+
 For hardware issues, include the compositor, distribution, monitor setup and output of `./ananta-hyprland doctor` in your report. Check the output for personal paths before sharing it.
 
 </details>
@@ -200,13 +208,7 @@ We check off each item when it ships and link to the release notes. The phases b
 ### 2. Theme details
 
 - [ ] Carry each theme’s layout and controls through the launcher, quick settings and notifications.
-- [ ] Check spacing, contrast and text fit in Material, KDE Plasma, Windows, macOS and Ubuntu, in both light and dark modes.
-
-### 2.5. Ananta for Windows
-
-- [ ] Run a preview alongside Explorer with [Quickshell for Windows](https://github.com/nunreasonable/quickshell-windows). Start with the bar, app search and keyboard navigation. Keep the Windows taskbar available and make the preview easy to close.
-- [ ] Share themes and presets with Linux. Connect the dock, tray, notifications, audio and quick settings to Windows services.
-- [ ] Test installation, updates, recovery and optional startup on Windows 11. Check multiple displays, scaling and fullscreen apps before declaring support.
+- [ ] Check spacing, contrast and text fit in Material, KDE Plasma, Windows, macOS and Ubuntu, plus the official Windows 8.1 Revamped (Metro + Fluent) theme, in both light and dark modes.
 
 ### 3. Motion
 
@@ -225,9 +227,10 @@ We check off each item when it ships and link to the release notes. The phases b
 - [ ] Preview appearance changes as you make them, with undo, redo, apply and cancel.
 - [ ] Recreate all five built-in styles in the editor and share complete presets with their artwork.
 
-### 6. Ananta’s own theme
+### 6. Ananta’s own theme and Windows 8.1 Revamped
 
 - [ ] Build a signature Ananta theme with its own layout, controls, motion and wallpapers using the visual editor.
+- [ ] Ship the official **Windows 8.1 Revamped (Metro + Fluent)** theme — a Hyprland/Quickshell reinterpretation blending tile grids, translucent surfaces and high contrast.
 
 ### 7. Stable release
 

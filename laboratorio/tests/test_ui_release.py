@@ -184,3 +184,16 @@ class UiTest(unittest.TestCase):
                 self.assertNotEqual(mark["sha"],mark["origin"])
             else:
                 self.assertFalse((root/"private-ui/B").exists())
+
+    def test_readmes_drop_windows_roadmap_and_document_windows81_theme(self):
+        pt = (LAB.parent / "README.pt-BR.md").read_text(encoding="utf-8")
+        en = (LAB.parent / "README.md").read_text(encoding="utf-8")
+        for text in (pt, en):
+            self.assertNotIn("### 2.5. Ananta", text)
+            self.assertNotIn("quickshell-windows", text)
+            self.assertIn("Windows 8.1 Revamped", text)
+            self.assertIn("#eef2f6", text)
+            self.assertIn("#14181f", text)
+            self.assertIn("contrato --puro", text)
+        self.assertIn("Metro + Fluent", pt)
+        self.assertIn("Metro + Fluent", en)

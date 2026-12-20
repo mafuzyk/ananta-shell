@@ -76,14 +76,15 @@ test("Os três estilos da shell têm todos os controles e aceitam salvar e resta
         assert.ok(looks.validGroups(preset.groups,ids))
     }
 })
-test("Quatro estilos de sistema com grupos, fundos, controles e lançadores próprios",()=>{
+test("Cinco estilos de sistema com grupos, fundos, controles e lançadores próprios",()=>{
     const expected = {
         plasma:["breeze","bottom","kickoff","off","off"],
         windows:["fluent","bottom","start","off","trash"],
+        windows81:["fluent","bottom","grid","off","trash"],
         macos:["apple","top","launchpad","fixed","off"],
         ubuntu:["yaru","top","overview","fixed","home"]
     }
-    assert.equal(looks.systems.length,4)
+    assert.equal(looks.systems.length,5)
     for(const item of looks.systems) {
         const profile = looks.systemLook(item,paths,bars)
         const p = profile.data
@@ -93,13 +94,22 @@ test("Quatro estilos de sistema com grupos, fundos, controles e lançadores pró
         assert.equal(p.barTheme,p.controlsTheme)
         for(const field of ["wallpaperTheme","dashboardTheme","settingsTheme","switcherTheme","notificationsTheme","calendarTheme","lockTheme"])
             assert.equal(p[field],"auto",field)
-        assert.equal(profile.backdrop.wallpaper,paths[item.key])
+        if (item.key!=="windows81") assert.equal(profile.backdrop.wallpaper,paths[item.key])
         assert.equal(looks.safeBackdrop(profile.backdrop).follow,false)
         assert.equal(Object.keys(profile.backdrop.colors).length,9)
         assert.deepEqual(local(looks.clean(p,ids)),local(p))
         assert.equal(p.widgetsVisible,false)
         assert.equal(looks.systemLook(item,{},bars).backdrop.wallpaper,"")
     }
+    const win81 = looks.systems.find(item=>item.key==="windows81")
+    const profile = looks.systemLook(win81,paths,bars)
+    assert.equal(profile.name,"Windows 8.1 Revamped")
+    assert.equal(profile.data.panelCurve,"square")
+    assert.equal(profile.data.barRadius,0)
+    assert.equal(profile.backdrop.wallpaper,paths.windows)
+    assert.equal(profile.backdrop.colors.primary,looks.themeTokens("metro",true).accent)
+    assert.equal(profile.backdrop.colors.surface,"#14181f")
+    assert.equal(looks.systemLook(win81,{windows:"/only-windows.png"},bars).backdrop.wallpaper,"/only-windows.png")
 })
 test("Comprimento da dock sobrevive a perfis e só migra o Ubuntu original",()=>{
     const old={lookId:"system:ubuntu",dockStyle:"rail",barTheme:"yaru",dockSize:39}

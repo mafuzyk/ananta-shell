@@ -504,6 +504,15 @@ class ShellProfileTests(unittest.TestCase):
         self.assertIn("dockPinChanges = readDockPins(p.dockPinChanges)", qml)
         self.assertIn("dockPinChanges, slots,", qml)
 
+    def test_windows81_is_a_public_base_style(self):
+        self.assertEqual(sp.PUBLIC_BASES["system:windows81"], "Windows 8.1 Revamped")
+        self._seed_shell({"lookId":"system:windows81"})
+        path = Path(sp.export_profile("Win81", include_assets=False)["path"])
+        self.assertEqual(tomllib.loads(path.read_text())["meta"]["base"], "system:windows81")
+        self._seed_shell({"lookId":"custom:pessoal"})
+        other = Path(sp.export_profile("Outro", include_assets=False)["path"])
+        self.assertEqual(tomllib.loads(other.read_text())["meta"]["base"], "profile")
+
     def test_export_identifies_the_base_without_exposing_local_names(self):
         self._seed_shell({"lookId":"system:windows"})
         path = Path(sp.export_profile("Tema", include_assets=False)["path"])

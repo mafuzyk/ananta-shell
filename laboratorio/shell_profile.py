@@ -229,6 +229,7 @@ THEME_NAMES = {
 PUBLIC_BASES = {
     "lilas": "Lilás", "orbita": "Órbita", "bruma": "Bruma",
     "system:plasma": "KDE Plasma", "system:windows": "Windows 11",
+    "system:windows81": "Windows 8.1 Revamped",
     "system:macos": "macOS", "system:ubuntu": "Ubuntu", "profile": "Personalizado",
 }
 

@@ -862,6 +862,12 @@ var systems = [
     {key:"windows",name:"Windows 11",note:"Barra central e menu Iniciar",icon:"grid_view",theme:"fluent",
         options:{barEdge:"bottom",barHeight:48,barAlpha:96,desktopIcon:"trash",launcherMode:"start",
             groups:[["weather"],["menu","search","windows","dock"],["controls","agenda","dashboard"]]}},
+    {key:"windows81",name:"Windows 8.1 Revamped",note:"Metro + Fluent  ·  blocos e acrílico",icon:"grid_view",
+        theme:"fluent",palette:"metro",asset:"windows",
+        options:{barEdge:"bottom",barStyle:"flush",barHeight:44,barMargin:0,barAlpha:94,barRadius:0,barBorder:true,
+            panelCurve:"square",panelTone:"glass",panelAlpha:95,dockMode:"off",desktopIcon:"trash",
+            launcherMode:"grid",lockClock:"wide",widgetLayout:"canvas",artShape:"square",widgetScale:95,
+            groups:[["spaces"],["menu","dock","search"],["weather","controls","agenda"]]}},
     {key:"macos",name:"macOS Sonoma",note:"Menu no topo e dock de vidro",icon:"laptop_mac",theme:"apple",
         options:{barHeight:29,barAlpha:20,dockMode:"fixed",dockStyle:"glass",dockSize:53,dockEdge:"bottom",
             panelPlace:"center",launcherMode:"launchpad",groups:[["menu","active","menubar"],[],["search","controls","agenda"]]}},
@@ -877,10 +883,10 @@ function systemLook(item, files, initialBars) {
         lockBlur:item.theme==="yaru"?62:item.theme==="breeze"?12:0,lockShade:item.theme==="apple"?20:26,
         use24Hour:true, deckStyle:2
     }, copy(item.options))
-    const wallpaper = files[item.key] || ""
+    const wallpaper = files[item.asset || item.key] || files[item.key] || ""
     return {id:"system:"+item.key,name:item.name,note:item.note,icon:item.icon,system:item.key,data:p,
         source:{name:item.name,wallpaper,preview:wallpaper,id:item.key},
-        backdrop:{wallpaper,scheme:"tonal-spot",colors:palette(item.theme),follow:false}}
+        backdrop:{wallpaper,scheme:"tonal-spot",colors:palette(item.palette || item.theme),follow:false}}
 }
 
 // Keep the familiar app name until two documents would look identical.

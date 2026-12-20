@@ -2007,6 +2007,7 @@ const en = {
     "Menu radial. Use as setas e Enter para editar.": "Radial menu. Use the arrow keys and Enter to edit.",
     "Mesa": "Desktop",
     "Mesa e Dock": "Desktop & Dock",
+    "Metro + Fluent  ·  blocos e acrílico": "Metro + Fluent  ·  tiles and acrylic",
     "Meu desktop": "My desktop",
     "Meu estilo": "My style",
     "Meu Perfil": "My Profile",

@@ -10,6 +10,7 @@ Item {
     readonly property string page:view.current
     readonly property var collection: modules.item || favorites.item
     readonly property var tuningPage: tuning.item
+    readonly property var compositorPageItem: compositorView.item
     readonly property int launcherInset: launcherTabs.visible ? launcherTabs.y + launcherTabs.height + 4 : 0
     function resetScroll():void {
         if (scroll) scroll.contentY=0

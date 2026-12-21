@@ -20,12 +20,42 @@ function scaledOutputs(outputs,hints) {
     return outputs.map(o=>{
         const matches=hints.filter(h=>h?.name===o.name)
         if (matches.length!==1) return o
-        const h=matches[0], scale=h.scale
+        const h=matches[0], scale=h.scale, tol=Math.max(1,scale*0.55)
         if (!Number.isFinite(scale) || scale<=0 || h.x!==o.x || h.y!==o.y ||
             !Number.isInteger(h.width) || !Number.isInteger(h.height) ||
-            Math.abs(o.width*scale-h.width)>1 || Math.abs(o.height*scale-h.height)>1) return o
+            Math.abs(o.width*scale-h.width)>tol || Math.abs(o.height*scale-h.height)>tol) return o
         return Object.assign({},o,{scale})
     })
+}
+function focusedOutputId(snapshot) {
+    if (!snapshot || snapshot.phase!=="ready" || !Array.isArray(snapshot.outputs) || !snapshot.outputs.length)
+        return ""
+    const validIds=new Set(snapshot.outputs.map(o=>o && o.id).filter(Boolean))
+    if (Array.isArray(snapshot.spaces)) {
+        const space=snapshot.spaces.find(s=>s && s.focused===true && Array.isArray(s.outputIds) &&
+            s.outputIds.length===1 && validIds.has(s.outputIds[0]))
+        if (space) return space.outputIds[0]
+    }
+    if (Array.isArray(snapshot.windows)) {
+        const win=snapshot.windows.find(w=>w && w.active===true && Array.isArray(w.outputIds) &&
+            w.outputIds.length===1 && validIds.has(w.outputIds[0]))
+        if (win) return win.outputIds[0]
+    }
+    return ""
+}
+function selectScreen(displays,preferred,focusedId,fallback) {
+    const list=Array.from(displays || []).filter(Boolean)
+    if (!list.length) return null
+    const live=candidate=>{
+        if (!candidate) return null
+        if (list.includes(candidate)) return candidate
+        if (typeof candidate.name==="string" && candidate.name)
+            return list.find(s=>s.name===candidate.name) || null
+        return null
+    }
+    return live(preferred) ||
+        (focusedId ? list.find(s=>s.name===focusedId) || null : null) ||
+        live(fallback) || list[0]
 }
 function eligible(context,name) {
     return context?.identityValid===true && context.backend===name &&
@@ -35,7 +65,7 @@ function eligible(context,name) {
 function checked(context,s) {
     const backend=context.backend,generation=context.generation
     const invalid=()=>blank(backend,generation,"detached","invalid-snapshot")
-    if (!["jay","hyprland"].includes(backend) || !eligible(context,backend) || !s || s.version!==1 ||
+    if (backend !== "hyprland" || !eligible(context,backend) || !s || s.version!==1 ||
         s.backend!==backend || s.generation!==generation || !["starting","ready","detached"].includes(s.phase))
         return invalid()
     if (s.phase==="detached") return blank(backend,generation,s.phase,"detached")

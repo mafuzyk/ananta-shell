@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Shell and Python syntax
+        run: |
+          bash -n ananta-hyprland install instalar open.sh abrir.sh
+          python3 -m py_compile testar-portabilidade.py laboratorio/*.py laboratorio/adapters/hyprland/*.py
+      - name: Pure contract suite
+        run: python3 testar-portabilidade.py contrato --puro
+
+  installer-matrix:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: ["pt", "en"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installer dry-runs and launcher checks
+        run: |
+          ./install --help --lang "${{ matrix.lang }}" >/dev/null
+          ./install --plan --lang "${{ matrix.lang }}" >/dev/null
+          ./install --json --lang "${{ matrix.lang }}" | python3 -m json.tool >/dev/null
+          ./install --nix --lang "${{ matrix.lang }}" >/dev/null
+          ./ananta-hyprland --help >/dev/null
+          ./ananta-hyprland version

@@ -187,9 +187,9 @@ We check off each item when it ships and link to the release notes. The phases b
 
 ### 1. Everyday use (Hyprland)
 
-- [ ] Make focus, keyboard navigation and dismissal predictable across panels, menus and dialogs.
-- [ ] Keep controls within reach on small screens, mixed-scale monitors and multi-display setups.
-- [ ] **Hyprland daily-driver hardening:** session stability, managed shortcuts, keyboard layout/ABNT2, default apps/XDG sync and session services (KWallet, polkit and Wayland portal).
+- [x] Make focus, keyboard navigation and dismissal predictable across panels, menus and dialogs. *(completed on `main`)*
+- [x] Keep controls within reach on small screens, mixed-scale monitors and multi-display setups. *(completed on `main`)*
+- [x] **Hyprland daily-driver hardening:** session stability, managed shortcuts, keyboard layout/ABNT2, default apps/XDG sync and session services (KWallet, polkit and Wayland portal). *(completed on `main`)*
 
 ### 2. Installer
 
@@ -247,7 +247,8 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
 
 - [ ] Offer stable, beta and nightly update channels with release notes in the updater.
 - [ ] Provide guided recovery and a safe mode to restore a working configuration.
-- [ ] Automate regression tests in CI (GitHub Actions running `contrato --puro` and script checks), extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps, and verify updates and stability across Hyprland, Niri and MangoWC.
+- [x] Automate regression tests in CI (GitHub Actions running `contrato --puro`, script syntax checks and installer validation). *(completed on `main`)*
+- [ ] Extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps, and verify updates and stability across Hyprland, Niri and MangoWC.
 
 ## Credits and license
 

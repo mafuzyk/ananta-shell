@@ -187,9 +187,9 @@ Marcamos cada item quando ele chega a uma versão publicada e incluímos o link 
 
 ### 1. Uso diário (Hyprland)
 
-- [ ] Tornar o foco, a navegação pelo teclado e o fechamento previsíveis em painéis, menus e diálogos.
-- [ ] Manter os controles acessíveis em telas pequenas e em configurações com vários monitores e escalas diferentes.
-- [ ] **Hardening do Hyprland para uso diário:** estabilidade de sessão, atalhos gerenciados, layout de teclado/ABNT2, apps padrões/XDG e serviços de sessão (KWallet, polkit e portal Wayland).
+- [x] Tornar o foco, a navegação pelo teclado e o fechamento previsíveis em painéis, menus e diálogos. *(concluído em `main`)*
+- [x] Manter os controles acessíveis em telas pequenas e em configurações com vários monitores e escalas diferentes. *(concluído em `main`)*
+- [x] **Hardening do Hyprland para uso diário:** estabilidade de sessão, atalhos gerenciados, layout de teclado/ABNT2, apps padrões/XDG e serviços de sessão (KWallet, polkit e portal Wayland). *(concluído em `main`)*
 
 ### 2. Instalador
 
@@ -247,7 +247,8 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
 
 - [ ] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador.
 - [ ] Oferecer recuperação guiada e modo seguro para restaurar uma configuração funcional.
-- [ ] Automatizar testes de regressão em CI (GitHub Actions rodando `contrato --puro` e checagens de script), ampliar o convidado isolado para cobrir `Windows 8.1 Revamped`, atalhos personalizados e apps padrões, e verificar atualizações e estabilidade em Hyprland, Niri e MangoWC.
+- [x] Automatizar testes de regressão em CI (GitHub Actions rodando `contrato --puro`, checagens de script e validação do instalador). *(concluído em `main`)*
+- [ ] Ampliar o convidado isolado para cobrir `Windows 8.1 Revamped`, atalhos personalizados e apps padrões, e verificar atualizações e estabilidade em Hyprland, Niri e MangoWC.
 
 ## Créditos e licença
 

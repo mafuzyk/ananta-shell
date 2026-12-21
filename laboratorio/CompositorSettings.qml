@@ -105,6 +105,8 @@ Item {
     property bool onlyModified: false
     property string pendingMeta: ""
     property var heldKeys: []
+    property bool pickingApp: false
+    property Item returnFocus: null
     // Preserve every supported value (including hidden blur variants) in the
     // draft. Only the visible form and search depend on the selected variant.
     readonly property string selectedBlur: hyprland ? values.decoration_blur_variant || "" : ""
@@ -125,6 +127,7 @@ Item {
         })})
     }).concat([appsVirtualGroup])
     readonly property bool isAppsGroup: hyprland && group.id === "apps"
+    readonly property bool searchInteracting: isAppsGroup ? studioDefaultApps.searchInteracting : (studioSearch.activeFocus || !!studioSearch.text)
 
     function fold(text: var): string {
         return String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim()
@@ -209,14 +212,23 @@ Item {
         return !!a && !!b && a.id === b.id && a.label === b.label && a.key === b.key &&
                a.kind === b.kind && a.target === b.target
     }
+    function captureReturnFocus(): void { returnFocus = panel.Window.window?.activeFocusItem ?? null }
+    function restoreReturnFocus(): void {
+        const target = returnFocus
+        returnFocus = null
+        if (panel.visible && panel.theme.model.expanded && target?.visible && target.enabled)
+            Qt.callLater(() => target.forceActiveFocus(Qt.TabFocusReason))
+    }
     function pickColor(f:var):void {
         if (!ready || !f || !picker.parent) return
+        captureReturnFocus()
         colorField=f
         picker.selectedColor=values[f.id] ?? f.default
         picker.open()
     }
     function recordFor(f: var): void {
         if (!ready || !f || !record.parent) return
+        captureReturnFocus()
         heldKeys = []
         pendingMeta = ""
         shortcutError = ""
@@ -225,6 +237,7 @@ Item {
     }
     function openCustomShortcutDialog(existingItem: var): void {
         if (!ready || !hyprland || !customDialog.parent) return
+        captureReturnFocus()
         customDialog.editingItem = existingItem || null
         customDialog.open()
     }
@@ -632,23 +645,29 @@ Item {
     readonly property bool transactionBusy: loading || helper.running || reloadPending ||
         !confirmDisplay.decided || recordingKey || pickingColor || !!shortcut || !!colorField
     readonly property bool pickingColor: picker.visible
-    readonly property bool recordingKey: record.visible || confirmDisplay.visible || customDialog.visible
+    readonly property bool recordingKey: record.visible || confirmDisplay.visible || customDialog.visible || pickingApp
     function stopRecording():void {
         if (confirmDisplay.visible) confirmDisplay.close()
         if (record.visible) record.close()
         if (customDialog.visible) customDialog.close()
+        studioDefaultApps.closePicker()
+        pickingApp = false
         shortcut=null
         pendingMeta=""
         heldKeys=[]
         if (picker.visible) picker.close()
         colorField=null
     }
+    function clearSearch(): void {
+        if (isAppsGroup) studioDefaultApps.clearSearch()
+        else { studioSearch.text = ""; query = ""; panel.forceActiveFocus() }
+    }
     Controls.Popup {
         id:confirmDisplay
         parent:panel.Controls.Overlay.overlay
         anchors.centerIn:parent
         width:Math.min(432,(parent?.width || 456)-24)
-        height:172
+        height:Math.min(Math.max(172,confirmBody.implicitHeight+40),(parent?.height || 220)-24)
         padding:20;modal:true;focus:true
         property int seconds: 15
         property bool decided:true
@@ -658,6 +677,7 @@ Item {
             if (helper.running) helper.write(keep?"keep\n":"cancel\n")
             close()
         }
+        onOpened: keepBtn.forceActiveFocus(Qt.TabFocusReason)
         onClosed: if (!decided) respond(false)
         Timer {
             interval:1000;running:confirmDisplay.visible;repeat:true
@@ -665,6 +685,7 @@ Item {
         }
         background: Rectangle { color:panel.surfaceBg;radius:22;border.width:1;border.color:panel.borderColor }
         contentItem:Column {
+            id: confirmBody
             spacing:12
             Label {text:I18n.t("Manter a nova imagem?");size:21;weight:650}
             Label {
@@ -675,7 +696,7 @@ Item {
             Row {
                 anchors.right:parent.right;spacing:8
                 Button {objectName:"display-revert";text:I18n.t("Reverter");onClicked:confirmDisplay.respond(false)}
-                Button {objectName:"display-keep";text:I18n.t("Manter");selected:true;onClicked:confirmDisplay.respond(true)}
+                Button {id:keepBtn;objectName:"display-keep";text:I18n.t("Manter");selected:true;onClicked:confirmDisplay.respond(true)}
             }
         }
     }
@@ -684,7 +705,7 @@ Item {
         // A layer-shell window is recreated when the editor opens. Anchor
         // to the live panel, not to an overlay on the unparented popup.
         parent: panel.Controls.Overlay.overlay
-        onClosed: panel.colorField=null
+        onClosed: { panel.colorField=null; panel.restoreReturnFocus() }
         title: I18n.t(panel.colorField?.label) || I18n.t("Escolher cor")
         onAccepted:result=>{if(panel.colorField) panel.change(panel.colorField.id,String(result).slice(-7).toLowerCase(),true)}
     }
@@ -694,19 +715,20 @@ Item {
         editor: panel
         theme: panel.theme
         onSaved: item => panel.saveCustomShortcut(item)
+        onClosed: panel.restoreReturnFocus()
     }
     Controls.Popup {
         id: record
         parent: panel.Controls.Overlay.overlay
         anchors.centerIn: parent
-        width: Math.min(588, (parent?.width || 612) - 24)
-        height: Math.min(455, (parent?.height || 479) - 24)
+        width: Math.max(300, Math.min(588, (parent?.width || 612) - 24))
+        height: Math.max(280, Math.min(455, (parent?.height || 479) - 24))
         focus: true
         modal: true
         padding: 20
-        closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
+        closePolicy: Controls.Popup.CloseOnPressOutside
         onOpened: grab.forceActiveFocus()
-        onClosed: { panel.shortcut = null; panel.pendingMeta = ""; panel.heldKeys = [] }
+        onClosed: { panel.shortcut = null; panel.pendingMeta = ""; panel.heldKeys = []; panel.restoreReturnFocus() }
         background: Rectangle {
             color: panel.surfaceBg; radius: 24; border.width: 1; border.color: panel.borderColor
         }
@@ -716,7 +738,11 @@ Item {
             Keys.onPressed: event => panel.capture(event)
             Keys.onReleased: event => panel.release(event)
             Column {
-                anchors.fill: parent
+                id: recordHeader
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: implicitHeight
                 spacing: 9
                 Symbol { text: "keyboard"; size: 34; anchors.horizontalCenter: parent.horizontalCenter }
                 Label { size: 20; weight: 630; text: I18n.t(panel.shortcut?.label); anchors.horizontalCenter: parent.horizontalCenter }
@@ -731,9 +757,21 @@ Item {
                     weight: panel.heldKeys.length ? 620 : 480
                 }
             }
-            Column {
-                y: 122; width: parent.width; spacing: 10
-                Row {
+            Flickable {
+                anchors.top: recordHeader.bottom
+                anchors.topMargin: 8
+                anchors.bottom: recordFooter.top
+                anchors.bottomMargin: 10
+                anchors.left: parent.left
+                anchors.right: parent.right
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                contentWidth: width
+                contentHeight: keyPad.implicitHeight
+                Column {
+                    id: keyPad
+                    y: 0; width: parent.width; spacing: 10
+                    Row {
                     anchors.horizontalCenter:parent.horizontalCenter
                     spacing:7
                     Repeater {
@@ -786,7 +824,9 @@ Item {
                     }
                 }
             }
+            }
             Row {
+                id: recordFooter
                 anchors.bottom: parent.bottom
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 12
@@ -1139,6 +1179,7 @@ Item {
 
     // Default Apps view (Hyprland virtual tab)
     HyprDefaultApps {
+        id: studioDefaultApps
         visible: panel.isAppsGroup
         anchors.top: parent.top; anchors.topMargin: 56
         anchors.left: parent.left; anchors.leftMargin: 329
@@ -1179,7 +1220,7 @@ Item {
                 Accessible.name: I18n.t("Pesquisar nesta seção")
                 text: panel.query
                 onTextChanged: if (panel.query !== text) { panel.query = text; list.contentY = 0 }
-                Keys.onEscapePressed: { text = ""; panel.query = "" }
+                Keys.onEscapePressed: panel.clearSearch()
             }
             Button {
                 id: studioClear

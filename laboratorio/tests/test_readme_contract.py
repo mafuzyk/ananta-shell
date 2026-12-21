@@ -50,6 +50,35 @@ class ReadmeContract(unittest.TestCase):
         ):
             self.assertIn(marker, self.en)
 
+    def test_phase1_and_ci_are_complete_and_workflow_exists(self):
+        pt_prefixes = ("- [x] Tornar o foco", "- [x] Manter os controles acessíveis",
+                       "- [x] **Hardening do Hyprland para uso diário:**")
+        en_prefixes = ("- [x] Make focus", "- [x] Keep controls within reach",
+                       "- [x] **Hyprland daily-driver hardening:**")
+        for prefix in pt_prefixes:
+            bullet = next((line for line in self.pt.splitlines() if line.startswith(prefix)), None)
+            self.assertIsNotNone(bullet, prefix)
+            self.assertTrue(bullet.endswith("*(concluído em `main`)*"), bullet)
+        for prefix in en_prefixes:
+            bullet = next((line for line in self.en.splitlines() if line.startswith(prefix)), None)
+            self.assertIsNotNone(bullet, prefix)
+            self.assertTrue(bullet.endswith("*(completed on `main`)*"), bullet)
+        for marker in (
+            "- [x] Automatizar testes de regressão em CI (GitHub Actions rodando `contrato --puro`, checagens de script e validação do instalador). *(concluído em `main`)*",
+            "- [ ] Ampliar o convidado isolado para cobrir `Windows 8.1 Revamped`, atalhos personalizados e apps padrões, e verificar atualizações e estabilidade em Hyprland, Niri e MangoWC.",
+        ):
+            self.assertIn(marker, self.pt)
+        for marker in (
+            "- [x] Automate regression tests in CI (GitHub Actions running `contrato --puro`, script syntax checks and installer validation). *(completed on `main`)*",
+            "- [ ] Extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps, and verify updates and stability across Hyprland, Niri and MangoWC.",
+        ):
+            self.assertIn(marker, self.en)
+        workflow = ROOT / ".github" / "workflows" / "ci.yml"
+        self.assertTrue(workflow.is_file())
+        text = workflow.read_text(encoding="utf-8")
+        for marker in ("contrato --puro", "permissions:", "bash -n", "installer-matrix"):
+            self.assertIn(marker, text)
+
 
 if __name__ == "__main__":
     unittest.main()

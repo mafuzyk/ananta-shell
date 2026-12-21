@@ -32,7 +32,7 @@ Item {
     readonly property string title: I18n.t(Catalog.entry(section,visual.name).label)
     readonly property bool compositorPage: theme.compositorPage
     readonly property bool jayPage: compositorPage
-    readonly property bool interacting: !!body.collection?.editing || sidebar.interacting || !!body.tuningPage?.interacting || !!overlay || !!dialog
+    readonly property bool interacting: !!body.collection?.editing || sidebar.interacting || !!body.tuningPage?.interacting || !!body.compositorPageItem?.interacting || !!overlay || !!dialog
     readonly property bool keysEnabled: visible && enabled && !host.tools.page &&
         !host.tools.recording && !host.folderDialog && !overlay && !dialog
     readonly property real availW: move.availableWidth
@@ -124,6 +124,7 @@ Item {
         else if (dialog) dialog=""
         else if (sidebar.interacting) sidebar.clear()
         else if (body.tuningPage?.interacting) body.tuningPage.cancelInput()
+        else if (body.compositorPageItem?.interacting) body.compositorPageItem.cancelInput()
         else if (body.collection?.editing) body.collection.cancelInput()
         else close(false)
     }
@@ -135,7 +136,7 @@ Item {
     Shortcut {enabled:view.keysEnabled && !sidebar.interacting;sequence:"Alt+Left";onActivated:view.travel(true)}
     Shortcut {enabled:view.keysEnabled && !sidebar.interacting;sequence:"Alt+Right";onActivated:view.travel(false)}
     Shortcut {
-        enabled:view.keysEnabled && (sidebar.interacting || !!body.tuningPage?.filterPending)
+        enabled:view.keysEnabled && (sidebar.interacting || !!body.tuningPage?.filterPending || !!body.compositorPageItem?.interacting)
         sequence:"Esc"
         onActivated:view.finishOverlay()
     }

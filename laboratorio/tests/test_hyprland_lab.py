@@ -188,7 +188,10 @@ class HyprlandLab(unittest.TestCase):
                 patch.object(sys,"argv",["test","contrato","--puro"]):
             entry.main()
         calls=[call.args[0] for call in run.call_args_list]
-        self.assertEqual(calls,[list(command) for command in entry.commands("contrato")])
+        self.assertEqual(calls,[list(command) for command in entry.commands("contrato", pure=True)])
+        isolated=[list(command) for command in entry.commands("contrato")]
+        self.assertEqual(isolated[0][0],"/usr/bin/python3")
+        self.assertEqual(isolated[1][0],"/usr/bin/node")
         for argv in calls:
             self.assertNotIn("/usr/bin/systemd-run",argv)
         self.assertEqual(run.call_args_list[0].kwargs["cwd"],entry.LAB)

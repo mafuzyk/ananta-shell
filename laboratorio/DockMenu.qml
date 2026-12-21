@@ -26,6 +26,12 @@ PanelWindow {
     readonly property int inset: Math.max(actions.prefs.spaceAt(actions.edge,actions.output),
         (vertical ? actions.origin?.Window.window?.width : actions.origin?.Window.window?.height) || 0) + 7
     property bool picking:false
+    function handleEscape(): void {
+        if (popup.picking) {
+            if (search.text) search.clear()
+            else { popup.picking = false; card.forceActiveFocus() }
+        } else actions.close()
+    }
     MouseArea {
         anchors.fill:parent
         acceptedButtons:Qt.AllButtons
@@ -76,7 +82,7 @@ PanelWindow {
             popup.vertical ? popup.center.y-height/2 : (actions.edge==="top" ? popup.inset : popup.height-popup.inset-height))))
         radius:14;color:popup.bg;border.color:Qt.alpha(popup.ink,.17)
         focus:true
-        Keys.onEscapePressed:actions.close()
+        Keys.onEscapePressed:popup.handleEscape()
         MouseArea { anchors.fill:parent;acceptedButtons:Qt.AllButtons }
         Column {
             id:content
@@ -124,12 +130,13 @@ PanelWindow {
                 Keys.onUpPressed:apps.decrementCurrentIndex()
                 onTextChanged:apps.currentIndex=0
                 onAccepted:if (apps.currentItem) actions.change(apps.currentItem.modelData,true)
+                Keys.onEscapePressed:popup.handleEscape()
             }
             ListView {
                 id:apps
                 HoverHandler { id:appHover }
                 visible:popup.picking
-                width:card.width-12;height:Math.min(273,popup.height-116,Math.max(1,count)*39)
+                width:card.width-12;height:Math.max(39,Math.min(273,Math.max(39,popup.height-116),Math.max(1,count)*39))
                 clip:true
                 model:{
                     if (!popup.picking) return []

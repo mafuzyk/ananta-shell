@@ -333,6 +333,7 @@ Item {
     }
     readonly property bool editingLook: (!themed && page==="looks" && !!appearance.operation)
         || !!tuning.item?.interacting || !!otherSettings.item?.interacting
+        || (!themed && page === "hyprland" && !!hyprEditor.item?.searchInteracting)
     readonly property string section: themed ? (otherSettings.item?.current || page) : page
     readonly property var preferenceIcons: Object.keys(Catalog.entries).map(id=>Catalog.entry(id,"breeze").icon)
     function selectPage(next: string): void {
@@ -810,6 +811,12 @@ Item {
         showSettings(value ? "jay" : "colors")
     }
     function settings(): var { return jayEditor }
+    Shortcut {
+        enabled: !ui.themed && ui.page === "hyprland" && ui.model.expanded && !ui.model.folderDialog &&
+            !ui.model.tools.page && !ui.model.tools.recording && !!hyprEditor.item?.searchInteracting
+        sequence: "Esc"
+        onActivated: hyprEditor.item.clearSearch()
+    }
     Loader {
         id:otherSettings
         anchors.fill:parent

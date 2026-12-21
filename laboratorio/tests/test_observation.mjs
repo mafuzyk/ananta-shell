@@ -172,3 +172,82 @@ test("fractional scale is connected to one verified logical output, never just a
         assert.equal(obs.scaledOutputs([a],hints)[0],a)
     }
 })
+
+test("fractional scales accept genuine non-divisible monitor geometries",()=>{
+    const geometries=[[1366,768],[1920,1080],[2560,1440],[3000,2000]]
+    const scales=[1.25,1.5,1.75,2.25,2.5,3.0]
+    for (const [width,height] of geometries) for (const scale of scales) {
+        const output={id:"out",name:"monitor",x:0,y:0,
+            width:Math.round(width/scale),height:Math.round(height/scale),scale:1}
+        const hint={name:"monitor",x:0,y:0,width,height,scale}
+        const [projected]=obs.scaledOutputs([output],[hint])
+        assert.equal(projected.scale,scale,`${width}x${height} @ ${scale}`)
+        assert.equal(projected.width,output.width)
+    }
+    const output={id:"out",name:"monitor",x:0,y:0,width:1536,height:864,scale:1}
+    const bad={name:"monitor",x:0,y:0,width:1918,height:1080,scale:1.25}
+    assert.equal(obs.scaledOutputs([output],[bad])[0],output)
+})
+
+test("focusedOutputId reads the focused secondary workspace and falls back to the active window",()=>{
+    const reader=fresh(), source=native()
+    source.focusedWorkspace=source.two
+    const snap=obs.checked(ctx,reader.project(ctx,source))
+    assert.equal(obs.focusedOutputId(snap),"right")
+
+    const ready={phase:"ready",outputs:[{id:"left"},{id:"right"}],
+        spaces:[{id:"s1",focused:true,outputIds:["right"]}],windows:[]}
+    assert.equal(obs.focusedOutputId(ready),"right")
+    // Focused workspace on the secondary monitor with no windows mapped.
+    assert.equal(obs.focusedOutputId({...ready,spaces:[{id:"s2",focused:true,outputIds:["right"]}],windows:[]}),"right")
+    // A special workspace without an output falls back to the active window's output.
+    assert.equal(obs.focusedOutputId({...ready,
+        spaces:[{id:"special:1",focused:true,outputIds:[]}],
+        windows:[{id:"w1",active:true,outputIds:["left"]}]}),"left")
+    // Unknown outputs are ignored in both spaces and windows.
+    assert.equal(obs.focusedOutputId({...ready,
+        spaces:[{id:"s3",focused:true,outputIds:["ghost"]}],
+        windows:[{id:"w2",active:true,outputIds:["ghost"]}]}),"")
+    assert.equal(obs.focusedOutputId({...ready,
+        spaces:[{id:"s4",focused:true,outputIds:["ghost"]}],
+        windows:[{id:"w3",active:true,outputIds:["right"]}]}),"right")
+    // Multiple outputs or an inactive window do not identify one screen.
+    assert.equal(obs.focusedOutputId({...ready,
+        spaces:[{id:"s5",focused:true,outputIds:["left","right"]}],
+        windows:[{id:"w4",active:false,outputIds:["right"]}]}),"")
+    for (const snapshot of [null,undefined,{...ready,phase:"starting"},{...ready,phase:"detached"},
+        {...ready,outputs:[]},{...ready,spaces:null,windows:null}])
+        assert.equal(obs.focusedOutputId(snapshot),"")
+})
+
+test("selectScreen prefers live preferred, focused, fallback and then the first display",()=>{
+    const left={name:"left"}, right={name:"right"}, displays=[left,right]
+    assert.equal(obs.selectScreen(null,left,"left",left),null)
+    assert.equal(obs.selectScreen([],left,"left",left),null)
+    assert.equal(obs.selectScreen(displays,right,"left",left),right)
+    assert.equal(obs.selectScreen(displays,{name:"right"},"left",left),right)
+    // A disconnected preferred screen yields to the focused live output.
+    assert.equal(obs.selectScreen(displays,{name:"gone"},"right",left),right)
+    // A disconnected focused id yields to a live fallback, then the first display.
+    assert.equal(obs.selectScreen(displays,{name:"gone"},"ghost",{name:"left"}),left)
+    assert.equal(obs.selectScreen(displays,{name:"gone"},"ghost",{name:"gone"}),left)
+    assert.equal(obs.selectScreen(displays,{name:""},"",{name:""}),left)
+    assert.equal(obs.selectScreen(displays,null,"",null),left)
+})
+
+test("session, shell and desktop tools propagate focused outputs and prune unplugged screens",()=>{
+    const read = file => readFileSync(new URL("../"+file,import.meta.url),"utf8")
+    const session=read("SessionContext.qml")
+    assert.match(session,/readonly property string focusedOutputId:[\s\S]*?Observation\.focusedOutputId\(snapshot\)/)
+    const shell=read("shell.qml")
+    assert.match(shell,/readonly property var focusedOutput:[\s\S]*?observation\.focusedOutputId[\s\S]*?displays\.find\(/)
+    assert.match(shell,/screen:\s*desktop\.active\?\.screens\[0\]\s*\|\|\s*root\.focusedOutput\s*\|\|\s*desktop\.output\s*\|\|\s*root\.output\s*\|\|\s*Quickshell\.screens\[0\]/)
+    assert.match(shell,/screen:\s*\(desktop\.output && root\.displays\.includes\(desktop\.output\) \? desktop\.output : null\)\s*\|\|\s*root\.focusedOutput\s*\|\|\s*root\.output\s*\|\|\s*Quickshell\.screens\[0\]/)
+    const tools=read("DesktopTools.qml")
+    assert.match(tools,/readonly property var liveOutput:[\s\S]*?host\.displays\.includes\(output\)[\s\S]*?host\.focusedOutput/)
+    assert.match(tools,/target: controller\.host\s*\n\s*function onDisplaysChanged\(\): void \{[\s\S]*?controller\.output && !controller\.host\.displays\.includes\(controller\.output\)[\s\S]*?controller\.output = controller\.host\.focusedOutput \|\| controller\.host\.displays\[0\] \|\| null/)
+    assert.match(tools,/output = \(pointer\?preferredOutput:null\) \|\| active\?\.screens\[0\] \|\| host\.focusedOutput \|\| host\.output \|\| Quickshell\.screens\[0\]/)
+    assert.match(tools,/if \(!pointer && !page && !host\.expanded\) output = active\?\.screens\[0\] \|\| host\.focusedOutput \|\| host\.output \|\| Quickshell\.screens\[0\]/)
+    assert.match(tools,/function painel\(\): void \{[\s\S]*?controller\.active\?\.screens\[0\] \|\| controller\.host\.focusedOutput \|\| controller\.host\.output \|\| Quickshell\.screens\[0\]/)
+    assert.equal((tools.match(/screen:\s*controller\.liveOutput/g)||[]).length,2)
+})

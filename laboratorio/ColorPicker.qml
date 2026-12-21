@@ -18,9 +18,9 @@ Controls.Popup {
     readonly property color rimColor:Qt.alpha(picker.theme.ink,lightSurface?0.18:0.24)
     signal accepted(color result)
     anchors.centerIn:parent
-    width:Math.min(480,(parent?.width || 504)-24)
-    height:Math.min(468,(parent?.height || 492)-24)
-    padding:21
+    width:Math.max(296,Math.min(480,(parent?.width || 504)-24))
+    height:Math.max(320,Math.min(468,(parent?.height || 492)-24))
+    padding:width < 380 ? 14 : 21
     modal:true;focus:true
     closePolicy:Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
     function setColor(c:color):void {
@@ -35,13 +35,18 @@ Controls.Popup {
         picker.accepted(hex.text.toLowerCase())
         close()
     }
-    onOpened:setColor(selectedColor)
+    onOpened:{
+        setColor(selectedColor)
+        Qt.callLater(() => hex.forceActiveFocus(Qt.TabFocusReason))
+    }
     background:Rectangle {radius:28;color:picker.surface;border.width:1;border.color:picker.rimColor}
     contentItem:Item {
         DeskLabel {x:2;theme:picker.theme;size:21;weight:620;text:picker.title;width:parent.width-48}
         DeskButton {anchors.right:parent.right;y:-6;title:I18n.t("Fechar");glyph:"close";theme:picker.theme;onClicked:picker.close()}
         Rectangle {
-            id:field;x:0;y:48;width:parent.width;height:Math.max(110,parent.height-243);radius:18
+            id:field;x:0;width:parent.width;radius:18
+            anchors.top:parent.top;anchors.topMargin:48
+            anchors.bottom:rainbow.top;anchors.bottomMargin:9
             gradient:Gradient {
                 orientation:Gradient.Horizontal
                 GradientStop {position:0;color:"white"}
@@ -72,7 +77,7 @@ Controls.Popup {
             }
         }
         Controls.Slider {
-            id:rainbow;y:field.y+field.height+9;width:parent.width;height:40
+            id:rainbow;anchors.bottom:swatchRow.top;anchors.bottomMargin:9;width:parent.width;height:footerRow.stacked ? 34 : 40
             value:picker.hue;from:0;to:1
             Accessible.name:I18n.t("Matiz")
             onMoved:{picker.hue=value;picker.sync()}
@@ -96,13 +101,13 @@ Controls.Popup {
             }
         }
         Row {
-            y:rainbow.y+49;width:parent.width;spacing:9
+            id:swatchRow;anchors.bottom:footerRow.top;anchors.bottomMargin:9;width:parent.width;spacing:width < 320 ? 5 : 9
             Repeater {
                 model:["primary","secondary","tertiary","primary_container","surface","on_surface","surface_container_highest","source_color"]
                 Controls.AbstractButton {
                     id:tone
                     required property string modelData
-                    width:Math.max(28,(parent.width-63)/8);height:42
+                    width:Math.max(16,Math.floor((swatchRow.width-7*swatchRow.spacing)/8));height:footerRow.stacked ? 32 : 42
                     Accessible.name:picker.theme.colors[modelData]
                     background:Rectangle {
                         color:picker.theme.colors[tone.modelData];radius:15;border.color:tone.visualFocus?picker.theme.ink:picker.rimColor;border.width:tone.visualFocus?2:1
@@ -111,15 +116,21 @@ Controls.Popup {
                 }
             }
         }
-        Row {
-            x:0;anchors.bottom:parent.bottom;width:parent.width;spacing:8
+        Flow {
+            id:footerRow;x:0;anchors.bottom:parent.bottom;width:parent.width;spacing:8
+            readonly property bool stacked:width < 368
+            readonly property int rowHeight:stacked ? 38 : (parent.height < 360 ? 40 : 49)
             Rectangle {
-                width:56;height:49;radius:14;color:picker.current
+                id:swatchBox
+                width:footerRow.stacked ? 48 : 56;height:footerRow.rowHeight;radius:14;color:picker.current
                 border.width:1;border.color:picker.rimColor
                 Rectangle {width:16;height:parent.height;radius:parent.radius;topRightRadius:0;bottomRightRadius:0;color:picker.selectedColor}
             }
             Controls.TextField {
-                id:hex;width:Math.max(96,parent.width-313);height:49
+                id:hex
+                width:footerRow.stacked ? Math.max(82,footerRow.width-swatchBox.width-footerRow.spacing)
+                                        : Math.max(92,footerRow.width-swatchBox.width-cancelBtn.width-chooseBtn.width-3*footerRow.spacing)
+                height:footerRow.rowHeight
                 font.family:"monospace";font.pixelSize:17;color:picker.theme.ink
                 selectByMouse:true;maximumLength:7;horizontalAlignment:Text.AlignHCenter
                 validator:RegularExpressionValidator {regularExpression:/^#[a-fA-F0-9]{6}$/}
@@ -128,8 +139,22 @@ Controls.Popup {
                 onTextEdited:if(acceptableInput) picker.setColor(text)
                 onAccepted:picker.apply()
             }
-            DeskButton {theme:picker.theme;text:I18n.t("Cancelar");title:text;width:109;height:49;onClicked:picker.close()}
-            DeskButton {theme:picker.theme;text:I18n.t("Escolher");title:text;primary:true;width:124;height:49;enabled:hex.acceptableInput;onClicked:picker.apply()}
+            DeskButton {
+                id:cancelBtn
+                theme:picker.theme;text:I18n.t("Cancelar");title:text
+                width:footerRow.stacked ? Math.floor((footerRow.width-footerRow.spacing)/2)
+                                        : Math.min(109,Math.max(84,Math.floor((footerRow.width-196)/2)))
+                height:footerRow.rowHeight
+                onClicked:picker.close()
+            }
+            DeskButton {
+                id:chooseBtn
+                theme:picker.theme;text:I18n.t("Escolher");title:text;primary:true
+                width:footerRow.stacked ? footerRow.width-cancelBtn.width-footerRow.spacing
+                                        : Math.min(124,Math.max(92,Math.floor((footerRow.width-176)/2)))
+                height:footerRow.rowHeight
+                enabled:hex.acceptableInput;onClicked:picker.apply()
+            }
         }
     }
 }

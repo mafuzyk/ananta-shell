@@ -128,12 +128,12 @@ Controls.Popup {
     }
 
     anchors.centerIn: parent
-    width: Math.min(620, (parent?.width || 644) - 24)
-    height: Math.min(556, (parent?.height || 580) - 24)
+    width: Math.max(300, Math.min(620, (parent?.width || 644) - 24))
+    height: Math.max(320, Math.min(556, (parent?.height || 580) - 24))
     padding: 20
     modal: true
     focus: true
-    closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
+    closePolicy: recording ? Controls.Popup.CloseOnPressOutside : (Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside)
 
     onOpened: {
         errorText = ""
@@ -152,6 +152,7 @@ Controls.Popup {
             nameField.text = ""
         }
         searchField.text = ""
+        Qt.callLater(() => (editingItem ? nameField : searchField).forceActiveFocus(Qt.TabFocusReason))
     }
     onClosed: {
         recording = false
@@ -164,6 +165,7 @@ Controls.Popup {
         event.accepted = true
         if (event.key === Qt.Key_Escape && !event.modifiers) {
             recording = false
+            captureBtn.forceActiveFocus(Qt.TabFocusReason)
             return
         }
         if (event.isAutoRepeat || [Qt.Key_Shift, Qt.Key_Alt, Qt.Key_Control, Qt.Key_Meta, Qt.Key_Super_L, Qt.Key_Super_R].includes(event.key))
@@ -358,10 +360,24 @@ Controls.Popup {
             }
         }
 
+        Flickable {
+            id: middleFlick
+            anchors.top: header.bottom
+            anchors.topMargin: 10
+            anchors.bottom: footerRow.top
+            anchors.bottomMargin: 8
+            anchors.left: parent.left
+            anchors.right: parent.right
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            contentWidth: width
+            contentHeight: form.y + form.implicitHeight
+            Controls.ScrollBar.vertical: Controls.ScrollBar { policy: Controls.ScrollBar.AsNeeded; width: 6 }
+
         // Kind selector
         Row {
             id: kindRow
-            y: header.height + 10
+            y: 0
             width: parent.width
             spacing: 6
             Repeater {
@@ -422,7 +438,7 @@ Controls.Popup {
             id: listBox
             y: searchWrap.y + searchWrap.height + 8
             width: parent.width
-            height: Math.max(96, body.height - listBox.y - 216)
+            height: Math.max(84, middleFlick.height - listBox.y - form.implicitHeight - 10)
             radius: 12
             color: Qt.alpha(dlg.inkColor, dlg.isLight ? 0.04 : 0.05)
             border.width: 1
@@ -586,7 +602,8 @@ Controls.Popup {
             }
 
             // Quick pointer composer for modifiers + common keys
-            Row {
+            Flow {
+                id: composerFlow
                 width: parent.width
                 spacing: 5
                 Repeater {
@@ -594,7 +611,7 @@ Controls.Popup {
                     ActionBtn {
                         required property string modelData
                         height: 30
-                        implicitWidth: 66
+                        implicitWidth: Math.min(64, Math.max(48, Math.floor((composerFlow.width - 20) / 4)))
                         text: dlg.editor.keyLabel(modelData)
                         active: dlg.heldMods.includes(modelData)
                         onClicked: {
@@ -604,18 +621,12 @@ Controls.Popup {
                         }
                     }
                 }
-                Rectangle {
-                    width: 1
-                    height: 20
-                    color: dlg.rimColor
-                    anchors.verticalCenter: parent.verticalCenter
-                }
                 Repeater {
                     model: ["Return", "space", "Tab", "Print"]
                     ActionBtn {
                         required property string modelData
                         height: 30
-                        implicitWidth: 64
+                        implicitWidth: Math.min(64, Math.max(48, Math.floor((composerFlow.width - 20) / 4)))
                         text: dlg.editor.keyLabel(modelData)
                         onClicked: {
                             if (modelData === "Print" || dlg.heldMods.length)
@@ -638,9 +649,11 @@ Controls.Popup {
                 Accessible.role: Accessible.AlertMessage
             }
         }
+        }
 
         // Footer
         Row {
+            id: footerRow
             anchors.bottom: parent.bottom
             anchors.right: parent.right
             spacing: 8

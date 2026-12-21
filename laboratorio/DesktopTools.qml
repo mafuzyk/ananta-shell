@@ -150,6 +150,15 @@ Scope {
     }
     property bool pointerOpen: false
     property var output: null
+    readonly property var liveOutput: (output && host.displays.includes(output) ? output : null) ||
+        host.focusedOutput || host.output || Quickshell.screens[0]
+    Connections {
+        target: controller.host
+        function onDisplaysChanged(): void {
+            if (controller.output && !controller.host.displays.includes(controller.output))
+                controller.output = controller.host.focusedOutput || controller.host.displays[0] || null
+        }
+    }
     property var preferredOutput:null
     property string error: ""
     property int current: -1
@@ -272,7 +281,7 @@ Scope {
         glide.stop()
         if (!page && !(picker && host.expanded && output)) {
             before = active
-            output = (pointer?preferredOutput:null) || active?.screens[0] || host.output || Quickshell.screens[0]
+            output = (pointer?preferredOutput:null) || active?.screens[0] || host.focusedOutput || host.output || Quickshell.screens[0]
         }
         error = ""
         pointerOpen = pointer
@@ -387,7 +396,7 @@ Scope {
             theme.showSettings("lock")
             return
         }
-        if (!pointer && !page && !host.expanded) output = active?.screens[0] || host.output || Quickshell.screens[0]
+        if (!pointer && !page && !host.expanded) output = active?.screens[0] || host.focusedOutput || host.output || Quickshell.screens[0]
         if (key==="eyedropper") {capture.pickColor();return}
         if (key==="record-screen" || key==="capture" || key==="region") {
             if (page === "lock-preview" || host.folderDialog) return
@@ -591,7 +600,7 @@ Scope {
     // Remove it synchronously on Alt release. Only this empty-input dimmer
     // fades; no title, thumbnail, keyboard grab or activation timer survives.
     PanelWindow {
-        screen: controller.output || Quickshell.screens[0]
+        screen: controller.liveOutput
         visible: controller.host.displays.length > 0 && controller.switching && !controller.recording
         color: "transparent"
         anchors { top:true; bottom:true; left:true; right:true }
@@ -608,7 +617,7 @@ Scope {
     }
     PanelWindow {
         id: overlay
-        screen: controller.output || Quickshell.screens[0]
+        screen: controller.liveOutput
         visible: controller.host.displays.length > 0 && !!controller.presented && controller.closing !== "windows"
         color: "transparent"
         anchors { top:true; bottom:true; left:true; right:true }
@@ -808,7 +817,7 @@ Scope {
         function painel(): void {
             if (controller.recording) return
             if (controller.page) { controller.dismiss(); return }
-            if (!controller.host.expanded) controller.output=controller.active?.screens[0] || controller.host.output
+            if (!controller.host.expanded) controller.output=controller.active?.screens[0] || controller.host.focusedOutput || controller.host.output || Quickshell.screens[0]
             controller.host.expanded = !controller.host.expanded
             if (controller.host.expanded) controller.host.raisePanel()
         }

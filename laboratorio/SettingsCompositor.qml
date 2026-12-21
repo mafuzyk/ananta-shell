@@ -19,7 +19,12 @@ Item {
     readonly property bool showCustom: page.keys && editor.hyprland &&
         (editor.keyGroup === "Personalizados" || editor.keyGroup === "Todos")
     readonly property real margin: skin.pad
+    readonly property bool interacting: appsPage ? defaultAppsView.searchInteracting : (searchInput.activeFocus || !!searchInput.text)
 
+    function cancelInput(): void {
+        if (appsPage) defaultAppsView.clearSearch()
+        else { searchInput.text = ""; page.editor.query = ""; page.forceActiveFocus() }
+    }
     function revealField(): void {
         const i = editor.filtered.findIndex(f => f.id === view.highlight)
         if (i >= 0) list.positionViewAtIndex(i, ListView.Center)
@@ -83,7 +88,7 @@ Item {
                 Accessible.name: I18n.t("Pesquisar nesta seção")
                 text: page.editor.query
                 onTextChanged: if (page.editor.query !== text) { page.editor.query = text; page.resetScroll() }
-                Keys.onEscapePressed: { text = ""; page.editor.query = "" }
+                Keys.onEscapePressed: page.cancelInput()
             }
             Button {
                 id: clearBtn
@@ -169,6 +174,7 @@ Item {
 
     // Default Apps view
     HyprDefaultApps {
+        id: defaultAppsView
         visible: page.appsPage
         x: page.margin
         y: page.skin.mac ? 8 : 14

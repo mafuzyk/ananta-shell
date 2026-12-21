@@ -65,6 +65,7 @@ Scope {
         if (!adapter.item) return Observation.blank(backend,generation,"starting","loading")
         return Observation.checked(ctx,adapter.item.snapshot)
     }
+    readonly property string focusedOutputId: identityValid && snapshot.phase === "ready" ? Observation.focusedOutputId(snapshot) : ""
 
     // Separate, narrow capability. Do not grant editor or observer actions.
     // Workspace/window actions work on both Lua and standard Hyprland;

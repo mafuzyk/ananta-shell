@@ -5,6 +5,7 @@ import fcntl
 import os
 from pathlib import Path
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -42,13 +43,15 @@ def safety(reserve=0):
     return mem
 
 
-def commands(mode):
+def commands(mode, *, pure=False):
     if mode=="contrato":
-        yield [PY,"-B","-m","unittest","test_session_identity","test_hyprland_lab","test_hyprland_settings","test_hyprland_fields","test_keyboard_state","test_hyprland_workspace","test_hyprland_focus","test_hyprland_services","test_visual_undo","test_shell_profile",
+        py = sys.executable if pure else PY
+        node = (shutil.which("node") or "/usr/bin/node") if pure else "/usr/bin/node"
+        yield [py,"-B","-m","unittest","test_session_identity","test_hyprland_lab","test_hyprland_settings","test_hyprland_fields","test_keyboard_state","test_hyprland_workspace","test_hyprland_focus","test_hyprland_services","test_visual_undo","test_shell_profile",
                "test_session","test_readme_contract","test_utilities","test_capture_edit","test_clipboard","test_clip_session","test_calendar_events","test_screen_record","test_launcher_files","test_session_sound","test_power_actions","test_screenshot_formats","test_palette_export","test_share_code","test_updates","test_shell_update","test_icon_themes","test_forge_activity","test_local_video",
                "test_screenshot_freeze","test_daily_session","test_daily_install","test_display_light","test_binaries","test_hypr_guest_binaries","test_portable_fixture",
                "test_end4_presets","test_gallery","test_dependencies","test_user_install","test_session_services","test_installer","test_installer_terminal","test_export_preview","test_ananta_state","test_kde_theme_sync","test_default_apps"]
-        yield ["/usr/bin/node","--jitless","--max-old-space-size=48","--test","--test-concurrency=1",
+        yield [node,"--jitless","--max-old-space-size=48","--test","--test-concurrency=1",
                *map(str,sorted((LAB/"tests").glob("test_*.mjs")))]
     elif mode in STOCK:
         yield [PY,"-ISB","tests/validar_hyprland.py"]
@@ -79,7 +82,7 @@ def commands(mode):
 def run_pure():
     env = dict(os.environ, PYTHONPATH="tests", PYTHONDONTWRITEBYTECODE="1",
                LC_ALL="C.UTF-8", LANG="C.UTF-8")
-    for command in commands("contrato"):
+    for command in commands("contrato", pure=True):
         result = subprocess.run(command, cwd=LAB, env=env, stdin=subprocess.DEVNULL)
         if result.returncode:
             raise SystemExit(result.returncode)

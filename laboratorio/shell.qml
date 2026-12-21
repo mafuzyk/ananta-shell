@@ -123,6 +123,7 @@ ShellRoot {
     // Mapping even one layer against it disconnects the whole shell.
     readonly property var displays: Quickshell.screens.filter(s => s && s.width > 0 && s.height > 0 && !!s.name)
     readonly property var output: displays.find(s => s.name === window.screen?.name) || displays[0] || null
+    readonly property var focusedOutput: (observation.focusedOutputId && displays.find(s => s.name === observation.focusedOutputId)) || output
     readonly property var compositor: observation
     SessionContext {
         id: observation
@@ -682,7 +683,7 @@ ShellRoot {
     }
     PanelWindow {
         id: bannerOverlay
-        screen: desktop.active?.screens[0] || desktop.output || root.output || Quickshell.screens[0]
+        screen: desktop.active?.screens[0] || root.focusedOutput || desktop.output || root.output || Quickshell.screens[0]
         visible: root.desktopMode && root.displays.length > 0 && !!root.notices.banner
         anchors {
             top: !bannerToast.atBottom
@@ -714,7 +715,7 @@ ShellRoot {
     }
     PanelWindow {
         id: settingsOverlay
-        screen:desktop.output || root.output || Quickshell.screens[0]
+        screen: (desktop.output && root.displays.includes(desktop.output) ? desktop.output : null) || root.focusedOutput || root.output || Quickshell.screens[0]
         visible: root.desktopMode && root.displays.length > 0 && desktop.contentPage!=="menu" &&
             desktop.presented!=="annotate" && !(desktop.capturing && desktop.videoMode) &&
             (root.expanded || root.folderDialog)

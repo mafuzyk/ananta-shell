@@ -37,6 +37,11 @@ Item {
     property string pickingCategory: ""
     property string pickerQuery: ""
     property var pendingWrite: null
+    property Item returnFocus: null
+    readonly property bool pickerOpen: picker.visible
+    readonly property bool searchInteracting: searchInput.activeFocus || !!searchInput.text
+    function closePicker(): void { if (picker.visible) picker.close() }
+    function clearSearch(): void { searchInput.text = ""; root.query = ""; root.forceActiveFocus() }
 
     readonly property var categories: [
         { id: "terminal", label: "Terminal", glyph: "terminal", xdg: false, hint: "TerminalEmulator" },
@@ -112,6 +117,8 @@ Item {
     }
 
     Component.onCompleted: readXdg()
+    Component.onDestruction: if (editor && "pickingApp" in editor && picker.visible)
+        editor.pickingApp = false
 
     Process {
         id: xdgProc
@@ -215,7 +222,7 @@ Item {
         height: 36
 
         Rectangle {
-            width: Math.max(120, parent.width - xdgBtn.width - 8)
+            width: Math.max(60, parent.width - xdgBtn.width - 8)
             height: 36
             radius: 10
             color: root.chipColor
@@ -236,6 +243,7 @@ Item {
                 placeholderText: I18n.t("Filtrar categorias…")
                 Accessible.name: I18n.t("Filtrar categorias")
                 onTextChanged: root.query = text
+                Keys.onEscapePressed: root.clearSearch()
             }
         }
 
@@ -383,6 +391,7 @@ Item {
                     active: true
                     hint: row.modelData.label + " · " + I18n.t("Alterar")
                     onClicked: {
+                        root.returnFocus = root.Window.window?.activeFocusItem ?? null
                         root.pickingCategory = row.modelData.id
                         root.pickerQuery = ""
                         pickerSearch.text = ""
@@ -397,13 +406,20 @@ Item {
         id: picker
         parent: root.Controls.Overlay.overlay
         anchors.centerIn: parent
-        width: Math.min(480, (parent?.width || 504) - 24)
-        height: Math.min(470, (parent?.height || 494) - 24)
+        width: Math.max(280, Math.min(480, (parent?.width || 504) - 24))
+        height: Math.max(260, Math.min(470, (parent?.height || 494) - 24))
         padding: 18
         modal: true
         focus: true
-        closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
+        closePolicy: pickerSearch.text ? Controls.Popup.CloseOnPressOutside : (Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside)
         onOpened: pickerSearch.forceActiveFocus()
+        onVisibleChanged: if (root.editor && "pickingApp" in root.editor) root.editor.pickingApp = visible
+        onClosed: {
+            const target = root.returnFocus
+            root.returnFocus = null
+            if (target?.visible && target.enabled)
+                Qt.callLater(() => target.forceActiveFocus(Qt.TabFocusReason))
+        }
         background: Rectangle {
             radius: 20
             color: Looks.popupSurface(root.skin)
@@ -454,12 +470,18 @@ Item {
                     placeholderText: I18n.t("Pesquisar aplicativos…")
                     Accessible.name: I18n.t("Pesquisar aplicativos")
                     onTextChanged: root.pickerQuery = text
+                    Keys.onEscapePressed: event => {
+                        if (text) { text = ""; event.accepted = true }
+                        else { picker.close(); event.accepted = true }
+                    }
                 }
             }
             ListView {
-                y: pSearchWrap.y + pSearchWrap.height + 8
+                anchors.top: pSearchWrap.bottom
+                anchors.topMargin: 8
+                anchors.bottom: pFooter.top
+                anchors.bottomMargin: 8
                 width: parent.width
-                height: Math.max(80, parent.height - y - 46)
                 clip: true
                 spacing: 4
                 model: root.pickerApps
@@ -517,6 +539,7 @@ Item {
                 }
             }
             Row {
+                id: pFooter
                 anchors.bottom: parent.bottom
                 anchors.right: parent.right
                 spacing: 8

@@ -803,7 +803,7 @@ def validate(stack, instance, output, hypr, delta=False, video=False):
     def get(option):
         return json.loads(sp.check_output(["hyprctl","-j","getoption",option],timeout=3))
     require(get("general:layout")["str"]=="master" and get("input:kb_layout")["str"]=="br" and
-            get("input:kb_model")["str"]=="abnt2" and get("animations:enabled")["bool"] is True,
+            get("input:kb_variant")["str"]=="abnt2" and get("animations:enabled")["bool"] is True,
             "O compositor não aplicou todas as opções.")
     require([k["active_keymap"] for k in observe("devices")["keyboards"] if k["main"]][0].startswith("Portuguese"),
             "ABNT2 não chegou ao teclado virtual.")

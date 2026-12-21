@@ -9,6 +9,8 @@ SPECIAL = set(("Left Right Up Down space Return BackSpace Delete Tab Escape slas
                "XF86MonBrightnessDown XF86AudioRaiseVolume XF86AudioLowerVolume XF86AudioMute "
                "XF86AudioNext XF86AudioPrev").split())
 SPECIAL.update("F" + str(i) for i in range(1, 13))
+SPECIAL_NAMES = {name.lower(): name for name in SPECIAL}
+LOWER_KEYS = {"Left": "left", "Right": "right", "Up": "up", "Down": "down"}
 PREFIX = "Ananta · "
 HANDLE = "__ananta_keybinds_v1"
 CONFLICT = "Atalho em uso no Hyprland. Escolha outra combinação."
@@ -31,7 +33,8 @@ def combination(name, key):
             (not mods and not re.fullmatch(r"F(?:[1-9]|1[0-2])|Print|XF86\w+", last))):
         raise Problem(INVALID)
     words = [alt for mod, (alt, _) in MODS.items() if mod in mods]
-    label = " + ".join(words + [last.upper() if len(last) == 1 else last])
+    shown = LOWER_KEYS.get(last, last.upper() if len(last) == 1 else last)
+    label = " + ".join(words + [shown])
     return label, (sum(MODS[m][1] for m in mods), last.lower())
 
 
@@ -90,8 +93,9 @@ class Bindings:
             if key in ("Super_L", "Super_R") and row.get("release"):
                 val = key
             else:
+                named = SPECIAL_NAMES.get(key.lower(), key)
                 val = "-".join([m for m, (_, bit) in MODS.items() if mask & bit] +
-                               [key.lower() if len(key) == 1 else key])
+                               [key.lower() if len(key) == 1 else named])
             if combination(name, val)[1] != (mask, key.lower()):
                 raise Problem(CONFLICT)
             self.values[name] = val

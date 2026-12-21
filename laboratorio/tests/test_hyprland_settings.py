@@ -66,11 +66,32 @@ class Schema(unittest.TestCase):
     def test_keyboard_maps_and_original_model(self):
         s=snapshot()
         self.assertEqual(s.values["keyboard_layout"],"us")
-        self.assertIn('["input.kb_model"]="abnt2"',s.config({"keyboard_layout":"br"}))
+        br = s.config({"keyboard_layout":"br"})
+        self.assertIn('["input.kb_layout"]="br"',br)
+        self.assertIn('["input.kb_model"]="pc105"',br)
+        self.assertIn('["input.kb_variant"]="abnt2"',br)
         self.assertIn('["input.kb_variant"]="intl"',s.config({"keyboard_layout":"intl"}))
         self.assertIn('["input.kb_model"]="pc105"',s.config({"keyboard_layout":"us"},s.keyboard))
         with self.assertRaises(Problem):
             s.config({"keyboard_layout":"us"},["us","other",""])
+        br_snapshot = snapshot(RAW | {"input:kb_layout":"br","input:kb_model":"pc105","input:kb_variant":"abnt2"})
+        self.assertEqual(br_snapshot.values["keyboard_layout"],"br")
+
+    def test_lowercase_hyprland_arrow_rows_remain_editable(self):
+        rows=[dict(modmask=64,key=key,description=PREFIX+"focus_"+key)
+              for key in ("left","right","up","down")]
+        binds=Bindings(FIELDS,rows)
+        self.assertEqual(binds.values["focus_left"],"logo-Left")
+        cmd=binds.script({"focus_left":"logo-h"})
+        self.assertIn('hl.bind("SUPER + H",hl.dsp.focus({direction="left"})',cmd)
+        self.assertIn("__ananta_keybinds_v1.focus_left:remove()",cmd)
+
+    def test_color_picker_lowercases_before_hypr_validation(self):
+        root=ADAPTER.parents[1]
+        picker=(root/"ColorPicker.qml").read_text(encoding="utf-8")
+        settings=(root/"JaySettings.qml").read_text(encoding="utf-8")
+        self.assertIn("picker.accepted(hex.text.toLowerCase())",picker)
+        self.assertIn('String(result).slice(-7).toLowerCase()',settings)
 
     def test_monitor_is_unambiguous_and_origin_preserved(self):
         for pair in ([], [DISPLAY,DISPLAY], [DISPLAY | {"disabled":True}]):
@@ -421,11 +442,11 @@ class Editor(unittest.TestCase):
         if not script.startswith("hl.config("):
             return
         forward = '["input.kb_layout"]="br"' in script
-        model = "abnt2" if forward else "pc105"
         color = "654321" if forward else "012345"
-        self.assertIn('["input.kb_model"]="' + model + '"', script)
+        self.assertIn('["input.kb_model"]="pc105"', script)
+        self.assertIn('["input.kb_variant"]="' + ("abnt2" if forward else "") + '"', script)
         self.assertIn('{colors={"rgba(' + color + 'bf)","rgba(fedcbaff)"},angle=65}', script)
-        raw = RAW | {"input:kb_layout": "br", "input:kb_model": "abnt2",
+        raw = RAW | {"input:kb_layout": "br", "input:kb_model": "pc105", "input:kb_variant": "abnt2",
                      "general:col.active_border": "bf654321 fffedcba 65deg"} if forward else RAW
         peer.snap = snapshot(raw, [peer.snap.output])
 

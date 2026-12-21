@@ -26,7 +26,7 @@ Controls.Popup {
     function sync():void {hex.text=current.toString().toUpperCase()}
     function apply():void {
         if(!hex.acceptableInput) return
-        picker.accepted(hex.text)
+        picker.accepted(hex.text.toLowerCase())
         close()
     }
     onOpened:setColor(selectedColor)

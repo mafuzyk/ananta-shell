@@ -504,7 +504,7 @@ Item {
         parent: panel.Controls.Overlay.overlay
         onClosed: panel.colorField=null
         title: I18n.t(panel.colorField?.label) || I18n.t("Escolher cor")
-        onAccepted:result=>{if(panel.colorField) panel.change(panel.colorField.id,String(result).slice(-7),true)}
+        onAccepted:result=>{if(panel.colorField) panel.change(panel.colorField.id,String(result).slice(-7).toLowerCase(),true)}
     }
     Controls.Popup {
         id: record

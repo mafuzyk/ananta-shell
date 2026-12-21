@@ -12,7 +12,7 @@ GROUPS = json.loads(Path(__file__).with_name("settings.json").read_text())["grou
 FIELDS = {f["id"]: f for group in GROUPS for f in group["fields"]}
 DISPLAY = {"monitor_scale", "monitor_transform"}
 KEYBOARD = ("input:kb_layout", "input:kb_model", "input:kb_variant")
-KEYMAPS = {"br": ("br", "abnt2", ""), "us": ("us", "", ""),
+KEYMAPS = {"br": ("br", "pc105", "abnt2"), "us": ("us", "", ""),
            "pt": ("pt", "", ""), "intl": ("us", "", "intl")}
 INVALID = "Valor inválido para os ajustes do Hyprland."
 UNSUPPORTED = "Essa opção não está disponível neste Hyprland."

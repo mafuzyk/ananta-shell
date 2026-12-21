@@ -173,7 +173,7 @@ class Schema(unittest.TestCase):
             cmd=binds.script({key:"ctrl-a"})
             self.assertNotIn("exec",cmd)
             self.assertNotIn("hl.unbind",cmd)
-        self.assertIn("release=true",binds.script({"shell_launcher":"Super_L"}))
+        self.assertNotIn("release=true",binds.script({"shell_launcher":"Super_L"}))
 
 
 def border_after_script(script, field):

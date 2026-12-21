@@ -195,7 +195,7 @@ class Bindings:
                 continue
             if self.values[name] or row.get("keycode") or row.get("submap"):
                 raise Problem(CONFLICT)
-            if key in ("Super_L", "Super_R") and row.get("release"):
+            if name == "shell_launcher" and key in ("Super_L", "Super_R"):
                 val = key
             else:
                 named = SPECIAL_NAMES.get(key.lower(), key)
@@ -259,7 +259,7 @@ class Bindings:
                 raise Problem(CONFLICT)
             taken.add(token)
             if name in edits:
-                release = ",release=true" if value in ("Super_L", "Super_R") else ""
+                release = ""
                 options = '{description="' + PREFIX + name + '"' + release + '}'
                 additions.append(f'{handle}=hl.bind("{combo}",{dispatcher(self.fields[name])},{options})')
         added_ids = {item["id"] for item in custom_additions}

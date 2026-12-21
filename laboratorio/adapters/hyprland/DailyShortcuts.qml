@@ -19,6 +19,7 @@ Item {
     objectName: "daily-shortcuts"
 
     property var tools: null
+    property double lastTriggerAt: 0
 
     readonly property bool registered: Routes.registered(root.tools)
     // True only when every shortcut delegate exists and both IPC handlers are active.
@@ -27,6 +28,9 @@ Item {
         searchHandler.enabled && brightnessHandler.enabled
 
     function trigger(name: string): void {
+        const now = Date.now()
+        if (now - lastTriggerAt < 250) return
+        lastTriggerAt = now
         const result = Routes.trigger(root.tools, name)
         if (result && result.ok && result.defer === "emoji")
             Qt.callLater(function() { root.armEmoji(0) })

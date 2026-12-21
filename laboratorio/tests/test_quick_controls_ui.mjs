@@ -140,6 +140,8 @@ test("SystemControls avoids opacity fade on disabled toggle text and bright dark
         ["yaru-light", "#e5e5e6", "#262626", "#606061", "#e95420"],
         ["breeze-dark", "#232629", "#eff0f1", "#c2c2c9", "#3daee9"],
         ["breeze-light", "#fcfcfc", "#232629", "#565a60", "#3daee9"],
+        ["metro-dark", "#1d222b", "#f6f6f7", "#c2c2c9", "#4cc2ff"],
+        ["metro-light", "#f3f5f8", "#191a1d", "#565a60", "#0067c0"],
     ]
     for (const [name, plate, ink, soft, accent] of nativeThemes) {
         const dark = name.endsWith("-dark")
@@ -176,6 +178,39 @@ test("UtilityStrip and DeviceLinks stay legible across Material light/dark and a
             assert.ok(looks.contrastRatio(fg, fill) >= 4.5, `${p.name} link fg`)
         }
     }
+})
+
+test("Quick settings theme details preserve layout fit and legibility", () => {
+    assert.match(system, /radius:center\.ubuntu\?height\/2:chromePalette\.metro\?2:6/)
+    assert.match(system, /spacing:\(center\.controls\.sessionMenu \|\| center\.tools\.canLogout\)\?6:12/)
+    assert.ok(8 * 34 + 7 * 6 <= 330, "8 macOS footer buttons fit at spacing 6")
+    assert.ok(7 * 34 + 6 * 12 <= 330, "7 macOS footer buttons fit at spacing 12")
+    assert.match(system, /x:12;y:390\+center\.offset;width:330;height:53;radius:13;color:center\.plate\s*\n\s*border\.width:1;border\.color:chromePalette\.border/)
+
+    assert.match(system, /Word \{x:17;y:13;width:Math\.max\(0,plasmaActions\.x-24\);text:I18n\.t\("Controles rápidos"\)/)
+    assert.match(system, /Row \{\s*id:plasmaActions/)
+    assert.match(system, /bottomLeftRadius:chromePalette\.metro\?4:9;bottomRightRadius:chromePalette\.metro\?4:9/)
+    assert.match(system, /Word \{x:22;width:Math\.max\(0,fluentActions\.x-30\);[^}]*text:center\.tools\.host\.user/)
+    assert.match(system, /Row \{\s*id:fluentActions/)
+
+    assert.ok(system.includes('Controls.ToolTip.text:(entry?.title?entry.title+" · ":"")+stateText'))
+    assert.match(system, /on && center\.kde\?Looks\.fitAccent\(center\.ink,tileBg,4\.5\)/)
+    for (const accent of ["#000000", "#ffffff", "#4cc2ff", "#ffd700"]) {
+        const tileBg = tint("#1d222b", alpha(accent, 0.24))
+        const text = looks.fitAccent("#f6f6f7", tileBg, 4.5)
+        assert.ok(looks.contrastRatio(text, tileBg) >= 4.5, `kde active text vs ${accent}`)
+    }
+
+    assert.match(strip, /radius: skin\.material \? 7 : skin\.ubuntu \? 18 : skin\.mac \? 12 : skin\.metro \? 2 : 5/)
+    assert.match(strip, /x: 4; width: Math\.max\(0, parent\.width - 8\)/)
+    assert.match(links, /width:Math\.max\(0,parent\.width-26\)/)
+
+    assert.match(quick, /Label \{id:tileTitle;text:tile\.text;width:Math\.max\(0,tile\.width-60\)/)
+    assert.match(quick, /Label \{id:tileNote;text:tile\.note;width:Math\.max\(0,tile\.width-60\)/)
+    assert.match(quick, /Controls\.ToolTip\.visible:\(hovered \|\| visualFocus\) && \(tileTitle\.truncated \|\| tileNote\.truncated\)/)
+    assert.match(quick, /Controls\.ToolTip\.delay:500/)
+    assert.ok(quick.includes('Controls.ToolTip.text:tile.text + " · " + tile.note'))
+    assert.match(quick, /border\.color:surface\.metro\?Qt\.alpha\(surface\.link,\.38\):Qt\.alpha\(surface\.material\?quick\.ink:surface\.ui\.ink,\.17\)/)
 })
 
 test("No color property identifiers start with on + uppercase (QML signal handler collision)", () => {

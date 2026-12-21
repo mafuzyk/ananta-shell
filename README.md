@@ -211,8 +211,8 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
 
 ### 4. Theme details
 
-- [ ] Carry each theme’s layout and controls through the launcher, quick settings and notifications.
-- [ ] Check spacing, contrast and text fit in Material, KDE Plasma, Windows, macOS and Ubuntu, plus the official Windows 8.1 Revamped (Metro + Fluent) theme, in both light and dark modes.
+- [x] Carry each theme’s layout and controls through the launcher, quick settings and notifications. *(completed on `main`)*
+- [x] Check spacing, contrast and text fit in Material, KDE Plasma, Windows, macOS and Ubuntu, plus the official Windows 8.1 Revamped (Metro + Fluent) theme, in both light and dark modes. *(completed on `main`)*
 
 ### 5. Motion
 

@@ -47,7 +47,7 @@ Row {
             contentItem:Item {
                 Text {
                     id:textLabel
-                    x:8;width:parent.width-26;height:parent.height
+                    x:8;width:Math.max(0,parent.width-26);height:parent.height
                     text:key.modelData[2];font.family:skin.ui.family;font.pixelSize:skin.material?14:13
                     font.weight:550;minimumPixelSize:10;fontSizeMode:Text.HorizontalFit
                     elide:Text.ElideRight;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter

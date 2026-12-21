@@ -217,10 +217,13 @@ Item {
             Icon {x:16;anchors.verticalCenter:parent.verticalCenter;font.pixelSize:26;color:tile.fg;text:tile.symbol}
             Column {
                 x:49;anchors.verticalCenter:parent.verticalCenter;spacing:3
-                Label {text:tile.text;width:130;color:tile.fg;font.pixelSize:15;font.variableAxes:({"wght":650})}
-                Label {text:tile.note;width:130;color:tile.noteFg;font.pixelSize:13}
+                Label {id:tileTitle;text:tile.text;width:Math.max(0,tile.width-60);color:tile.fg;font.pixelSize:15;font.variableAxes:({"wght":650})}
+                Label {id:tileNote;text:tile.note;width:Math.max(0,tile.width-60);color:tile.noteFg;font.pixelSize:13}
             }
         }
+        Controls.ToolTip.visible:(hovered || visualFocus) && (tileTitle.truncated || tileNote.truncated)
+        Controls.ToolTip.delay:500
+        Controls.ToolTip.text:tile.text + " · " + tile.note
     }
     component Level: Item {
         id:level
@@ -354,7 +357,7 @@ Item {
         x:quick.panelX(width*scale)
         y:quick.panelY(height*scale)
         color:surface.material?quick.panelBg:surface.panelColor;radius:surface.material?Math.min(31,quick.theme.curve):surface.curve
-        border.width:1;border.color:Qt.alpha(surface.material?quick.ink:surface.ui.ink,.17)
+        border.width:1;border.color:surface.metro?Qt.alpha(surface.link,.38):Qt.alpha(surface.material?quick.ink:surface.ui.ink,.17)
         MouseArea {anchors.fill:parent}
         Loader {
             id:detailLoader

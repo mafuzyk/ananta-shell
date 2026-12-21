@@ -51,7 +51,7 @@ Rectangle {
     radius:s.cardRadius
     color:Qt.tint(s.paper, selected ? Qt.alpha(s.highlight,.095) : hover.containsMouse && (openable || canExpand) ? Qt.alpha(s.text,.038) : "transparent")
     border.width:selected?2:banner || s.win || s.mac || s.kde ? 1 : 0
-    border.color:selected?s.tint:s.lineColor
+    border.color:selected?s.tint:card.s.metro?Qt.alpha(card.s.tint,.28):s.lineColor
     Accessible.role:Accessible.ListItem
     Accessible.name: [sender, headline, description].filter(Boolean).join(". ")
     signal interact()
@@ -75,14 +75,14 @@ Rectangle {
         visible:!!card.message?.urgent && !card.s.mac
         anchors.left:parent.left;anchors.leftMargin:2
         anchors.verticalCenter:parent.verticalCenter
-        width:3;height:parent.height-2*card.pad;radius:2;color:card.mark
+        width:3;height:parent.height-2*card.pad;radius:card.s.metro?0:2;color:card.mark
     }
     Rectangle {
         id:icon
         x:card.pad
         y:card.s.mac && !card.choices.length?Math.round((parent.height-height)/2):card.topIcon?9:card.pad
         width:card.side;height:width
-        radius:card.s.material?height/2:width*.24
+        radius:card.s.material?height/2:card.s.metro?2:width*.24
         color:iconFile.status===Image.Ready?"transparent":Qt.alpha(card.mark,.13)
         Image {
             id:iconFile

@@ -21,7 +21,7 @@ SettingsStyle {
     readonly property color paper: material ? Qt.tint(
         materialDark && Looks.contrastRatio(theme.ink, materialCard) >= 4.5 ? materialCard : opaqueSurface,
         Qt.alpha(materialDark ? theme.accent : theme.ink, materialDark ? .066 : .045)) :
-        mac ? (dark?"#f6363638":"#f6fcfcfd") : dark ? (kde ? "#31363b" : "#343437") : "#ffffff"
+        mac ? (dark?"#f6363638":"#f6fcfcfd") : dark ? (metro ? "#1d222b" : kde ? "#31363b" : "#343437") : "#ffffff"
     readonly property color text: material ? Looks.fitAccent(theme.ink, paper, 7) : ink
     readonly property color hint: material ? Looks.fitAccent(Qt.tint(paper, theme.faint), paper, 5.5) : muted
     readonly property color highlight: material ? theme.accent : accent

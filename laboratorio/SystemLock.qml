@@ -19,7 +19,7 @@ Item {
     property real progress: first ? 0:1
     readonly property string family:mac?"Adwaita Sans":ubuntu?"Cantarell":"Noto Sans"
     readonly property int photoSize:mac?72:kde?120:win?152:128
-    readonly property color fieldBase:mac?"#67e9e9eb":win?"#deffffff":kde?"#f1fcfcfc":"#d3444447"
+    readonly property color fieldBase:mac?"#9c1d1f26":win?"#deffffff":kde?"#f1fcfcfc":"#d3444447"
     readonly property color fieldInk:mac || ubuntu ? "#ffffff":"#17212c"
     readonly property color ring:prefs.dynamicColors?lock.theme.accent:(mac?"#75ffffff":win?"#0078d4":kde?"#3daee9":"#e95420")
     readonly property alias login:slot

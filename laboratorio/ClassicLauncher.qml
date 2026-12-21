@@ -694,7 +694,10 @@ Item {
     }
     component LockPill: Controls.AbstractButton {
         id: lockPill
-        width: pillRow.implicitWidth + Math.round(22 * launcher.k)
+        readonly property real maxWidth: Math.max(60, launcher.innerW - Math.round(112 * launcher.k))
+        readonly property real horizontalPad: Math.round(22 * launcher.k)
+        readonly property real rowGap: Math.round(6 * launcher.k)
+        width: Math.min(lockGlyph.implicitWidth + rowGap + lockCopy.width + horizontalPad, maxWidth)
         height: Math.max(28, Math.round(32 * launcher.k))
         padding: 0
         hoverEnabled: true
@@ -709,27 +712,34 @@ Item {
             Behavior on color { ColorAnimation { duration:launcher.prefs.millis(110) } }
         }
         contentItem: Item {
-          Row {
-            id: pillRow
-            anchors.centerIn: parent
-            spacing: Math.round(6 * launcher.k)
-            Glyph {
-                text: launcher.tools.services.lockGlyph
-                size: Math.round(15 * launcher.k)
-                color: lockPill.hovered ? launcher.accentForeground : launcher.accentInk
+            clip: true
+            Row {
+                id: pillRow
+                anchors.centerIn: parent
+                spacing: lockPill.rowGap
+                Glyph {
+                    id: lockGlyph
+                    text: launcher.tools.services.lockGlyph
+                    size: Math.round(15 * launcher.k)
+                    color: lockPill.hovered ? launcher.accentForeground : launcher.accentInk
+                }
+                Copy {
+                    id: lockCopy
+                    width: Math.min(implicitWidth, Math.max(0, lockPill.maxWidth - lockPill.horizontalPad - lockGlyph.implicitWidth - lockPill.rowGap))
+                    text: launcher.tools.services.hasLock ? I18n.t("Bloquear") : I18n.t("Prévia")
+                    size: launcher.small
+                    weight: 600
+                    color: lockPill.hovered ? launcher.accentForeground : launcher.accentInk
+                }
             }
-            Copy {
-                text: launcher.tools.services.hasLock ? I18n.t("Bloquear") : I18n.t("Prévia")
-                size: launcher.small
-                weight: 600
-                color: lockPill.hovered ? launcher.accentForeground : launcher.accentInk
-            }
-          }
         }
     }
     component ProfileButton: Controls.AbstractButton {
         id: profile
-        width: profileRow.implicitWidth + Math.round(12 * launcher.k)
+        readonly property real maxWidth: Math.max(60, launcher.startInnerW - Math.round(48 * launcher.k))
+        readonly property real horizontalPad: Math.round(12 * launcher.k)
+        readonly property real rowGap: Math.round(8 * launcher.k)
+        width: Math.min(profileAvatar.side + rowGap + profileName.width + horizontalPad, maxWidth)
         height: Math.max(30, Math.round(34 * launcher.k))
         padding: 0
         hoverEnabled: true
@@ -738,26 +748,31 @@ Item {
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         Controls.ToolTip.visible: (hovered || activeFocus || visualFocus) && !pressed
         Controls.ToolTip.delay: 500
-        Controls.ToolTip.text: I18n.t("Ajustes")
+        Controls.ToolTip.text: profileName.truncated ? profileName.text : I18n.t("Ajustes")
         background: Rectangle {
             radius: Math.max(6, Math.round(8 * launcher.k))
             color: profile.hovered ? Qt.alpha(launcher.ink, .07) : "transparent"
             border.width: profile.activeFocus || profile.visualFocus ? 2 : 0
             border.color: launcher.accentInk
         }
-        contentItem: Row {
-            id: profileRow
-            anchors.centerIn: parent
-            spacing: Math.round(8 * launcher.k)
-            Avatar {
-                id: profileAvatar
-                side: Math.round(24 * launcher.k)
-            }
-            Copy {
-                height: profileAvatar.height
-                text: launcher.host?.user || ""
-                size: launcher.small + 1
-                weight: 560
+        contentItem: Item {
+            clip: true
+            Row {
+                id: profileRow
+                anchors.centerIn: parent
+                spacing: profile.rowGap
+                Avatar {
+                    id: profileAvatar
+                    side: Math.round(24 * launcher.k)
+                }
+                Copy {
+                    id: profileName
+                    height: profileAvatar.height
+                    width: Math.min(implicitWidth, Math.max(0, profile.maxWidth - profile.horizontalPad - profileAvatar.side - profile.rowGap))
+                    text: launcher.host?.user || ""
+                    size: launcher.small + 1
+                    weight: 560
+                }
             }
         }
     }
@@ -835,7 +850,7 @@ Item {
             Copy {
                 id: suggestionName
                 x: suggestionPlate.x + suggestionPlate.width + Math.round(8 * launcher.k)
-                width: parent.width - x - Math.round(8 * launcher.k)
+                width: Math.max(0, parent.width - x - Math.round(8 * launcher.k))
                 y: Math.max(Math.round(5 * launcher.k),
                     parent.height / 2 - height + Math.round(1 * launcher.k))
                 height: Math.round(15 * launcher.k)
@@ -846,7 +861,7 @@ Item {
             Copy {
                 id: suggestionDetail
                 x: suggestionPlate.x + suggestionPlate.width + Math.round(8 * launcher.k)
-                width: parent.width - x - Math.round(8 * launcher.k)
+                width: Math.max(0, parent.width - x - Math.round(8 * launcher.k))
                 y: parent.height / 2 + Math.round(3 * launcher.k)
                 height: Math.round(13 * launcher.k)
                 text: suggestion.modelData?.detail || ""
@@ -977,7 +992,7 @@ Item {
             }
             Copy {
                 x: headPhoto.width+12
-                width: launcher.railW-x
+                width: Math.max(0, launcher.railW - x)
                 text: launcher.host.user
                 size: launcher.body
                 weight: 630

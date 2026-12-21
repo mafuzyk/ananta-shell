@@ -42,7 +42,7 @@ Row {
             readonly property color textColor: Looks.fitAccent(strip.style.ink, fillColor, 4.5)
             readonly property color iconColor: skin.material ? Looks.fitAccent(strip.style.accent, fillColor, 4.5) : textColor
             background: Rectangle {
-                radius: skin.material ? 7 : skin.ubuntu ? 18 : skin.mac ? 12 : 5
+                radius: skin.material ? 7 : skin.ubuntu ? 18 : skin.mac ? 12 : skin.metro ? 2 : 5
                 topLeftRadius: skin.material && button.index === 0 ? 21 : radius
                 bottomLeftRadius: topLeftRadius
                 topRightRadius: skin.material && button.index === strip.shortcuts.length-1 ? 21 : radius
@@ -64,7 +64,7 @@ Row {
                     Accessible.ignored: true
                 }
                 Text {
-                    width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
+                    x: 4; width: Math.max(0, parent.width - 8); horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
                     text: ({"power-menu":I18n.t("Sessão"),capture:I18n.t("Capturar"),clipboard:I18n.t("Histórico"),display:I18n.t("Brilho e cor"),timer:I18n.t("Temporizador"),wellbeing:I18n.t("Bem-estar")})[button.modelData] || button.entry.name
                     minimumPixelSize:10;fontSizeMode:Text.HorizontalFit
                     font.family: strip.style.family; font.pixelSize: skin.material ? 13 : 12; font.weight: 550

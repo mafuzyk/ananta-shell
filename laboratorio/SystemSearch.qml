@@ -97,7 +97,7 @@ Item {
                 glyph:"search";color:search.placeholderColor;theme:search.theme;size:search.mac?30:skin.kde?20:23
             }
             Text {
-                x:skin.kde?42:57;height:parent.height;width:parent.width-x-19
+                x:skin.kde?42:57;height:parent.height;width:Math.max(0,parent.width-x-19)
                 font.family:search.theme.family;font.pixelSize:search.mac?25:skin.kde?15:skin.ubuntu?17:20
                 color:search.query?search.textColor:search.placeholderColor
                 text:search.query || (search.mac?I18n.t("Busca do Spotlight"):skin.kde?I18n.t("Pesquisar aplicativos e ações…"):
@@ -164,14 +164,14 @@ Item {
                     }
                     Text {
                         id:rowName
-                        x:search.compact?52:61;height:row.modelData.hint?parent.height*.6:parent.height;width:parent.width-x-14
+                        x:search.compact?52:61;height:row.modelData.hint?parent.height*.6:parent.height;width:Math.max(0,parent.width-x-14)
                         text:row.modelData.name;font.family:search.theme.family;font.pixelSize:search.compact?14:16
                         color:row.labelInk
                         textFormat:Text.PlainText;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight
                     }
                     Text {
                         id:rowHint
-                        x:search.compact?52:61;y:parent.height*.50;height:parent.height*.43;width:parent.width-x-14
+                        x:search.compact?52:61;y:parent.height*.50;height:parent.height*.43;width:Math.max(0,parent.width-x-14)
                         text:row.modelData.hint || "";font.family:search.theme.family;font.pixelSize:search.compact?11:12
                         color:row.hintInk
                         textFormat:Text.PlainText;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight

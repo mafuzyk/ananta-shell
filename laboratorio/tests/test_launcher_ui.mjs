@@ -849,3 +849,201 @@ test("LauncherGrid, Overview and wheel handlers honor pixelDelta, clamping and p
         wallpaper: [[-1, false], [1, false]],
     })
 })
+
+test("Metro AppBrowser carries square controls, compact actions, tooltips and legible papers", () => {
+    const source = files.AppBrowser
+    assert.match(source, /readonly property bool metro:\s*prefs\.lookId === "system:windows81"/)
+    assert.equal(evaluateBindings(source, ["metro"], {prefs: {lookId: "system:windows81"}}).metro, true)
+    assert.equal(evaluateBindings(source, ["metro"], {prefs: {lookId: "lilas"}}).metro, false)
+
+    const personalizeBlock = blockForId(source, "personalize")
+    assert.match(personalizeBlock,
+        /radius:\s*browser\.squareCurve \? browser\.subRadius : height \/ 2/)
+    assert.match(personalizeBlock,
+        /width:\s*personalizeLabel\.visible \? personalizeRow\.implicitWidth \+ Math\.round\(30 \* browser\.k\) : personalize\.height/)
+    const closeBlock = blockForId(source, "close")
+    assert.match(closeBlock,
+        /radius:\s*browser\.squareCurve \? browser\.subRadius : height \/ 2/)
+    const clearBlock = blockForId(source, "clear")
+    assert.match(clearBlock,
+        /radius:\s*browser\.squareCurve \? browser\.subRadius : width \/ 2/)
+    const bannerBlock = blockForId(source, "errorBanner")
+    assert.match(bannerBlock,
+        /radius:\s*browser\.squareCurve \? browser\.subRadius : Math\.round\(13 \* Math\.max\(\.9, browser\.k\)\)/)
+    const keycapBlock = blockFollowing(source, "component Keycap: Rectangle {")
+    assert.match(keycapBlock, /radius:\s*browser\.squareCurve \? 3 : Math\.round\(7 \* browser\.k\)/)
+    const rowBlock = blockFollowing(source, "component AppRow: Controls.AbstractButton {")
+    assert.match(rowBlock,
+        /radius:\s*browser\.squareCurve \? browser\.subRadius : Math\.round\(13 \* browser\.k\)/)
+    const favoriteKeyBlock = blockFollowing(source, "component FavoriteKey: Controls.AbstractButton {")
+    assert.match(favoriteKeyBlock, /Controls\.ToolTip\.visible:\s*hovered \|\| activeFocus/)
+    assert.match(favoriteKeyBlock, /Controls\.ToolTip\.delay:\s*500/)
+    assert.match(favoriteKeyBlock, /Controls\.ToolTip\.text:\s*modelData\.name/)
+
+    const panelBlock = blockForId(source, "panel")
+    assert.match(panelBlock,
+        /border\.color:\s*Qt\.alpha\(browser\.accentOnPaper, browser\.metro \? \.46 : browser\.prefs\.panelTone === "glass" \? \.42 : \.30\)/)
+    assert.match(panelBlock,
+        /width:\s*browser\.metro \? parent\.width : Math\.min\(parent\.width \* \.58, 560 \* browser\.k\)/)
+    assert.match(panelBlock, /radius:\s*browser\.metro \? 0 : height \/ 2/)
+    assert.match(panelBlock, /color:\s*browser\.metro \? browser\.accentOnPaper : "transparent"/)
+
+    const names = ["surface", "materialLight", "paper", "panelColor", "textColor", "mutedColor",
+        "accentOnPaper", "accentFill", "accentTextOnFill", "fieldColor", "fieldInk", "fieldHint",
+        "hoverColor", "chipColor", "keycapColor", "keycapInk", "hairline", "dangerColor", "errorBg", "errorInk"]
+    const metroTheme = mode => {
+        const p = looks.palette("metro", mode)
+        return {...p, ink: p.on_surface, faint: Qt.alpha(p.on_surface, .77), accent: p.primary,
+            accentText: p.on_primary, error: mode === "light" ? "#b11d32" : "#ffa2a4",
+            panelColor: p.surface, cardColor: p.surface, colors: p}
+    }
+    for (const mode of ["light", "dark"]) {
+        const c = evaluateBindings(source, names, {Looks: looks, Qt, theme: metroTheme(mode)})
+        const label = `metro ${mode}`
+        assert.equal(c.materialLight, mode === "light", `${label} surface tone`)
+        assert.equal(parse(c.paper).a, 1, `${label} paper must be opaque`)
+        atLeast(`${label} body`, c.textColor, c.paper, 7)
+        atLeast(`${label} secondary`, c.mutedColor, c.paper, 5.5)
+        atLeast(`${label} secondary hover`, c.mutedColor, c.hoverColor, 4.5)
+        atLeast(`${label} secondary chip`, c.mutedColor, c.chipColor, 4.5)
+        atLeast(`${label} accent`, c.accentOnPaper, c.paper, 5)
+        atLeast(`${label} selected label`, c.accentTextOnFill, c.accentFill, 5.5)
+        atLeast(`${label} field`, c.fieldInk, c.fieldColor, 7)
+        atLeast(`${label} placeholder`, c.fieldHint, c.fieldColor, 5.5)
+        atLeast(`${label} chip label`, c.textColor, c.chipColor, 4.5)
+        atLeast(`${label} hover label`, c.textColor, c.hoverColor, 4.5)
+        atLeast(`${label} keycap`, c.keycapInk, c.keycapColor, 5.5)
+        atLeast(`${label} error`, c.errorInk, c.errorBg, 5.5)
+        for (const [state, amount] of [["idle", 0], ["hover", .10], ["down", .18]]) {
+            const fill = amount ? Qt.tint(c.accentFill, Qt.alpha(c.accentTextOnFill, amount)) : c.accentFill
+            const fore = looks.fitAccent(metroTheme(mode).accentText, fill, 5)
+            atLeast(`${label} personalize focus ${state}`, fore, fill, 4.5)
+        }
+    }
+})
+
+test("ClassicLauncher caps profile and lock pills and guards narrow text widths", () => {
+    const cl = files.ClassicLauncher
+    assert.match(cl, /width:\s*Math\.max\(0, launcher\.railW - x\)/)
+    const suggestionWidths = cl.match(
+        /width:\s*Math\.max\(0, parent\.width - x - Math\.round\(8 \* launcher\.k\)\)/g) || []
+    assert.equal(suggestionWidths.length, 2, "suggestion name and detail widths are clamped")
+    const profileBlock = blockForId(cl, "profile")
+    assert.match(profileBlock,
+        /readonly property real maxWidth:\s*Math\.max\(60, launcher\.startInnerW - Math\.round\(48 \* launcher\.k\)\)/)
+    assert.match(profileBlock,
+        /width:\s*Math\.min\(profileAvatar\.side \+ rowGap \+ profileName\.width \+ horizontalPad, maxWidth\)/)
+    assert.doesNotMatch(profileBlock, /profileRow\.implicitWidth/)
+    assert.match(profileBlock, /contentItem:\s*Item \{\s*\n\s*clip:\s*true/)
+    assert.match(profileBlock, /id:\s*profileName/)
+    assert.match(profileBlock,
+        /width:\s*Math\.min\(implicitWidth, Math\.max\(0, profile\.maxWidth - profile\.horizontalPad - profileAvatar\.side - profile\.rowGap\)\)/)
+    assert.doesNotMatch(profileBlock, /profile\.width/)
+    assert.match(profileBlock, /Controls\.ToolTip\.visible:\s*\(hovered \|\| activeFocus \|\| visualFocus\) && !pressed/)
+    assert.match(profileBlock,
+        /Controls\.ToolTip\.text:\s*profileName\.truncated \? profileName\.text : I18n\.t\("Ajustes"\)/)
+
+    const lockBlock = blockForId(cl, "lockPill")
+    assert.match(lockBlock,
+        /readonly property real maxWidth:\s*Math\.max\(60, launcher\.innerW - Math\.round\(112 \* launcher\.k\)\)/)
+    assert.match(lockBlock,
+        /width:\s*Math\.min\(lockGlyph\.implicitWidth \+ rowGap \+ lockCopy\.width \+ horizontalPad, maxWidth\)/)
+    assert.doesNotMatch(lockBlock, /pillRow\.implicitWidth/)
+    assert.match(lockBlock, /contentItem:\s*Item \{\s*\n\s*clip:\s*true/)
+    assert.match(lockBlock, /id:\s*lockCopy/)
+    assert.match(lockBlock,
+        /width:\s*Math\.min\(implicitWidth, Math\.max\(0, lockPill\.maxWidth - lockPill\.horizontalPad - lockGlyph\.implicitWidth - lockPill\.rowGap\)\)/)
+    assert.doesNotMatch(lockBlock, /lockPill\.width/)
+
+    // Long labels on narrow panels keep content width <= button width <= maxWidth without cycles.
+    const profileCtx = evaluateBindings(profileBlock, ["maxWidth", "horizontalPad", "rowGap"], {
+        launcher: {startInnerW: 180, k: 1}
+    })
+    const avatarSide = 24
+    const profileNameW = Math.min(400, Math.max(0, profileCtx.maxWidth - profileCtx.horizontalPad - avatarSide - profileCtx.rowGap))
+    const profileBtnW = Math.min(avatarSide + profileCtx.rowGap + profileNameW + profileCtx.horizontalPad, profileCtx.maxWidth)
+    assert.ok(avatarSide + profileCtx.rowGap + profileNameW <= profileBtnW)
+    assert.ok(profileBtnW <= profileCtx.maxWidth)
+
+    const lockCtx = evaluateBindings(lockBlock, ["maxWidth", "horizontalPad", "rowGap"], {
+        launcher: {innerW: 200, k: 1}
+    })
+    const lockGlyphW = 15
+    const lockCopyW = Math.min(300, Math.max(0, lockCtx.maxWidth - lockCtx.horizontalPad - lockGlyphW - lockCtx.rowGap))
+    const lockBtnW = Math.min(lockGlyphW + lockCtx.rowGap + lockCopyW + lockCtx.horizontalPad, lockCtx.maxWidth)
+    assert.ok(lockGlyphW + lockCtx.rowGap + lockCopyW <= lockBtnW)
+    assert.ok(lockBtnW <= lockCtx.maxWidth)
+})
+
+test("Overview guards narrow search text and only shows app tooltips when labels truncate", () => {
+    const ov = files.Overview
+    assert.match(ov, /width:Math\.min\(implicitWidth,Math\.max\(20,search\.width-90\)\)/)
+    const appBlock = blockForId(ov, "app")
+    assert.match(appBlock, /Text \{\s*\n\s*id:appLabel/)
+    assert.match(appBlock,
+        /Controls\.ToolTip\.visible:hovered && \(!view\.prefs\.labels \|\| appLabel\.truncated\)/)
+    assert.doesNotMatch(ov, /Accessible\.name\.length>15/)
+})
+
+test("SystemSearch guards narrow text widths and keeps Metro contrast", () => {
+    const source = files.SystemSearch
+    assert.match(source, /width:Math\.max\(0,parent\.width-x-19\)/)
+    const rowWidths = source.match(/width:Math\.max\(0,parent\.width-x-14\)/g) || []
+    assert.equal(rowWidths.length, 2, "row name and hint widths are clamped")
+
+    const rootExpressions = propertyExpressions(source,
+        ["surface", "boxSurface", "textColor", "placeholderColor", "headingColor"])
+    const delegateStart = source.indexOf("delegate:Controls.AbstractButton {")
+    assert.notEqual(delegateStart, -1)
+    const delegateRegion = source.slice(delegateStart, source.indexOf("width:list.width", delegateStart))
+    const rowExpressions = {}
+    const propPattern = /readonly property (?:bool|color) (\w+):([\s\S]*?)(?=readonly property (?:bool|color) \w+:|$)/g
+    let match
+    while ((match = propPattern.exec(delegateRegion))) rowExpressions[match[1]] = match[2].trim()
+    for (const mode of ["light", "dark"]) {
+        const p = looks.palette("metro", mode)
+        const skin = {name: "fluent", dark: mode === "dark", mac: false, kde: false, win: true,
+            ubuntu: false, ink: p.on_surface, muted: p.secondary, accent: p.primary,
+            accentText: p.on_primary, bg: p.surface, cardColor: p.surface}
+        const label = `metro ${mode}`
+        const context = {Looks: looks, Qt, skin, search: {theme: {panelColor: skin.bg, cardColor: skin.cardColor}, mac: skin.mac}}
+        for (const name of ["surface", "boxSurface", "textColor", "placeholderColor", "headingColor"]) {
+            context[name] = runInNewContext(rootExpressions[name], context)
+            context.search[name] = context[name]
+        }
+        assert.equal(parse(context.surface).a, 1, `${label}: card surface opaque`)
+        assert.equal(parse(context.boxSurface).a, 1, `${label}: search box opaque`)
+        atLeast(`${label} query`, context.textColor, context.boxSurface, 7)
+        atLeast(`${label} placeholder`, context.placeholderColor, context.boxSurface, 5.5)
+        atLeast(`${label} heading`, context.headingColor, context.surface, 5.5)
+        for (const state of [{selected: false, hovered: false}, {selected: false, hovered: true},
+            {selected: true, hovered: false}, {selected: true, hovered: true}]) {
+            const rowContext = {...context, index: 0,
+                row: {hovered: state.hovered, activeFocus: false, visualFocus: false}}
+            rowContext.search = {...context.search, selected: state.selected ? 0 : 1}
+            rowContext.selected = state.selected
+            for (const name of ["selectedFill", "rowBg", "accentInk", "labelInk", "hintInk"]) {
+                rowContext[name] = runInNewContext(rowExpressions[name], rowContext)
+            }
+            const stateLabel = `${label} ${state.selected ? "selected" : state.hovered ? "hover" : "idle"}`
+            assert.equal(parse(rowContext.rowBg).a, 1, `${stateLabel}: row background opaque`)
+            atLeast(`${stateLabel} title`, rowContext.labelInk, rowContext.rowBg, 4.5)
+            atLeast(`${stateLabel} hint`, rowContext.hintInk, rowContext.rowBg, 4.5)
+            atLeast(`${stateLabel} accent/focus`, rowContext.accentInk, rowContext.rowBg, 4.5)
+        }
+    }
+})
+
+test("SystemLock password field ink stays legible over white and black wallpapers", () => {
+    const lock = read("SystemLock.qml")
+    const expressions = propertyExpressions(lock, ["fieldBase", "fieldInk"])
+    for (const skin of ["mac", "win", "kde", "ubuntu"]) {
+        const context = {mac: skin === "mac", win: skin === "win", kde: skin === "kde", ubuntu: skin === "ubuntu"}
+        const base = runInNewContext(expressions.fieldBase, context)
+        const ink = runInNewContext(expressions.fieldInk, context)
+        for (const wallpaper of ["#ffffff", "#000000"]) {
+            const field = Qt.tint(wallpaper, base)
+            atLeast(`${skin} field over ${wallpaper}`, ink, field, 4.5)
+        }
+    }
+})

@@ -211,8 +211,8 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
 
 ### 4. Detalhes dos temas
 
-- [ ] Levar a disposição e os controles de cada tema ao lançador, aos ajustes rápidos e às notificações.
-- [ ] Revisar espaçamento, contraste e encaixe dos textos nos modos claro e escuro de Material, KDE Plasma, Windows, macOS e Ubuntu, além do tema oficial Windows 8.1 Revamped (Metro + Fluent).
+- [x] Levar a disposição e os controles de cada tema ao lançador, aos ajustes rápidos e às notificações. *(concluído em `main`)*
+- [x] Revisar espaçamento, contraste e encaixe dos textos nos modos claro e escuro de Material, KDE Plasma, Windows, macOS e Ubuntu, além do tema oficial Windows 8.1 Revamped (Metro + Fluent). *(concluído em `main`)*
 
 ### 5. Animações
 

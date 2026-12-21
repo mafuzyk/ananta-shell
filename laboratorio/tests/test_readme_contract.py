@@ -126,5 +126,26 @@ class ReadmeContract(unittest.TestCase):
             self.assertIn(marker, text)
 
 
+    def test_phase4_themes_is_complete(self):
+        pt_prefixes = (
+            "- [x] Levar a disposição e os controles de cada tema",
+            "- [x] Revisar espaçamento, contraste e encaixe dos textos",
+        )
+        en_prefixes = (
+            "- [x] Carry each theme’s layout and controls",
+            "- [x] Check spacing, contrast and text fit",
+        )
+        for prefix in pt_prefixes:
+            bullet = next((line for line in self.pt.splitlines() if line.startswith(prefix)), None)
+            self.assertIsNotNone(bullet, prefix)
+            self.assertTrue(bullet.endswith("*(concluído em `main`)*"), bullet)
+        for prefix in en_prefixes:
+            bullet = next((line for line in self.en.splitlines() if line.startswith(prefix)), None)
+            self.assertIsNotNone(bullet, prefix)
+            self.assertTrue(bullet.endswith("*(completed on `main`)*"), bullet)
+        self.assertIn("### 4. Detalhes dos temas", self.pt)
+        self.assertIn("### 4. Theme details", self.en)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -54,7 +54,7 @@ Item {
         Controls.ToolTip.visible:(hovered || visualFocus) && !pressed
         Controls.ToolTip.delay:450
         background:Rectangle {
-            radius:center.ubuntu?height/2:6
+            radius:center.ubuntu?height/2:chromePalette.metro?2:6
             color:action.hovered?Qt.alpha(center.ink,.15):center.ubuntu || action.filled?center.plate:"transparent"
             border.width:action.visualFocus?2:0;border.color:center.focusColor
         }
@@ -98,7 +98,8 @@ Item {
         readonly property color tileBg:button.round?(button.hovered?Qt.tint(center.plate,center.tileHover):center.plate):
             button.on?(center.kde?Qt.tint(center.plate,Qt.alpha(center.primary,.24)):center.primary):
             button.hovered?Qt.tint(center.plate,center.tileHover):center.plate
-        readonly property color textColor:on && center.ubuntu?Looks.fitAccent(chromePalette.accentText,center.primary,4.5):
+        readonly property color textColor:on && center.kde?Looks.fitAccent(center.ink,tileBg,4.5):
+            on && center.ubuntu?Looks.fitAccent(chromePalette.accentText,center.primary,4.5):
             !button.enabled?Looks.fitAccent(center.soft,center.win?center.panel:tileBg,4.5):center.ink
         readonly property color noteColor:Looks.fitAccent(Qt.tint(tileBg,Qt.alpha(textColor,.83)),tileBg,4.5)
         readonly property color glyphColor:button.on && (center.win || center.mac)?Looks.fitAccent(chromePalette.accentText,center.primary,4.5):textColor
@@ -110,7 +111,7 @@ Item {
         Accessible.checked:on;Accessible.checkable:true
         onClicked:center.controls.toggle(number)
         Controls.ToolTip.visible:(hovered || visualFocus) && !pressed;Controls.ToolTip.delay:350
-        Controls.ToolTip.text:stateText
+        Controls.ToolTip.text:(entry?.title?entry.title+" · ":"")+stateText
         background:Item {
             Rectangle {
                 width:parent.width
@@ -139,15 +140,17 @@ Item {
                 }
             }
             Column {
-                x:center.win?0:icon.x+icon.width+(button.round?8:7)
+                x:center.win?3:icon.x+icon.width+(button.round?8:7)
                 y:center.win?52:(parent.height-height)/2
-                width:parent.width-x-(center.win?0:4)
+                width:center.win?Math.max(0,parent.width-6):parent.width-x-4
                 Word {
                     width:parent.width
                     text:button.toggleKey==="palette" && !center.kde ? I18n.t("Cores") : button.entry?.title||""
                     color:button.textColor
                     horizontalAlignment:center.win?Text.AlignHCenter:Text.AlignLeft
                     font.pixelSize:center.win?12:13
+                    fontSizeMode:center.win || center.mac?Text.HorizontalFit:Text.FixedSize
+                    minimumPixelSize:10
                 }
                 Word {
                     visible:!center.win && (center.kde || !button.enabled)
@@ -234,7 +237,7 @@ Item {
         y:center.controls.panelY(height*scale)
         radius:center.ubuntu?28:center.mac?19:chromePalette.metro?4:center.win?9:8
         color:center.panel
-        border.width:1;border.color:chromePalette.border
+        border.width:1;border.color:chromePalette.metro?Qt.alpha(center.primary,.36):chromePalette.border
         MouseArea {anchors.fill:parent}
         Loader {
             anchors.fill:parent
@@ -293,10 +296,12 @@ Item {
             Volume {x:21;y:240-center.micOffset;width:parent.width-42}
             Rectangle {
                 y:364+center.offset;width:parent.width;height:55
-                bottomLeftRadius:9;bottomRightRadius:9;color:Qt.alpha(center.ink,.052)
+                bottomLeftRadius:chromePalette.metro?4:9;bottomRightRadius:chromePalette.metro?4:9
+                color:Qt.alpha(center.ink,.052)
                 Rectangle {height:1;width:parent.width;color:Qt.alpha(center.ink,.08)}
-                Word { x:22;anchors.verticalCenter:parent.verticalCenter;text:center.tools.host.user }
+                Word {x:22;width:Math.max(0,fluentActions.x-30);anchors.verticalCenter:parent.verticalCenter;text:center.tools.host.user }
                 Row {
+                    id:fluentActions
                     anchors.right:parent.right;anchors.rightMargin:14;anchors.verticalCenter:parent.verticalCenter
                     spacing:6
                     Shortcut {commandId:"dashboard"}
@@ -311,8 +316,9 @@ Item {
     Component {
         id:plasma
         Item {
-            Word {x:17;y:13;text:I18n.t("Controles rápidos");font.pixelSize:18;font.weight:620}
+            Word {x:17;y:13;width:Math.max(0,plasmaActions.x-24);text:I18n.t("Controles rápidos");font.pixelSize:18;font.weight:620}
             Row {
+                id:plasmaActions
                 anchors.right:parent.right;anchors.rightMargin:10;y:8;spacing:4
                 ExitControl {}
                 Shortcut {commandId:"settings"}
@@ -367,8 +373,9 @@ Item {
             Volume {x:12;y:247;width:330;mic:true}
             Rectangle {
                 x:12;y:390+center.offset;width:330;height:53;radius:13;color:center.plate
+                border.width:1;border.color:chromePalette.border
                 Row {
-                    anchors.centerIn:parent;spacing:center.tools.canLogout?8:14
+                    anchors.centerIn:parent;spacing:(center.controls.sessionMenu || center.tools.canLogout)?6:12
                     ExitControl {}
                     Repeater {
                         model:["dashboard","now","wallpaper","keys","lock","settings","search"]

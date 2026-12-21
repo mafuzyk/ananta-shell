@@ -60,7 +60,7 @@ Item {
             visible:toast.setup.noticeShadow!==false
             anchors.fill: card
             radius: visual.cardRadius
-            blur: visual.mac ? 34 : 24
+            blur: visual.mac ? 34 : visual.metro ? 14 : 24
             offset: Qt.vector2d(0, 8)
             color: visual.material ? (visual.materialDark ? "#4a060812" : "#22060812") :
                 visual.mac ? (visual.dark ? "#4a080814" : "#28080814") :
@@ -79,7 +79,7 @@ Item {
             anchors.horizontalCenter:parent.horizontalCenter
             y:card.height-6
             width:Math.max(0,card.width-2*visual.cardRadius)
-            height:3;radius:2;color:Qt.alpha(card.mark,.15)
+            height:3;radius:visual.metro ? 0 : 2;color:Qt.alpha(card.mark,.15)
             Rectangle {
                 color:card.mark
                 height:parent.height;radius:parent.radius

@@ -63,6 +63,7 @@ Item {
         return Math.max(54, Math.min(150 * Math.max(1, k), (innerW - favGap * (n - 1)) / n))
     }
     readonly property bool squareCurve: prefs.panelCurve === "square"
+    readonly property bool metro: prefs.lookId === "system:windows81"
     readonly property real curve: squareCurve
         ? Math.max(4, Math.round(6 * Math.max(.85, Math.min(k, 1.6))))
         : Math.max(10, Math.round((prefs.panelCurve === "soft" ? 22 : 30)
@@ -402,7 +403,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.iconSide
                 height: width
-                radius: Math.round(13 * browser.k)
+                radius: browser.squareCurve ? browser.subRadius : Math.round(13 * browser.k)
                 color: row.active ? Qt.tint(browser.accentFill, Qt.alpha(browser.accentTextOnFill, .17))
                     : browser.chipColor
             }
@@ -463,6 +464,9 @@ Item {
         }
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         activeFocusOnTab: false
+        Controls.ToolTip.visible: hovered || activeFocus
+        Controls.ToolTip.delay: 500
+        Controls.ToolTip.text: modelData.name
         background: Rectangle {
             radius: browser.subRadius
             color: (key.active ? browser.accentFill
@@ -587,7 +591,7 @@ Item {
         implicitHeight: Math.max(21, Math.round(25 * browser.k))
         width: implicitWidth
         height: implicitHeight
-        radius: Math.round(7 * browser.k)
+        radius: browser.squareCurve ? 3 : Math.round(7 * browser.k)
         color: browser.keycapColor
         border.width: 1
         border.color: browser.hairline
@@ -646,7 +650,7 @@ Item {
             radius: browser.curve
             color: browser.panelColor
             border.width: 1
-            border.color: Qt.alpha(browser.accentOnPaper, browser.prefs.panelTone === "glass" ? .42 : .30)
+            border.color: Qt.alpha(browser.accentOnPaper, browser.metro ? .46 : browser.prefs.panelTone === "glass" ? .42 : .30)
 
             // Absorve cliques na área vazia do painel; o direito também fecha.
             MouseArea {
@@ -657,14 +661,15 @@ Item {
             Rectangle {
                 anchors.top: parent.top
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.min(parent.width * .58, 560 * browser.k)
+                width: browser.metro ? parent.width : Math.min(parent.width * .58, 560 * browser.k)
                 height: Math.max(1, Math.round(2 * browser.k))
-                radius: height / 2
+                radius: browser.metro ? 0 : height / 2
+                color: browser.metro ? browser.accentOnPaper : "transparent"
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0; color: "transparent" }
-                    GradientStop { position: .5; color: Qt.alpha(browser.accentOnPaper, .75) }
-                    GradientStop { position: 1; color: "transparent" }
+                    GradientStop { position: 0; color: browser.metro ? browser.accentOnPaper : "transparent" }
+                    GradientStop { position: .5; color: browser.metro ? browser.accentOnPaper : Qt.alpha(browser.accentOnPaper, .75) }
+                    GradientStop { position: 1; color: browser.metro ? browser.accentOnPaper : "transparent" }
                 }
             }
 
@@ -750,7 +755,7 @@ Item {
                         }
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         background: Rectangle {
-                            radius: width / 2
+                            radius: browser.squareCurve ? browser.subRadius : width / 2
                             color: clear.hovered ? browser.hoverColor : "transparent"
                             border.width: clear.activeFocus || clear.visualFocus ? 2 : 0
                             border.color: browser.accentOnPaper
@@ -775,7 +780,7 @@ Item {
 
                     Controls.AbstractButton {
                         id: personalize
-                        width: personalizeRow.implicitWidth + Math.round(30 * browser.k)
+                        width: personalizeLabel.visible ? personalizeRow.implicitWidth + Math.round(30 * browser.k) : personalize.height
                         height: Math.min(parent.height, Math.max(36, Math.round(46 * browser.k)))
                         padding: 0
                         hoverEnabled: true
@@ -795,7 +800,7 @@ Item {
                         Controls.ToolTip.delay: 500
                         Controls.ToolTip.text: I18n.t("Personalizar o menu")
                         background: Rectangle {
-                            radius: height / 2
+                            radius: browser.squareCurve ? browser.subRadius : height / 2
                             color: personalize.fill
                             border.width: personalize.activeFocus || personalize.visualFocus ? 2 : 0
                             border.color: personalize.fore
@@ -840,7 +845,7 @@ Item {
                         Keys.onEnterPressed: click()
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         background: Rectangle {
-                            radius: height / 2
+                            radius: browser.squareCurve ? browser.subRadius : height / 2
                             color: close.fill
                             border.width: close.activeFocus || close.visualFocus ? 2 : 0
                             border.color: browser.accentOnPaper
@@ -947,7 +952,7 @@ Item {
                 y: browser.sectionY + browser.appHeadH + Math.round(4 * browser.k)
                 width: browser.innerW
                 height: browser.bannerRowH
-                radius: Math.round(13 * Math.max(.9, browser.k))
+                radius: browser.squareCurve ? browser.subRadius : Math.round(13 * Math.max(.9, browser.k))
                 color: browser.errorBg
                 border.width: 1
                 border.color: Qt.alpha(browser.dangerColor, .28)

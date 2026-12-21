@@ -254,7 +254,7 @@ Item {
                 DeskLabel {theme:view.theme;glyph:"search";color:view.palette.placeholder;size:20;anchors.verticalCenter:parent.verticalCenter}
                 Text {
                     anchors.verticalCenter:parent.verticalCenter
-                    width:Math.min(implicitWidth,search.width-90)
+                    width:Math.min(implicitWidth,Math.max(20,search.width-90))
                     text:view.query || (view.mac?I18n.t("Buscar"):I18n.t("Digite para pesquisar"))
                     textFormat:Text.PlainText;elide:Text.ElideLeft
                     color:view.query?view.palette.fieldInk:view.palette.placeholder;font.family:view.theme.family;font.pixelSize:15
@@ -462,6 +462,7 @@ Item {
                                         Behavior on scale {MotionNumber {prefs:view.prefs;base:140;curveName:"expressiveFastSpatial"}}
                                     }
                                     Text {
+                                        id:appLabel
                                         visible:view.prefs.labels
                                         width:parent.width-10;x:5
                                         y:art.y+art.height+8
@@ -475,7 +476,7 @@ Item {
                                 }
                                 Controls.ToolTip.text:Accessible.name
                                 Controls.ToolTip.delay:680
-                                Controls.ToolTip.visible:hovered && (!view.prefs.labels || Accessible.name.length>15)
+                                Controls.ToolTip.visible:hovered && (!view.prefs.labels || appLabel.truncated)
                             }
                         }
                     }

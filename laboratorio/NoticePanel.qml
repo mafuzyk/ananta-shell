@@ -120,7 +120,7 @@ Item {
         x:s.centered ? s.leftPad+Math.max(0,(panel.room-width)/2) : panel.atLeft ? s.leftPad : panel.width-width-s.rightPad
         y:panel.atBottom ? panel.height-height-s.bottomPad : s.topPad
         radius:s.panelRadius;color:s.backing
-        border.width:1;border.color:Qt.alpha(s.text,s.kde?.29:.16)
+        border.width:1;border.color:s.metro ? Qt.alpha(s.tint, .38) : Qt.alpha(s.text, s.kde ? .29 : .16)
         clip:true
         transformOrigin: s.centered ? (panel.atBottom ? Item.Bottom : Item.Top) :
             panel.atLeft ? (panel.atBottom ? Item.BottomLeft : Item.TopLeft) :
@@ -236,7 +236,7 @@ Item {
             spacing:11
             Rectangle {
                 anchors.horizontalCenter:parent.horizontalCenter
-                width:64;height:width;radius:s.material?24:32;color:Qt.alpha(s.highlight,.125)
+                width:64;height:width;radius:s.material?24:s.metro?4:s.kde?8:s.win?10:32;color:Qt.alpha(s.highlight,.125)
                 DeskLabel {
                     theme:s.theme;anchors.centerIn:parent;size:33;color:s.glyphOn(s.tint, parent.color, board.color)
                     glyph:panel.quiet?"notifications_off":"notifications"

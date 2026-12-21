@@ -10,6 +10,7 @@ if [[ ${1:-} == --versao ]]; then
     head -n 1 "$release/BUILD"
     exec "$release/bin/jay" version
 fi
+echo "Aviso: a sessão ananta-jay está descontinuada e será removida em versões futuras." >&2
 export MAFU_JAY="$release/bin/jay"
 if [[ ${1:-} == --sessao ]]; then
     # Keep the session entry usable even with a minimal display-manager environment.

@@ -261,6 +261,34 @@ class InstallerLanguageTests(unittest.TestCase):
                 self.assertIn("Recursos selecionados", self.output("--idioma=pt-BR", "--plan"))
                 self.assertIn(expected, self.output("--lang=auto", "--plan"))
 
+    def test_jay_option_is_deprecated_and_excluded_from_default(self):
+        self.assertNotIn("jay", pkgs.DEFAULT)
+        title, detail = pkgs.FEATURES["jay"]
+        self.assertIn("legado", title)
+        self.assertIn("descontinuado", detail)
+        self.assertEqual(ui.i18n.EN[title], "Jay preview (legacy)")
+        self.assertEqual(
+            ui.i18n.EN[detail],
+            "Deprecated and scheduled for removal; Hyprland is the supported desktop.",
+        )
+        with patch.object(pkgs, "run_packages") as run, patch.object(ui.user_install, "install") as save:
+            for output in ("--json", "--nix"):
+                en_out, en_err = io.StringIO(), io.StringIO()
+                pt_out, pt_err = io.StringIO(), io.StringIO()
+                with redirect_stdout(en_out), redirect_stderr(en_err):
+                    self.assertEqual(ui.main(["instalar", "--lang=en", "--minimal", "--with-jay", output]), 0)
+                with redirect_stdout(pt_out), redirect_stderr(pt_err):
+                    self.assertEqual(ui.main(["instalar", "--idioma", "pt", "--minimo", "--com-jay", output]), 0)
+                self.assertEqual(en_out.getvalue(), pt_out.getvalue())
+                self.assertIn("Warning: Jay support is deprecated", en_err.getvalue())
+                self.assertIn("Aviso: o suporte ao Jay está descontinuado", pt_err.getvalue())
+                self.assertNotIn("Jay support is deprecated", en_out.getvalue())
+                self.assertNotIn("suporte ao Jay está descontinuado", pt_out.getvalue())
+                if output == "--json":
+                    self.assertEqual(json.loads(en_out.getvalue())["features"], ["base", "jay"])
+            run.assert_not_called()
+            save.assert_not_called()
+
     def test_aliases_keep_json_commands_and_nix_output_identical(self):
         with patch.object(pkgs, "run_packages") as run, patch.object(ui.user_install, "install") as save:
             for output in ("--json", "--nix"):

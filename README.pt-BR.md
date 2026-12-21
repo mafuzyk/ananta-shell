@@ -9,9 +9,9 @@
 
 <p><a href="README.md">English</a> · Português (Brasil)</p>
 
-<p>Uma área de trabalho em Quickshell para Hyprland e Jay. Escolha um papel de parede, organize a tela e salve o conjunto como um estilo.</p>
+<p>Uma área de trabalho em Quickshell para Hyprland. Escolha um papel de parede, organize a tela e salve o conjunto como um estilo.</p>
 
-<p><a href="#instalação"><strong>Instalação</strong></a> · <a href="#teste-em-uma-janela">Teste em uma janela</a> · <a href="#personalização">Personalização</a> · <a href="#atalhos">Atalhos</a> · <a href="#atualizações-e-recuperação">Atualizações e recuperação</a> · <a href="#roadmap">Roadmap</a></p>
+<p><a href="#instalação"><strong>Instalação</strong></a> · <a href="#personalização">Personalização</a> · <a href="#atalhos">Atalhos</a> · <a href="#atualizações-e-recuperação">Atualizações e recuperação</a> · <a href="#roadmap">Roadmap</a></p>
 
 <a href=".github/assets/Ananta-Hyprland-V3.mp4?raw=true">
   <img src=".github/assets/desktop.webp" width="960" alt="Ananta no Hyprland com visualizador de áudio, lançador radial, prévia da tela de bloqueio e seletor de estilos">
@@ -21,7 +21,7 @@
 
 </div>
 
-**[0.1.0-beta.1](VERSION)** · O Hyprland é o ambiente principal da Ananta. Para experimentar o lançador, os widgets e os temas sem sair da sua área de trabalho, abra a Ananta em uma janela com o Jay.
+**[0.1.0-beta.1](VERSION)** · O Hyprland é o ambiente suportado pela Ananta. O modo legado de prévia em janela com Jay está descontinuado e em remoção.
 
 ## Instalação
 
@@ -50,7 +50,6 @@ O instalador inclui listas de pacotes para aerynOS, Arch Linux, Fedora e Ubuntu.
 | Na pasta do projeto | O que faz |
 | --- | --- |
 | `./install --minimal` | Começa só com os recursos essenciais para o Hyprland selecionados. |
-| `./install --with-jay` | Inclui o Jay para testar a Ananta em uma janela. |
 | `./install --local` | Instala apenas a shell e os atalhos se você já tiver as dependências. |
 | `./install --yes` | Pula o menu. O gerenciador de pacotes ainda pede confirmação. |
 | `./ananta-hyprland doctor` | Verifica as ferramentas essenciais e opcionais sem iniciar uma sessão. |
@@ -59,17 +58,18 @@ A interface usa Quickshell e Qt. O Matugen extrai as cores do papel de parede. F
 
 </details>
 
-## Teste em uma janela
+<details>
+<summary>Prévia legada com Jay (descontinuada)</summary>
 
-Com o Jay e o `dbus-run-session` instalados, execute este comando em uma sessão Wayland.
+O suporte ao Jay está congelado e em remoção (veja a fase 3 do roadmap). Para quem ainda tem o Jay e o `dbus-run-session` instalados em uma sessão Wayland, o comando legado permanece disponível temporariamente:
 
 ```sh
 ~/.local/bin/ananta-hyprland preview
 ```
 
-A janela tem perfil e área de transferência próprios. Ao fechá-la, você perde os ajustes e as capturas salvas dentro da prévia. Se o compositor interceptar algum atalho, use os botões da barra.
+A janela tem perfil e área de transferência próprios; ao fechá-la, os ajustes e capturas salvos dentro dela são descartados. Se o compositor interceptar algum atalho, use os botões da barra. Para experimentar miniaturas de janelas, execute `./open.sh --window --thumbnails` na pasta do projeto; para iniciar uma sessão dedicada do Jay, execute `./open.sh --session` em um TTY.
 
-Para experimentar miniaturas de janelas, execute `./open.sh --window --thumbnails` na pasta do projeto. Para iniciar uma sessão dedicada do Jay, execute `./open.sh --session` em um TTY.
+</details>
 
 ## Como iniciar no Hyprland
 
@@ -217,7 +217,7 @@ Marcamos cada item quando ele chega a uma versão publicada e incluímos o link 
 
 O Jay ainda não oferece a maturidade necessária para o nível de uso diário e experiência integrada que a Ananta busca. Em vez de manter dois caminhos, o suporte será removido em etapas seguras:
 
-- [ ] **Congelar e marcar como legado:** interromper novos recursos para o Jay, sinalizar o modo de prévia/sessão Jay como descontinuado na documentação e retirar `--with-jay` do fluxo recomendado do instalador.
+- [x] **Congelar e marcar como legado:** interromper novos recursos para o Jay, sinalizar o modo de prévia/sessão Jay como descontinuado na documentação e retirar `--with-jay` do fluxo recomendado do instalador. *(concluído em `main`)*
 - [ ] **Desacoplar código e caminhos compartilhados:** tornar o editor nativo de compositor agnóstico (`JaySettings.qml`/`SettingsJay.qml` e `SessionContext`) e migrar estado/cache compartilhados (`~/.local/state/jay-preview` e `~/.cache/jay-preview`) para caminhos próprios da Ananta sem quebrar usuários do Hyprland.
 - [ ] **Remover backend, sessão e testes exclusivos do Jay:** retirar `sessao/ananta-jay`, `laboratorio/adapters/jay/`, `jay.json`, `jay_config.py`, `bindings.py`, `session.py`, campos de exportação exclusivos do Jay em perfis, o grupo de pacotes `jay` e os testes exclusivos (`validar_jay.py`, `atalhos_jay.py`, etc.).
 

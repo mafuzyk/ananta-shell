@@ -18,7 +18,7 @@ FEATURES = {
     "capture": ("Captura e gravação", "Recorte congelado, anotações e gravação de tela."),
     "display": ("Telas e histórico", "Brilho, luz noturna e histórico da área de transferência."),
     "desktop": ("Integrações", "Cores do fundo, QR, rede, bateria e Bluetooth."),
-    "jay": ("Prévia com Jay", "Outro compositor para testar a Ananta em uma janela."),
+    "jay": ("Prévia com Jay (legado)", "Suporte descontinuado em remoção; o Hyprland é o ambiente principal."),
 }
 DEFAULT = frozenset(FEATURES) - {"jay"}
 

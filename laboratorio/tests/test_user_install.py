@@ -372,6 +372,21 @@ class LauncherScriptTests(unittest.TestCase):
                         self.assertIn(name, result.stdout)
                     self.assertNotIn("Python", result.stderr)
 
+    def test_help_marks_preview_as_legacy_and_hides_com_jay_option(self):
+        for lang, marker in (("pt_BR.UTF-8", "[legado]"), ("C.UTF-8", "[legacy]")):
+            with self.subTest(lang=lang):
+                result = subprocess.run(
+                    ["/usr/bin/env", "-i", "PATH=/usr/bin:/bin", f"LANG={lang}",
+                     "bash", str(ui.ROOT / "ananta-hyprland"), "--help"],
+                    capture_output=True, text=True, check=False, timeout=5,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                preview_lines = [line for line in result.stdout.splitlines()
+                                 if line.strip().startswith("preview")]
+                self.assertEqual(len(preview_lines), 1, result.stdout)
+                self.assertIn(marker, preview_lines[0])
+                self.assertNotIn("--com-jay", result.stdout)
+
     def test_launcher_help_honors_language_flags_without_python(self):
         for lang, args, expected in (
             ("pt_BR.UTF-8", ["--help", "--lang", "en"], "Ananta Shell for Hyprland"),

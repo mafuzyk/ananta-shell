@@ -35,6 +35,51 @@ class SessionPolicy(unittest.TestCase):
             self.assertEqual(session.options(english), session.options(portuguese))
 
 
+    def test_help_marks_jay_modes_as_legacy(self):
+        for lang, marker, phrases in (
+            ("pt_BR.UTF-8", "[legado]",
+             ("Modos do Jay", "Inicia o Jay", "Inclui ajustes do Jay", "Ignora ajustes do Jay")),
+            ("C.UTF-8", "[legacy]",
+             ("Jay modes", "Start Jay", "Export Jay", "Skip Jay")),
+        ):
+            out = io.StringIO()
+            with self.subTest(lang=lang), patch.dict(os.environ, {"LANG": lang}, clear=True), \
+                    patch.object(sys, "stdout", out), self.assertRaises(SystemExit):
+                session.options(["--help"])
+            text = out.getvalue()
+            self.assertEqual(text.count(marker), 4)
+            for phrase in phrases:
+                self.assertIn(phrase, text)
+
+    def test_jay_modes_warn_to_stderr_without_polluting_stdout(self):
+        out, err = io.StringIO(), io.StringIO()
+        with patch.object(sys, "argv", ["session.py", "--preparar"]), \
+                patch.dict(os.environ, {"LANG": "pt_BR.UTF-8"}, clear=True), \
+                patch.object(sys, "stdout", out), patch.object(sys, "stderr", err), \
+                patch.object(session.binaries, "resolve", return_value="/test/qs"), \
+                patch.object(session.binaries, "resolve_env_map", return_value={}), \
+                patch.object(session.shutil, "which", return_value="/test/qs"), \
+                patch.object(session.session_identity, "desktop_environment", return_value={}), \
+                patch.object(session, "prepare", return_value=Path("/tmp/ananta-test")):
+            self.assertEqual(session.main(), 0)
+        self.assertEqual(out.getvalue(), "/tmp/ananta-test\n")
+        self.assertEqual(err.getvalue(),
+                         "Aviso: o suporte ao Jay está descontinuado e será removido em versões futuras.\n")
+
+        out, err = io.StringIO(), io.StringIO()
+        result = {"formato": "ananta", "jay": True}
+        with patch.object(sys, "argv", ["session.py", "--exportar", "destino", "--com-jay"]), \
+                patch.dict(os.environ, {"LANG": "C.UTF-8"}, clear=True), \
+                patch.object(sys, "stdout", out), patch.object(sys, "stderr", err), \
+                patch.object(session.profiles, "export_profile", return_value=result) as export:
+            self.assertEqual(session.main(), 0)
+        export.assert_called_once()
+        self.assertTrue(export.call_args.kwargs["include_jay"])
+        self.assertEqual(out.getvalue(), json.dumps(result, ensure_ascii=False, indent=2) + "\n")
+        self.assertEqual(json.loads(out.getvalue()), result)
+        self.assertEqual(err.getvalue(),
+                         "Warning: Jay support is deprecated and will be removed in future releases.\n")
+
     def test_editor_clears_desktop_intent_even_when_inherited(self):
         inherited = dict(JAY_SHELL_SESSION="1", ANANTA_DESKTOP="1", ANANTA_SESSION_BACKEND="hyprland",
                          ANANTA_SESSION_ROLE="lab", ANANTA_COMPOSITOR_EXE="/usr/bin/Hyprland",

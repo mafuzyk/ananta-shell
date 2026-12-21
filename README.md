@@ -9,9 +9,9 @@
 
 <p>English · <a href="README.pt-BR.md">Português (Brasil)</a></p>
 
-<p>A Quickshell desktop for Hyprland and Jay. Pick a wallpaper, build a layout around it, and save the whole look as a preset.</p>
+<p>A Quickshell desktop for Hyprland. Pick a wallpaper, build a layout around it, and save the whole look as a preset.</p>
 
-<p><a href="#install"><strong>Install</strong></a> · <a href="#try-it-in-a-window">Try it in a window</a> · <a href="#make-it-yours">Make it yours</a> · <a href="#shortcuts">Shortcuts</a> · <a href="#updates-and-recovery">Updates and recovery</a> · <a href="#roadmap">Roadmap</a></p>
+<p><a href="#install"><strong>Install</strong></a> · <a href="#make-it-yours">Make it yours</a> · <a href="#shortcuts">Shortcuts</a> · <a href="#updates-and-recovery">Updates and recovery</a> · <a href="#roadmap">Roadmap</a></p>
 
 <a href=".github/assets/Ananta-Hyprland-V3.mp4?raw=true">
   <img src=".github/assets/desktop.webp" width="960" alt="Ananta on Hyprland with a live audio visualizer, the radial launcher, a lock screen preview and the style picker">
@@ -21,7 +21,7 @@
 
 </div>
 
-**[0.1.0-beta.1](VERSION)** · Hyprland is the main desktop. If you want to try the launcher, widgets and themes while keeping your current desktop running, open Ananta in a window with Jay.
+**[0.1.0-beta.1](VERSION)** · Hyprland is the supported desktop. The legacy Jay windowed preview mode is deprecated and scheduled for removal.
 
 ## Install
 
@@ -50,7 +50,6 @@ The installer has package lists for aerynOS, Arch Linux, Fedora and Ubuntu. Avai
 | From the checkout | What it does |
 | --- | --- |
 | `./install --minimal` | Start with just the Hyprland essentials selected. |
-| `./install --with-jay` | Include Jay for the windowed preview. |
 | `./install --local` | Install only the shell and shortcuts if you already have the dependencies. |
 | `./install --yes` | Skip the menu. The package manager still asks for confirmation. |
 | `./ananta-hyprland doctor` | Check essential and optional tools without starting a session. |
@@ -59,17 +58,18 @@ Quickshell and Qt run the interface. Matugen extracts wallpaper colors. Video wa
 
 </details>
 
-## Try it in a window
+<details>
+<summary>Legacy Jay preview (deprecated)</summary>
 
-With Jay and `dbus-run-session` installed, run this from a Wayland desktop.
+Jay support is frozen and scheduled for removal (see phase 3 of the roadmap). For anyone who still has Jay and `dbus-run-session` installed in a Wayland session, the legacy command remains temporarily available:
 
 ```sh
 ~/.local/bin/ananta-hyprland preview
 ```
 
-The window has its own profile and clipboard. Closing it discards the changes and screenshots saved inside it. If your compositor catches a shortcut first, use the buttons on the bar.
+The window has its own profile and clipboard; closing it discards the settings and screenshots saved inside it. If your compositor catches a shortcut first, use the buttons on the bar. For experimental window thumbnails, run `./open.sh --window --thumbnails` from the checkout; to start a dedicated Jay session, run `./open.sh --session` from a TTY.
 
-For experimental window thumbnails, run `./open.sh --window --thumbnails` from the checkout. To start a dedicated Jay session, run `./open.sh --session` from a TTY.
+</details>
 
 ## Start on Hyprland
 
@@ -217,7 +217,7 @@ We check off each item when it ships and link to the release notes. The phases b
 
 Jay is not yet mature enough for the daily-driver experience and tight integration Ananta targets. Instead of maintaining two diverging paths, Jay support will be phased out in safe stages:
 
-- [ ] **Freeze and mark legacy:** stop adding Jay features, mark the Jay preview/session mode as deprecated in docs, and drop `--with-jay` from the recommended installer path.
+- [x] **Freeze and mark legacy:** stop adding Jay features, mark the Jay preview/session mode as deprecated in docs, and drop `--with-jay` from the recommended installer path. *(completed on `main`)*
 - [ ] **Decouple shared code and paths:** make the native compositor editor compositor-agnostic (`JaySettings.qml`/`SettingsJay.qml` and `SessionContext`) and migrate shared state/cache directories (`~/.local/state/jay-preview` and `~/.cache/jay-preview`) to Ananta-owned paths without breaking Hyprland users.
 - [ ] **Remove Jay-only backend, session and tests:** remove `sessao/ananta-jay`, `laboratorio/adapters/jay/`, `jay.json`, `jay_config.py`, `bindings.py`, `session.py`, Jay-only profile export fields, the `jay` package bundle and Jay-only test harnesses (`validar_jay.py`, `atalhos_jay.py`, etc.).
 

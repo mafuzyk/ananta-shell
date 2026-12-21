@@ -245,8 +245,8 @@ def options(argv=None):
     pt = detect() == "pt"
     parser = argparse.ArgumentParser(
         prog="./open.sh", allow_abbrev=False,
-        description=("Ananta Shell para Jay e Hyprland. Sem argumentos, abre o editor em janela." if pt else
-                     "Ananta Shell for Jay and Hyprland. Run without arguments to open Settings."))
+        description=("Ananta Shell para Hyprland. Modos do Jay são legado em remoção. Sem argumentos, abre os ajustes." if pt else
+                     "Ananta Shell for Hyprland. Jay modes are legacy and deprecated. Run without arguments to open Settings."))
     mode = parser.add_mutually_exclusive_group()
     images = parser.add_mutually_exclusive_group()
 
@@ -258,8 +258,8 @@ def options(argv=None):
 
     file = "ARQUIVO" if pt else "FILE"
     flag(mode, "hyprland", "hyprland", "Open on the current Hyprland desktop.", "Abre no Hyprland atual.")
-    flag(mode, "window", "janela", "Try Jay in a disposable Wayland window.", "Abre o Jay em uma janela descartável.")
-    flag(mode, "session", "sessao", "Start Jay from a TTY.", "Inicia o Jay em um TTY.")
+    flag(mode, "window", "janela", "[legacy] Try Jay in a disposable Wayland window.", "[legado] Abre o Jay em uma janela descartável.")
+    flag(mode, "session", "sessao", "[legacy] Start Jay from a TTY.", "[legado] Inicia o Jay em um TTY.")
     flag(mode, "doctor", "diagnostico", "Check tools without starting a session.", "Verifica as ferramentas sem iniciar a sessão.")
     flag(mode, "prepare", "preparar", "Prepare the session profile.", "Prepara o perfil da sessão.")
     flag(mode, "export", "exportar", "Export the current profile as TOML.", "Exporta o perfil atual em TOML.", "NOME" if pt else "NAME")
@@ -270,9 +270,9 @@ def options(argv=None):
     flag(parser, "file", "arquivo", "Set the output file for --export.", "Escolhe o destino de --export.", file)
     flag(images, "no-images", "sem-imagens", "Skip images on export.", "Exporta sem copiar imagens.")
     flag(images, "with-personal-images", "com-imagens-pessoais", "Include the avatar and artwork.", "Inclui o avatar e a ilustração.")
-    flag(parser, "with-jay", "com-jay", "Export Jay settings too.", "Inclui ajustes do Jay na exportação.")
+    flag(parser, "with-jay", "com-jay", "[legacy] Export Jay settings too.", "[legado] Inclui ajustes do Jay na exportação.")
     flag(parser, "keep-background", "sem-fundo", "Keep your wallpaper and palette.", "Mantém o fundo e a paleta atuais.")
-    flag(parser, "skip-jay", "sem-jay", "Skip Jay settings when applying.", "Ignora ajustes do Jay ao aplicar.")
+    flag(parser, "skip-jay", "sem-jay", "[legacy] Skip Jay settings when applying.", "[legado] Ignora ajustes do Jay ao aplicar.")
     flag(parser, "thumbnails", "miniaturas", "Enable window thumbnails with --window.", "Ativa miniaturas com --window.")
     args = parser.parse_args(argv)
     if args.miniaturas and not args.janela:
@@ -280,8 +280,17 @@ def options(argv=None):
     return args
 
 
+def _warn_jay_deprecated() -> None:
+    message = ("Aviso: o suporte ao Jay está descontinuado e será removido em versões futuras."
+               if detect() == "pt" else
+               "Warning: Jay support is deprecated and will be removed in future releases.")
+    print(message, file=sys.stderr)
+
+
 def main() -> int:
     args = options()
+    if args.janela or args.sessao or args.preparar or (args.exportar and args.com_jay):
+        _warn_jay_deprecated()
     if args.diagnostico:
         try:
             binary = compositor()

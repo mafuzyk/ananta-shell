@@ -442,7 +442,7 @@ def _parser(argv):
     options.add_argument(*flags("--minimo", "--minimal"), dest="minimo", action="store_true",
                          help=tr("seleciona apenas os componentes básicos"))
     options.add_argument(*flags("--com-jay", "--with-jay"), dest="com_jay", action="store_true",
-                         help=tr("seleciona também a prévia com Jay"))
+                         help=tr("legado (em remoção): seleciona a prévia com Jay"))
     options.add_argument(*flags("--sem-cor", "--no-color"), dest="sem_cor", action="store_true",
                          help=tr("usa o tema monocromático"))
     options.add_argument(*flags("--origem", "--source"), dest="origem", metavar=tr("PASTA"),
@@ -470,6 +470,7 @@ def _run(argv):
     groups = {"base"} if args.minimo else set(DEFAULT)
     if args.com_jay:
         groups.add("jay")
+        print(tr("Aviso: o suporte ao Jay está descontinuado e será removido em versões futuras."), file=sys.stderr)
     if args.nix:
         print(nix_module(groups))
         return 0

@@ -199,3 +199,15 @@ class UiTest(unittest.TestCase):
             self.assertIn("python3 testar-portabilidade.py contrato --puro", text)
         self.assertIn("Metro + Fluent", pt)
         self.assertIn("Metro + Fluent", en)
+
+    def test_readmes_mark_jay_legacy_and_drop_recommended_with_jay(self):
+        pt = (LAB.parent / "README.pt-BR.md").read_text(encoding="utf-8")
+        en = (LAB.parent / "README.md").read_text(encoding="utf-8")
+        self.assertIn("descontinuada", pt)
+        self.assertIn("deprecated", en)
+        for text in (pt, en):
+            self.assertNotIn("| `./install --with-jay` |", text)
+        self.assertNotIn("## Teste em uma janela", pt)
+        self.assertNotIn("## Try it in a window", en)
+        self.assertIn("- [x] **Congelar e marcar como legado:**", pt)
+        self.assertIn("- [x] **Freeze and mark legacy:**", en)

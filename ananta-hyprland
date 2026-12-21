@@ -160,7 +160,8 @@ Ananta Shell para Hyprland
   rollback                 Volta para a versão instalada anteriormente
   uninstall                Remove a instalação local e mantém o perfil
   version                  Mostra a versão e o identificador dos arquivos
-  settings | preview       Abre o editor ou uma janela descartável com Jay
+  settings                 Abre os ajustes da Ananta
+  preview                  [legado] Prévia descartável com Jay (em remoção)
   start [--brightness]     Inicia a interface em um Hyprland sem outra shell
   check                    Confere se a sessão end4-pC aceita a troca
   try [--brightness]       Troca temporariamente o end4-pC pela Ananta
@@ -169,7 +170,7 @@ Ananta Shell para Hyprland
 
   ./install --lang pt      Abre o instalador em português (F2 troca o idioma)
   ./instalar é um alias de ./install.
-  Opções em português: --idioma, --plano, --origem, --minimo, --com-jay,
+  Opções em português: --idioma, --plano, --origem, --minimo,
   --sem-cor, --sim (os nomes em inglês também funcionam)
   Aliases em português: ajuda, diagnostico, instalar, atualizar, reverter,
   remover, versao, personalizar, previa, servir [--brilho], verificar,
@@ -186,7 +187,8 @@ Ananta Shell for Hyprland
   rollback                 Return to the previously installed version
   uninstall                Remove the local installation and keep your profile
   version                  Show the version and the file identifier
-  settings | preview       Open the editor or a disposable window with Jay
+  settings                 Open Ananta Settings
+  preview                  [legacy] Disposable Jay preview window (deprecated)
   start [--brightness]     Start the interface on a Hyprland session without another shell
   check                    Check whether the end4-pC session accepts the swap
   try [--brightness]       Temporarily swap end4-pC for Ananta

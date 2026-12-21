@@ -257,7 +257,7 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
 ### 6. Desempenho e estabilidade
 
 - [x] Criar contrato de métricas, executor isolado por compositor e recuperação limitada da shell com backoff. *(base inicial concluída em `main`)*
-- [x] Repetir as mesmas medições em Hyprland, Niri, MangoWC e labwc no prefixo privado de fase 6. A rodada longa de Hyprland, Niri e MangoWC e a rodada de 10 segundos do labwc estão em `/tmp/opencode/phase6-performance.json`; o ensaio comparável de curta duração está em `/tmp/opencode/phase6-trial.json`. MangoWC exige a biblioteca wlroots compatível usada no ensaio.
+- [x] Repetir as mesmas medições em Hyprland, Niri, MangoWC e labwc no prefixo privado de fase 6. A rodada longa de 600 segundos está em `/tmp/opencode/phase6-performance.json`; o ensaio comparável de curta duração está em `/tmp/opencode/phase6-trial.json`. MangoWC exige a biblioteca wlroots compatível usada no ensaio.
 
 - [x] Medir o uso de CPU em repouso, o consumo de memória em sessões longas e o tempo de abertura do lançador e dos ajustes. A medição inclui a árvore de processos e marca amostras inválidas como indisponíveis.
 - [x] Liberar o decodificador do papel de parede quando o Iniciar Metro cobre a tela e recuperar serviços com falha sem reiniciar a área de trabalho.

@@ -57,6 +57,15 @@ Item {
         sourceComponent:Component{SettingsCompositor {view:body.view}}
     }
     Loader {
+        id: portable
+        active: body.view.theme.portablePage && body.view.host.expanded
+        anchors.fill: parent
+        anchors.margins: 12
+        anchors.leftMargin: body.skin.pad
+        anchors.rightMargin: body.skin.pad
+        sourceComponent: Component { PortableSettings { theme:body.view.theme; skin:body.skin } }
+    }
+    Loader {
         id: session
         active: body.page==="session"
         anchors.fill: parent
@@ -148,7 +157,7 @@ Item {
         id:scroll
         anchors.fill:parent
         anchors.topMargin:body.launcherInset
-        visible:!body.view.compositorPage && !profiles.active && !session.active && !shellUpdates.active && !tuning.active && !modules.active && !favorites.active && !logo.active
+        visible:!portable.active && !body.view.compositorPage && !profiles.active && !session.active && !shellUpdates.active && !tuning.active && !modules.active && !favorites.active && !logo.active
         boundsBehavior:Flickable.StopAtBounds
         clip:true
         contentWidth:width

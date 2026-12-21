@@ -1057,6 +1057,20 @@ def _choose_keys(compositor: str, reserved: set) -> dict[str, str]:
     return chosen
 
 
+def _keep_editor_values(backend, path, old, generated, *, reset_keyboard=False):
+    """Repair regenerates managed blocks, including shortcuts edited in Settings."""
+    if not old or old == generated or not os.path.lexists(path.with_name(path.name + '.ananta-previous')):
+        return generated
+    from adapters.wayland.settings import provider
+    editor = provider(backend)
+    context = dict(filename=path.name, outputs=[])
+    current = {f['key']:f['value'] for f in editor.fields(generated, **context)}
+    edits = {f['key']:f['value'] for f in editor.fields(old, **context)
+             if f['key'] in current and current[f['key']] != f['value']
+             and not (reset_keyboard and f['key'] in ('xkb_rules_layout','xkb_rules_variant','xkb_rules_model'))}
+    return editor.render(generated, edits, **context) if edits else generated
+
+
 def _configure_niri(config_root: Path, home: Path, enable: bool, dry_run: bool,
                     keyboard: tuple[str, str, str] | None) -> list[Path]:
     path = config_root / "niri" / "config.kdl"
@@ -1104,6 +1118,7 @@ def _configure_niri(config_root: Path, home: Path, enable: bool, dry_run: bool,
             f'spawn-at-startup {quote} "start"',
             NIRI_END,
         ])
+    new_text = _keep_editor_values('niri', path, old_text, new_text)
     tokens = _kdl_tokens(new_text)
     _niri_binds_spans(tokens)
     changed = _commit_text(path, old_raw, old_text, old_mode, new_text,
@@ -1433,6 +1448,7 @@ def _mango_toml_ensure_base(text: str) -> str:
 
 def _configure_mangowc(config_root: Path, home: Path, enable: bool, dry_run: bool,
                         keyboard: tuple[str, str, str] | None) -> list[Path]:
+    reset_keyboard = keyboard is not None
     conf_path = config_root / "mango" / "config.conf"
     toml_path = config_root / "mango" / "config.toml"
     conf_raw, conf_text, conf_mode = _read_regular(conf_path)
@@ -1529,6 +1545,7 @@ def _configure_mangowc(config_root: Path, home: Path, enable: bool, dry_run: boo
     if not is_toml and any(len(line) > 500 for line in lines):
         raise ConfigError("Caminho longo demais para a configuração do MangoWC.")
     new_text = _append_managed(base, lines)
+    new_text = _keep_editor_values('mangowc', path, old_text, new_text, reset_keyboard=reset_keyboard)
     changed = _commit_text(path, old_raw, old_text, old_mode, new_text,
                            0o644, dry_run=dry_run, backup=True)
     return [path] if changed else []
@@ -1783,6 +1800,7 @@ def _configure_labwc(env: Mapping[str, str], config_root: Path, home: Path,
         ])
     new_rc_text = _labwc_insert_keyboard_block(
         rc_base, rc_lines, markers=(LABWC_START, LABWC_END))
+    new_rc_text = _keep_editor_values('labwc', rc_path, rc_text, new_rc_text)
 
     stripped_auto = ""
     if auto_text is not None and auto_text.strip():

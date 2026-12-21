@@ -21,7 +21,7 @@ Item {
         workspaceState
     )
     readonly property var limitations: snapshot.limitations || []
-    readonly property bool settingsSupported: false
+    readonly property bool settingsSupported: ipcCapable && sessionContext.identityValid && sessionContext.role === "attached"
     readonly property bool workspaceControl: ipcCapable && snapshot.phase === "ready" && snapshot.capabilities.observeSpaces?.state === "available"
     readonly property var workspaceIds: workspaceControl ? Array.from(binding.model.spaceTargets(sessionContext, snapshot.generation).keys()) : []
     readonly property bool windowControl: snapshot.phase === "ready" && snapshot.capabilities.observeWindows?.state === "available"

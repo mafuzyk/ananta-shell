@@ -17,6 +17,11 @@ Item {
     readonly property var sections: Catalog.pages(visual.name,hasJay)
     readonly property var destinations: {
         const result=Catalog.indexOfSettings(visual.name,sections,jay.groups,s=>I18n.t(s),hasJay,hyprGroups)
+        if (theme.portableBackend) {
+            const name=theme.portableEditor.name
+            result.push({page:theme.portableBackend,field:"",label:name,subtitle:I18n.t("Sessão"),glyph:"tune",
+                         terms:Catalog.normalized(name+" compositor atalhos shortcuts")})
+        }
         for (const group of prefs.tuneGroups || []) {
             for (const f of group.fields)
                 result.push({page:"tuning",field:f.id,label:(f.slot?I18n.t("Botão %1",[f.slot])+" · ":"")+(I18n.code==="en"?f.en:f.title),
@@ -25,7 +30,7 @@ Item {
         }
         return result
     }
-    readonly property var navigation: Catalog.nav(visual.name,s=>I18n.t(s),hasJay,hyprGroups ? (compositorPage?hyprGroups:[]) : null)
+    readonly property var navigation: Catalog.nav(visual.name,s=>I18n.t(s),hasJay,hyprGroups ? (compositorPage?hyprGroups:[]) : null,theme.portableBackend)
     readonly property string current: theme.page==="hyprland" && hyprGroups ? "hypr/"+(nativeEditor.group.id || "windows") :
         theme.compositorPage ? (jay.group.id || "windows") : theme.page
     readonly property string section: current === "favorites" ? "menu" : current

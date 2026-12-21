@@ -147,7 +147,7 @@ Item {
         delegate:Controls.AbstractButton {
             id:row
             required property var modelData
-            objectName:!nav.searching && ["languages","session","shellUpdates","hyprland"].includes(modelData.id) ? modelData.id+"-tab" :
+            objectName:!nav.searching && ["languages","session","shellUpdates","hyprland","niri","mangowc","labwc"].includes(modelData.id) ? modelData.id+"-tab" :
                     modelData.child ? "native-group-"+modelData.id.slice(5) : ""
             required property int index
             readonly property bool selected:nav.searching?index===list.currentIndex:

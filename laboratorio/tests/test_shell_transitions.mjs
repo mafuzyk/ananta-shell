@@ -53,7 +53,7 @@ test("ThemeLab keeps settings mounted during exit and animates tabs and save war
     assert.match(board, /transform:\s*Translate \{ y:\s*12 \* \(1 - board\.presentPhase\) \}/)
     assert.match(lab, /Behavior on scale \{ MotionNumber \{ prefs:ui\.preferences; token:"elementMove"; base:110; curveName:"expressiveFastEffects" \} \}/)
 
-    assert.match(lab, /readonly property var pageOrder:\s*\["looks","colors","bar","menu","lock","alerts","tuning","profiles","languages","session","shellUpdates","hyprland"\]/)
+    assert.match(lab, /readonly property var pageOrder:\s*\["looks","colors","bar","menu","lock","alerts","tuning","profiles","languages","session","shellUpdates","hyprland",portableBackend\]/)
     assert.match(lab, /property int tabDir:\s*1/)
     assert.match(lab, /property string prevPage:\s*"colors"/)
     assert.match(lab, /property real tabProgress:\s*1/)

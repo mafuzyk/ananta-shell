@@ -165,6 +165,19 @@ test("QML literal coverage and no raw Portuguese captions",()=>{
     }
 })
 
+test("only the attached Wayland compositor appears in all themed sidebars", () => {
+    const names = {niri:"Niri", mangowc:"MangoWC", labwc:"labwc"}
+    for (const skin of ["apple","breeze","fluent","yaru"]) {
+        for (const [id, title] of Object.entries(names)) {
+            const rows = settings.nav(skin, x=>x, false, null, id)
+            const tabs = rows.filter(r=>r.id in names || r.id === "hyprland")
+            assert.equal(tabs.length,1)
+            assert.equal(tabs[0].label,title)
+            assert.equal(rows[rows.findIndex(r=>r.id === "session")+1].id,id)
+        }
+    }
+})
+
 test("shell updates are searchable in both languages and use a bundled symbol",()=>{
     for (const skin of skins) for (const tr of [s=>s,t]) {
         const updates = settings.nav(skin,tr,false).find(row=>row.id==="shellUpdates")

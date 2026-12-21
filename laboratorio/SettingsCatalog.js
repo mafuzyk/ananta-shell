@@ -48,6 +48,7 @@ function editorLabel(skin) {
     return ({breeze:"Editor KDE",fluent:"Editor do Windows",apple:"Editor do macOS",yaru:"Editor do Ubuntu"})[skin] || "Editor Material"
 }
 function entry(id,skin) {
+    if (["niri","mangowc","labwc"].includes(id)) return {id,label:({niri:"Niri",mangowc:"MangoWC",labwc:"labwc"})[id],glyph:"tune",tint:"#1683a6",icon:"preferences-system-windows"}
     if (id==="hyprland") return {id,label:"Hyprland",glyph:"tune",tint:"#1683a6",icon:"preferences-system-windows"}
     if (id.startsWith("hypr/")) {
         const group=id.slice(5)
@@ -66,13 +67,14 @@ function compositorOnly(id) {
 function jayOnly(id) {
     return compositorOnly(id)
 }
-function nav(skin, t = s => s, hasJay = true, hyprGroups = null) {
+function nav(skin, t = s => s, hasJay = true, hyprGroups = null, portable = "") {
     const ids = (sidebar[skin] || sidebar.fluent).slice()
     ids.splice(skin==="breeze" ? ids.indexOf("input") : 1, 0, "session", "shellUpdates")
     ids.splice(ids.indexOf("colors")+1,0,"tuning")
     ids.splice(ids.indexOf("bar")+1,0,"modules")
     ids.splice(ids.indexOf("menu")+1,0,"launcherIcon")
     if (hyprGroups) ids.splice(ids.indexOf("session")+1,0,"hyprland",...hyprGroups.map(g=>"hypr/"+g.id))
+    else if (["niri","mangowc","labwc"].includes(portable)) ids.splice(ids.indexOf("session")+1,0,portable)
     return ids.filter(id => hasJay || !compositorOnly(id)).map(id => {
         const item = id[0] === "#" ? {id:"",label:id.slice(1),header:true} : entry(id,skin)
         item.label = t(item.label)

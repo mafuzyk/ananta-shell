@@ -180,8 +180,8 @@ ShellRoot {
     // changes as well as the actual write, including backoff and profile I/O.
     readonly property bool settingsBusy: lab.loading || options.saving || !!options.downloading ||
         profileManager.busy || profileManager.writing || profileManager.pendingRefresh ||
-        exportService.busy || exportPage.running || shellUpdater.busy || !!lab.nativeEditor?.transactionBusy
-    readonly property bool settingsDraft: !!lab.nativeEditor?.modified || desktop.unsavedNote
+        exportService.busy || exportPage.running || shellUpdater.busy || !!lab.nativeEditor?.transactionBusy || lab.portableEditor.busy
+    readonly property bool settingsDraft: !!lab.nativeEditor?.modified || lab.portableEditor.modified || desktop.unsavedNote
     IpcHandler {
         enabled: root.dailyRequested
         target: "handoff"
@@ -196,15 +196,17 @@ ShellRoot {
                 ready:root.supervised && options.ready && !options.error && root.displays.length>0 &&
                     observation.snapshot.phase==="ready" && (root.portableDaily || dailyKeys.item?.ready===true) && dailyLink.item?.online===true,
                 tray:root.dailyTray, trayCount:dailyWatcher.item?.items.length ?? 0, notices:messageCenter.canReceive,
-                settings:!!editor?.hyprland && !!editor?.ready, locked:lockService.locked
+                settings:root.portableDaily ? !!lab.portableEditor.revision : !!editor?.hyprland && !!editor?.ready,
+                locked:lockService.locked
             })
         }
         // This only suppresses the UI while the external session locker runs.
         // It cannot acquire or release a Wayland lock or authorise sleep.
         function action(name: string): bool {
             if (!root.portableDaily || lockService.locked || lockService.secure || desktop.recording ||
-                !["menu","controls","notices","settings","power-menu","lock","windows","dashboard","clipboard"].includes(name)) return false
-            if (name === "settings") lab.showSettings("looks")
+                !["menu","controls","notices","settings","compositor","power-menu","lock","windows","dashboard","clipboard"].includes(name)) return false
+            if (name === "compositor") lab.showSettings(observation.backend)
+            else if (name === "settings") lab.showSettings("looks")
             else desktop.action(name, false)
             return true
         }

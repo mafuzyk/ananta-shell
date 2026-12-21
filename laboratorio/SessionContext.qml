@@ -82,6 +82,8 @@ Scope {
         (adapter.item?.hyprlandProvider || "") : ""
     readonly property bool canEditHyprlandSettings: hyprlandDesktop && adapter.status===Loader.Ready &&
         adapter.item?.settingsSupported===true
+    readonly property bool canEditPortableSettings: portableDesktop && adapter.status===Loader.Ready &&
+        adapter.item?.settingsSupported===true
     readonly property bool canSwitchWorkspace: desktopActive && adapter.status===Loader.Ready &&
         adapter.item?.workspaceControl===true
     readonly property var workspaceIds: canSwitchWorkspace ? adapter.item.workspaceIds : []

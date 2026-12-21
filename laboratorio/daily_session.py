@@ -911,7 +911,7 @@ class StandaloneSession:
                             reply = b"pronta" if data.get("ready") else b"iniciando"
                         elif request.startswith(b"action:") and self.env.get("ANANTA_SESSION_BACKEND") in ("niri", "mangowc", "labwc"):
                             action = request[7:]
-                            if self.lock.running or action not in (b"menu", b"controls", b"notices", b"settings", b"power-menu", b"lock", b"windows", b"dashboard", b"clipboard"):
+                            if self.lock.running or action not in (b"menu", b"controls", b"notices", b"settings", b"compositor", b"power-menu", b"lock", b"windows", b"dashboard", b"clipboard"):
                                 reply = b"invalido"
                             else:
                                 try:

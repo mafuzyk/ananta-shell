@@ -65,6 +65,14 @@ A interface usa Quickshell e Qt. O Matugen extrai as cores do papel de parede. F
 
 </details>
 
+## Ajustes do compositor
+
+Abra **Configurações** na sessão em uso e selecione **Hyprland**, **Niri**, **MangoWC** ou **labwc**. Apenas a aba do compositor ativo aparece. Nos três novos compositores também é possível abrir a aba diretamente, por exemplo com `~/.local/bin/ananta-niri action compositor`.
+
+Em Niri, MangoWC e labwc, use **Aplicar** (`Ctrl+S`) para validar e gravar as alterações ou **Descartar** para limpar o rascunho. **Recarregar** lê as mudanças feitas por outro programa. **Restaurar cópia** recupera o arquivo da gravação anterior, salvo ao lado do original com o sufixo `.ananta-previous`. Essa cópia é separada do backup de instalação. O editor usa os caminhos padrão e recusa arquivos indiretos ou alterados durante a edição.
+
+No Niri e no MangoWC, confirme alterações de monitor em até 15 segundos ou elas serão revertidas. No labwc, o editor preserva áreas de trabalho nomeadas e impede reduzir a quantidade abaixo do número de nomes existentes. As opções de menus controlam os ícones e o comportamento do clique.
+
 ## Como iniciar no Hyprland
 
 Se **nenhuma outra shell gráfica estiver em execução**, abra um terminal no Hyprland e inicie a Ananta.
@@ -232,6 +240,11 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
 - [x] Instalar dependências, configurar atalhos e iniciar a Ananta pelo `config.kdl` do Niri, `~/.config/mango/config.conf` ou `config.toml` do MangoWC e `rc.xml` e `autostart` do labwc.
 - [x] Listar e focar janelas via `wlr-foreign-toplevel` e trocar áreas de trabalho pelo IPC do Niri, pelas tags do MangoWC e por `ext-workspace-v1` no labwc. O protocolo de janelas não informa a área de cada janela.
 - [ ] Validar bloqueio, portais e múltiplos monitores em logins físicos. As animações usam ajustes nativos quando disponíveis e transições da shell no labwc. No Niri, a captura e a gravação via grim e wf-recorder ficam desativadas.
+
+### 5C. Editores dos compositores
+
+- [x] Exibir a aba da sessão ativa nos cinco estilos de configurações, mantendo o editor do Hyprland.
+- [x] Editar colunas, layout, animações, monitores e atalhos no Niri; tags, layouts, regras, efeitos e atalhos no MangoWC; decoração, foco, áreas de trabalho, menus e atalhos no labwc.
 
 ### 6. Desempenho e estabilidade
 

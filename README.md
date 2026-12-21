@@ -65,6 +65,14 @@ Quickshell and Qt run the interface. Matugen extracts wallpaper colors. Video wa
 
 </details>
 
+## Compositor settings
+
+Open **Settings** in your current session and select **Hyprland**, **Niri**, **MangoWC** or **labwc**. Only the active compositor’s tab appears. The three new compositors also support opening this tab directly, for example with `~/.local/bin/ananta-niri action compositor`.
+
+On Niri, MangoWC and labwc, use **Apply** (`Ctrl+S`) to validate and save changes or **Discard** to clear your draft. **Reload** reads changes from other programs. **Restore backup** recovers the previous file, stored next to the original with the suffix `.ananta-previous`, separately from the installation backup. The editor uses the default paths and refuses symbolic links or files changed while editing.
+
+On Niri and MangoWC, confirm display changes within 15 seconds or they revert. On labwc, the editor preserves named workspaces and prevents lowering the count below the number of existing names. Menu settings control icons and click behavior.
+
 ## Start on Hyprland
 
 With **no other desktop shell running**, start Ananta from a terminal inside Hyprland.
@@ -232,6 +240,11 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
 - [x] Install dependencies, configure shortcuts and start Ananta from Niri `config.kdl`, MangoWC `~/.config/mango/config.conf` or `config.toml`, and labwc `rc.xml` and `autostart`.
 - [x] List and focus windows via `wlr-foreign-toplevel` and switch workspaces using Niri IPC, MangoWC tags and labwc `ext-workspace-v1`. The window protocol does not report each window’s workspace.
 - [ ] Verify session locking, portals and multi-monitor behavior on physical logins. Motion uses native settings where available and shell transitions on labwc. Niri does not use the grim recording and capture path.
+
+### 5C. Compositor editors
+
+- [x] Show the active compositor’s tab across all five settings styles and retain the existing Hyprland editor.
+- [x] Edit columns, layout, animations, monitors and shortcuts on Niri; tags, layouts, rules, effects and shortcuts on MangoWC; decorations, focus, workspaces, menus and shortcuts on labwc.
 
 ### 6. Performance and stability
 

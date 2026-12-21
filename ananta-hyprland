@@ -159,7 +159,7 @@ case "${1:-}" in
         if [[ $backend != hyprland ]]; then
             printf '%s\n' "Ananta Shell · $backend" "  $launcher start | status | stop | settings | doctor [--json]" \
                 "  $launcher enable | disable | repair | update | rollback | version | uninstall" \
-                "  $launcher action menu|controls|notices|settings|power-menu"
+                "  $launcher action menu|controls|notices|settings|compositor|power-menu"
             exit 0
         fi
         if [[ "$installer_lang" == pt ]]; then

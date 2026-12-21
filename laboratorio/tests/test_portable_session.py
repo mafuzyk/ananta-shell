@@ -58,7 +58,11 @@ class NativeSessionTests(unittest.TestCase):
     def setUp(self):
         self.stack = contextlib.ExitStack()
         self.addCleanup(self.stack.close)
-        home = Path(self.stack.enter_context(tempfile.TemporaryDirectory(prefix='ananta-wl-')))
+        # xdg portals can leave a disconnected runtime socket under doc/ after
+        # the compositor exits; do not turn that external cleanup race into a
+        # failure of the compositor editor test.
+        home = Path(self.stack.enter_context(tempfile.TemporaryDirectory(
+            prefix='ananta-wl-', ignore_cleanup_errors=True)))
         self.home = home
         self.rt = home / 'run'
         self.rt.mkdir(mode=0o700)
@@ -102,12 +106,16 @@ class NativeSessionTests(unittest.TestCase):
         return self.wait_for(lambda: next((p.name for p in self.rt.glob('wayland-*')
                                             if p.name != exclude and p.is_socket()), None))
 
-    def exercise(self, backend):
+    def exercise(self, backend, *, toml=False):
         def run(*argv):
             result = sp.run(argv, env=self.env, cwd=self.home, text=True, capture_output=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             return result.stdout.strip()
 
+        if toml:
+            path = self.home / '.config/mango/config.toml'
+            path.parent.mkdir(parents=True)
+            path.write_text('[global]\ntag_num = 9\n')
         run(ROOT / 'install', '--local', '--repair', '--compositor', backend, '--keyboard', 'br-abnt2')
         cli = self.home / '.local/bin' / ('ananta-' + backend)
         run(cli, 'repair')
@@ -151,6 +159,15 @@ class NativeSessionTests(unittest.TestCase):
         self.assertEqual(run(cli, 'action', 'controls'), 'ok')
         self.assertEqual(run(cli, 'action', 'notices'), 'ok')
         self.assertEqual(run(cli, 'settings'), 'ok')
+        self.assertEqual(run(cli, 'action', 'compositor'), 'ok')
+        def settings_ready():
+            result = sp.run(['qs', 'ipc', '-p', str(cli.resolve().parent/'laboratorio'), 'call', 'handoff', 'status'],
+                            env=self.env, text=True, capture_output=True, timeout=3)
+            return result.returncode == 0 and json.loads(result.stdout)['settings']
+        self.wait_for(settings_ready, timeout=8)
+        self.exercise_editor(cli.resolve().parent, backend, extra)
+        if toml:
+            self.assertFalse(path.with_suffix('.conf').exists())
         def stopped():
             result = sp.run([cli, 'stop'], env=self.env, text=True, capture_output=True, timeout=6)
             if result.stdout.strip() == 'ocupada':
@@ -176,11 +193,55 @@ class NativeSessionTests(unittest.TestCase):
         self.assertFalse(os.path.lexists(cli))
         self.assertFalse((self.home / '.config/hypr').exists())
 
+    def exercise_editor(self, release, backend, sockets):
+        env = portable_session.environment(self.env | sockets, backend)
+        helper = release/'laboratorio/adapters/wayland/settings.py'
+        def request(action, **kwargs):
+            payload = dict(action=action, backend=backend, outputs=['winit' if backend=='niri' else 'HEADLESS-1'], **kwargs)
+            result = sp.run([sys.executable, '-ISB', helper], env=env, cwd=self.home, capture_output=True,
+                            input=json.dumps(payload)+'\n', text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            reply = json.loads(result.stdout)
+            self.assertTrue(reply['ok'], reply)
+            return reply
+        original = request('read')
+        field = next(f for f in original['fields'] if f['type'] == 'bool')
+        change = {field['key']: not field['value']}
+        saved = request('save', revision=original['revision'], changes=change)
+        self.assertTrue(saved['live'])
+        self.assertTrue(saved['backup'])
+        current = request('read')
+        self.assertEqual({f['key']: f['value'] for f in current['fields']}[field['key']], not field['value'])
+        restored = request('restore', revision=current['revision'])
+        self.assertTrue(restored['live'])
+        self.assertEqual(original['fields'], restored['fields'])
+        if backend == 'niri':
+            def scale():
+                result = sp.check_output(['niri','msg','-j','outputs'], env=env, cwd=self.home, timeout=3)
+                return json.loads(result)['winit']['logical']['scale']
+            start = scale()
+            target = 1.25 if start != 1.25 else 1.5
+            payload = dict(action='save', backend=backend, outputs=['winit'], revision=restored['revision'],
+                           changes={'monitor_winit_scale':target})
+            with sp.Popen([sys.executable, '-ISB', helper], env=env, cwd=self.home, stdin=sp.PIPE,
+                          stdout=sp.PIPE, text=True) as trial:
+                trial.stdin.write(json.dumps(payload)+'\n')
+                trial.stdin.flush()
+                self.assertEqual(json.loads(trial.stdout.readline()), {'confirm':True})
+                self.wait_for(lambda: scale() == target, timeout=5)
+                output, _ = trial.communicate('cancel\n', timeout=5)
+                self.assertTrue(json.loads(output)['reverted'])
+            self.wait_for(lambda: scale() == start, timeout=5)
+            self.assertEqual(request('read')['revision'], restored['revision'])
+
     def test_labwc(self):
         self.exercise('labwc')
 
     def test_mango(self):
         self.exercise('mangowc')
+
+    def test_mango_toml(self):
+        self.exercise('mangowc',toml=True)
 
     def test_niri(self):
         self.exercise('niri')

@@ -305,7 +305,7 @@ Item {
     property string page: "colors"
     property bool studioMode: false
     property string studioOrigin: "colors"
-    readonly property var pageOrder: ["looks","colors","bar","menu","lock","alerts","tuning","profiles","languages","session","shellUpdates","hyprland"]
+    readonly property var pageOrder: ["looks","colors","bar","menu","lock","alerts","tuning","profiles","languages","session","shellUpdates","hyprland",portableBackend]
     property int tabDir: 1
     property string prevPage: "colors"
     property real tabProgress: 1
@@ -346,6 +346,11 @@ Item {
     }
     readonly property bool themed: preferences.settingsSkin!=="material" && !studioMode
     readonly property bool hasHyprland: !!model.compositor?.hyprlandDesktop
+    readonly property string portableBackend: model.compositor?.canEditPortableSettings ? model.compositor.backend : ""
+    readonly property bool portablePage: !!portableBackend && page===portableBackend
+    readonly property var portableEditor: waylandEditor
+    PortableEditor { id:waylandEditor; theme:ui }
+    onPortableBackendChanged: if (["labwc","niri","mangowc"].includes(page) && !portablePage) page="session"
     readonly property bool compositorPage: page==="jay" || page==="hyprland"
     readonly property bool jayPage: compositorPage
     // Keep the instance used by Jay profile import/export separate. The active
@@ -366,7 +371,7 @@ Item {
     readonly property var preferenceIcons: Object.keys(Catalog.entries).map(id=>Catalog.entry(id,"breeze").icon)
     function selectPage(next: string): void {
         if (next==="jay" || next==="hyprland")
-            next=hasHyprland ? "hyprland" : "session"
+            next=hasHyprland ? "hyprland" : (portableBackend || "session")
         page=next
         if (next==="menu" && !themed && menuPage.item) menuPage.item.choosing=false
         if (themed && otherSettings.status===Loader.Ready) otherSettings.item.external()
@@ -404,7 +409,7 @@ Item {
         studioMode=true
     }
     onThemedChanged: {
-        if (!themed && !["looks","colors","bar","menu","lock","alerts","profiles","tuning","languages","jay","hyprland","session","shellUpdates"].includes(page)) page="looks"
+        if (!themed && !portablePage && !["looks","colors","bar","menu","lock","alerts","profiles","tuning","languages","jay","hyprland","session","shellUpdates"].includes(page)) page="looks"
         if (themed) appearance.operation=""
     }
     Connections {
@@ -571,6 +576,13 @@ Item {
                     symbol: "sync"; title: I18n.t("Atualizações"); label: active ? title : ""
                     active: ui.page === "shellUpdates"; plain: true
                     onClicked: ui.selectPage("shellUpdates")
+                }
+                Pressable {
+                    objectName: ui.portableBackend+"-tab"
+                    visible: !!ui.portableBackend
+                    symbol: "tune"; title: waylandEditor.name; label: active ? title : ""
+                    active: ui.portablePage; plain: true
+                    onClicked: ui.studioSkin ? ui.showSettings(ui.portableBackend) : ui.selectPage(ui.portableBackend)
                 }
                 Pressable {
                     objectName: "hyprland-tab"
@@ -831,6 +843,11 @@ Item {
                 visible: false
                 hyprland: false
                 theme: ui
+            }
+            Loader {
+                anchors.fill: parent
+                active: ui.portablePage && !ui.themed && ui.model.expanded
+                sourceComponent: Component { PortableSettings { theme:ui; skin:ui.studioSkin } }
             }
             Loader {
                 id:hyprEditor

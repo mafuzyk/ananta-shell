@@ -164,7 +164,8 @@ Scope {
     function darkFor(skin:string):bool {
         return Looks.darkScheme(skin,settingsTone,host.now.getHours(),skin===barTheme && barStyle==="clear")
     }
-    readonly property var barColors:Looks.barSkinColors(barTheme,barStyle==="clear",darkFor(barTheme))
+    readonly property var barColors:Looks.barSkinColors(barTheme,barStyle==="clear",darkFor(barTheme),
+        barTheme==="fluent" && lookId==="system:windows81")
     property string settingsAccent: "auto"
     property string settingsDensity: "normal"
     readonly property string settingsSkin: settingsTheme === "auto" ? barTheme : settingsTheme
@@ -299,35 +300,102 @@ Scope {
     property string downloading:""
     property bool includeBackdrop:true
     property bool includeZones:false
-    readonly property var ownLooks:customLooks.concat(builtins)
+    readonly property var ownLooks:customLooks.concat(builtins.map(item => {
+        if (item.id !== "ananta") return item
+        const candidate = darkFor("material") ? host.anantaNoitePath : host.anantaAuroraPath
+        const validated = isSafeBundled(candidate) ? candidate : ""
+        return Object.assign({}, item, {
+            data: Looks.factory(3, initialBars),
+            source: {name: item.name, wallpaper: validated, preview: validated, id: "ananta"},
+            backdrop: {wallpaper: validated, scheme: "tonal-spot", colors: Looks.palette("ananta", darkFor("material") ? "dark" : "light"), follow: false}
+        })
+    }))
     property var systemFiles: ({})
     readonly property var systemLooks: Looks.systems.map(item => Looks.systemLook(item,systemFiles,initialBars))
     readonly property var looks: ownLooks.concat(localLooks,webLooks,systemLooks)
     readonly property var desktopCommand: [(Quickshell.env("ANANTA_PYTHON") || "python3"),"-B",Quickshell.shellPath("desktop_assets.py")]
     property var knownImages: []
-    readonly property var suggestions: [host.initialPath,host.nordPath,host.distroPath,host.lorePath,host.landscapePath]
+    readonly property string bundledDir: Quickshell.shellPath("paisagem").replace(/\/+$/, "")
+    property string pendingWallpaper: ""
+    property bool imagesChecked: false
+    property string pendingLook: ""
+    function isBundledPath(path: string): bool {
+        if (!bundledDir || !path || !path.startsWith("/")) return false
+        const clean = path.replace(/\/+/g, "/")
+        if (clean === bundledDir || clean.startsWith(bundledDir + "/")) return true
+        const parts = []
+        for (const seg of clean.split("/")) {
+            if (!seg || seg === ".") continue
+            if (seg === "..") parts.pop()
+            else parts.push(seg)
+        }
+        const norm = "/" + parts.join("/")
+        return norm === bundledDir || norm.startsWith(bundledDir + "/")
+    }
+    function isSafeBundled(path: string): bool {
+        return knownImages.includes(path) || Object.values(systemFiles).includes(path)
+    }
+    readonly property var suggestions: [host.initialPath,host.nordPath,host.distroPath,host.lorePath,host.landscapePath,host.anantaNoitePath,host.anantaAuroraPath]
     function checkImages(): void {
         if (files.running) { files.refreshAfter = true; return }
-        files.command = desktopCommand.concat(["--local",host.defaultAvatar],suggestions,recent)
+        const candidates = [host.defaultAvatar].concat(suggestions, recent, rawCollection.filter(isBundledPath))
+        if (pendingWallpaper) candidates.push(pendingWallpaper)
+        files.checkingWallpaper = pendingWallpaper
+        files.checkingLocal = true
+        files.command = desktopCommand.concat(["--local"], candidates)
         files.running = true
     }
     onReadyChanged: if (ready) checkImages()
     Process {
         id: files
         property string pending: ""
+        property string checkingWallpaper: ""
+        property bool checkingLocal: false
         property bool refreshAfter: false
         stdout: StdioCollector { id: systemOutput; waitForEnd: true }
         onExited: (code, signal) => {
             const key = pending
+            const checkedWallpaper = checkingWallpaper
+            const wasLocal = checkingLocal
             pending = ""
+            checkingWallpaper = ""
+            checkingLocal = false
             let error = ""
+            let localOk = false
             try {
                 const result = JSON.parse(systemOutput.text)
-                if (result.ok && result.files) prefs.systemFiles = result.files
-                else error = result.error || "Papel de parede indisponível."
-                if (Array.isArray(result.local)) prefs.knownImages = result.local
+                if (code === 0 && signal === 0 && result.ok && result.files) {
+                    prefs.systemFiles = result.files
+                    if (Array.isArray(result.local)) {
+                        prefs.knownImages = result.local
+                        localOk = true
+                    } else if (wasLocal) {
+                        error = "Não consegui ler os fundos dos sistemas."
+                    }
+                } else {
+                    error = result.error || "Papel de parede indisponível."
+                }
             } catch(e) {
                 error = "Não consegui ler os fundos dos sistemas."
+            }
+            if (wasLocal && localOk && !error) prefs.imagesChecked = true
+            if (checkedWallpaper && checkedWallpaper === prefs.pendingWallpaper) {
+                prefs.pendingWallpaper = ""
+                if (!error && prefs.isSafeBundled(checkedWallpaper) && !Quickshell.env("JAY_PREVIEW_WALLPAPER"))
+                    prefs.host.select(checkedWallpaper)
+            }
+            if (wasLocal && prefs.pendingLook) {
+                const lookTarget = prefs.pendingLook
+                if (error || !localOk) {
+                    prefs.pendingLook = ""
+                    prefs.styleNotice = error || "Não consegui ler os fundos dos sistemas."
+                } else {
+                    Qt.callLater(() => {
+                        if (prefs.pendingLook !== lookTarget) return
+                        prefs.pendingLook = ""
+                        prefs.useLook(lookTarget)
+                    })
+                }
             }
             prefs.lookupFinished("system:", key, error)
             if (refreshAfter) {
@@ -424,6 +492,8 @@ Scope {
         if (key==="dynamicColors" && value) host.follow = true
         if (key==="settingsTone" && lookId==="system:windows81" && !host.follow)
             host.holdPalette(Looks.palette("metro", darkFor("fluent") ? "dark" : "light"))
+        if (key==="settingsTone" && lookId==="ananta" && !host.follow)
+            host.holdPalette(Looks.palette("ananta", darkFor("material") ? "dark" : "light"))
         save()
     }
     function appearance(): var { return Looks.snapshot(prefs) }
@@ -450,7 +520,7 @@ Scope {
         enabled:prefs.motion
         NumberAnimation {duration:prefs.millis(prefs.swapping?105:240);easing.type:Easing.InOutCubic}
     }
-    readonly property bool preparing: !!loader.request || !!downloading
+    readonly property bool preparing: !!loader.request || !!downloading || !!pendingLook
     function cancelLook(): void {
         if (loader.request) {
             loader.cancel()
@@ -458,6 +528,10 @@ Scope {
         }
         if (downloading) {
             downloading = ""
+            styleNotice = ""
+        }
+        if (pendingLook) {
+            pendingLook = ""
             styleNotice = ""
         }
     }
@@ -471,11 +545,13 @@ Scope {
         const selected = looks.find(item => item.id === id)
         if (!selected) return
         cancelLook()
+        pendingWallpaper = ""
         if (selected.system && includeBackdrop && !selected.backdrop.wallpaper) {
             downloading = id
             styleNotice = "Baixando o fundo de " + selected.name + "…"
             if (files.running) return
             files.pending = id
+            files.checkingLocal = false
             files.command = desktopCommand.concat([selected.asset || selected.system])
             files.running = true
             return
@@ -489,8 +565,17 @@ Scope {
             catalog.running = true
             return
         }
+        if (id === "ananta" && includeBackdrop && !selected.backdrop.wallpaper && !imagesChecked) {
+            pendingLook = id
+            styleNotice = "Preparando " + Looks.lookName(selected, I18n) + "…"
+            checkImages()
+            return
+        }
         styleNotice = "Preparando " + Looks.lookName(selected,I18n) + "…"
-        const backdrop = Looks.selectBackdrop(selected.backdrop,includeBackdrop,host.schemes.map(s=>s.value))
+        const rawBackdrop = Looks.selectBackdrop(selected.backdrop,includeBackdrop,host.schemes.map(s=>s.value))
+        const backdrop = rawBackdrop && rawBackdrop.wallpaper && isBundledPath(rawBackdrop.wallpaper) && !isSafeBundled(rawBackdrop.wallpaper)
+            ? Object.assign({}, rawBackdrop, { wallpaper: "" })
+            : rawBackdrop
         loader.start({
             id, backdrop, gallery:!!selected.source, launcherIconPath:selected.launcherIconPath,
             data: selected.data || Looks.factory(builtins.findIndex(l => l.id === id), initialBars),
@@ -527,7 +612,8 @@ Scope {
             const tone = darkFor("material") ? "dark" : "light"
             if (o.colors && (!follow || (item.undo && !palette))) {
                 const metroLight = !item.undo && item.id === "system:windows81" && !darkFor("fluent")
-                host.holdPalette(metroLight ? Looks.palette("metro", "light") : o.colors)
+                const anantaColors = !item.undo && item.id === "ananta" ? Looks.palette("ananta", tone) : null
+                host.holdPalette(anantaColors || (metroLight ? Looks.palette("metro", "light") : o.colors))
             }
             host.paletteOled = !!o.oled
             host.selectedScheme = o.scheme
@@ -721,6 +807,7 @@ Scope {
     }
     function remember(path: string): void {
         if (!path.startsWith("/")) return
+        pendingWallpaper = ""
         recent = [path].concat(recent.filter(p => p !== path)).slice(0,12)
         if (!knownImages.includes(path)) checkImages()
         save()
@@ -755,7 +842,7 @@ Scope {
         return Looks.copy(Object.assign(appearance(),{
             notes, wellnessLog, trailBest, doNotDisturb, deviceOptions, showThumbnails, rememberPreviews, welcomeSeen, language, dynamicColors, lockWeather, lockMedia, worldZones,
             avatarPath, portraitPath, presetPhotos, barGapBeforeConcave, launcherIconPath, includeBackdrop, includeZones,
-            dockPinChanges, dockOrder, slots, reduceMotion, todos, city, forecast, bars, defaultApps,
+            dockPinChanges, slots, dockOrder, reduceMotion, todos, city, forecast, bars, defaultApps,
             folder, recent, lookId, customLooks,
             wallpaper:host.activePath, scheme:host.selectedScheme, follow:host.follow, oled:host.paletteOled, colors:host.palette
         }))
@@ -817,15 +904,24 @@ Scope {
                 if (saved.colors) host.holdPalette(saved.colors)
                 else host.follow = false
             }
-            if (typeof p.wallpaper === "string" && p.wallpaper.startsWith("/") && !Quickshell.env("JAY_PREVIEW_WALLPAPER"))
-                host.select(p.wallpaper)
+            pendingWallpaper = ""
+            if (typeof p.wallpaper === "string" && p.wallpaper.startsWith("/") && !Quickshell.env("JAY_PREVIEW_WALLPAPER")) {
+                if (isBundledPath(p.wallpaper)) {
+                    if (!p.wallpaper.split("/").includes(".."))
+                        pendingWallpaper = p.wallpaper.replace(/\/+/g, "/")
+                } else {
+                    host.select(p.wallpaper)
+                }
+            }
         } catch (e) {
             error = "Não consegui ler as preferências da shell."
             return
         }
         stateWriter.loaded(src)
         error = ""
+        const wasReady = ready
         ready = true
+        if (wasReady && pendingWallpaper) checkImages()
     }
     FileView {
         id: data
@@ -866,7 +962,8 @@ Scope {
         onStatusChanged: if (status === FolderListModel.Ready) prefs.updateCollection()
         onCountChanged: Qt.callLater(prefs.updateCollection)
     }
-    property var collection: []
+    property var rawCollection: []
+    readonly property var collection: rawCollection.filter(path => !isBundledPath(path) || isSafeBundled(path))
     function updateCollection(): void {
         const files = []
         // The transparent branches are a foreground layer of the welcome scene.
@@ -875,15 +972,20 @@ Scope {
             const path = String(wallpapers.get(i,"filePath"))
             if (path !== foreground) files.push(path)
         }
-        collection = files
+        const changed = files.length !== rawCollection.length || files.some((p, i) => p !== rawCollection[i])
+        rawCollection = files
+        if (changed && ready && files.some(isBundledPath)) checkImages()
     }
     // The end4 cache is optional. Keep the original order when present, but
     // never reserve a slot for an unknown path or a missing recent file.
     readonly property var wallpaperFiles: {
         const available = suggestions.concat(recent).filter(path => knownImages.includes(path))
-        const sources = localLooks.concat(webLooks,systemLooks).map(s => s.source?.wallpaper || "")
+        const sources = localLooks.concat(webLooks,systemLooks)
+            .map(s => s.source?.wallpaper || "")
+            .filter(path => path && (!isBundledPath(path) || isSafeBundled(path)))
         const paths = available.concat(collection,sources)
-        if (host.activePath && !paths.includes(host.activePath)) paths.unshift(host.activePath)
+        if (host.activePath && (!isBundledPath(host.activePath) || isSafeBundled(host.activePath)) && !paths.includes(host.activePath))
+            paths.unshift(host.activePath)
         return Array.from(new Set(paths.filter(s => s.startsWith("/"))))
     }
 }

@@ -55,7 +55,8 @@ const glassFlags = ["widgetGlass"]
 var builtin = [
     {id:"lilas",name:"Lilás",icon:"auto_awesome",note:"Ilhas, cartões e menu radial"},
     {id:"orbita",name:"Órbita",icon:"left_panel_close",note:"Barra lateral e busca em lista"},
-    {id:"bruma",name:"Bruma",icon:"nightlight",note:"Barra inteira, grade e dock"}
+    {id:"bruma",name:"Bruma",icon:"nightlight",note:"Barra inteira, grade e dock"},
+    {id:"ananta",name:"Ananta",icon:"auto_awesome",note:"Ilhas côncavas, dock em vidro e ritmo Ananta"}
 ]
 // One size table drives placement and the actual Quick items. Values are in
 // logical pixels on the source canvas. Gaps between modules are independent.
@@ -188,6 +189,22 @@ function factory(n, initialBars) {
         widgetCalendar:false, widgetIdentity:false, widgetWeather:false, widgetPlayer:false,
         widgetAlpha:82,widgetScale:91,colorful:true,showDay:true,fontMode:"system",
         groups:copy(initialBars[2]),dashOrder:["calendar","resources","music"]
+    })
+    if (n===3) Object.assign(base,{
+        barTheme:"material",controlsTheme:"material",settingsTheme:"material",
+        calendarTheme:"material",notificationsTheme:"material",wallpaperTheme:"material",
+        dashboardTheme:"material",lockTheme:"material",switcherTheme:"material",
+        barEdge:"top",barStyle:"concave",barHeight:40,barRadius:24,barMargin:0,
+        barScreenGap:0,barWindowGap:10,barAlpha:94,barBorder:true,
+        spaceStyle:"dots",launcherMode:"radial",launcherIcon:"ananta",launcherIconTint:true,
+        dockMode:"hover",dockStyle:"glass",dockLayout:"compact",dockEdge:"bottom",dockSize:48,
+        panelPlace:"top",panelTone:"glass",panelCurve:"round",panelAlpha:96,
+        fontMode:"flex",clockFace:"daily",widgetLayout:"sides",
+        widgetGlass:true,widgetTone:"tonal",widgetAlpha:84,widgetScale:96,
+        widgetClock:true,widgetCalendar:true,widgetWeather:true,widgetIdentity:false,widgetPlayer:true,
+        artShape:"arch",lockClock:"wide",lockBlur:44,lockShade:38,
+        animationSpeed:100,colorful:true,showHints:true,use24Hour:true,showDay:true,
+        deckStyle:0,groups:copy(initialBars[0]),dashOrder:["calendar","music","resources"]
     })
     return base
 }
@@ -438,6 +455,22 @@ function palette(name, mode, primaryName, secondaryName) {
             source_color:t.accent
         }
     }
+    if (name === "ananta") {
+        const dark = mode !== "light"
+        return dark ? {
+            surface:"#12131e", on_surface:"#efeaf8",
+            primary:"#b8a8ff", secondary:"#f0b4cb", tertiary:"#8ad7e6",
+            primary_container:hexMix("#12131e", "#b8a8ff", .30),
+            on_primary:foregroundFor("#b8a8ff"),
+            surface_container_highest:"#28293d", source_color:"#b8a8ff"
+        } : {
+            surface:"#f5f3fc", on_surface:"#1b1829",
+            primary:"#5b4bc4", secondary:"#a44a75", tertiary:"#246f84",
+            primary_container:hexMix("#f5f3fc", "#5b4bc4", .22),
+            on_primary:foregroundFor("#5b4bc4"),
+            surface_container_highest:"#e2ddf2", source_color:"#5b4bc4"
+        }
+    }
     const values = namedPalettes[name]
     if (!Array.isArray(values)) return null
     const output={}
@@ -583,7 +616,14 @@ function themeTokens(skin, dark) {
     }
     return Object.assign({}, base, {accentText:foregroundFor(base.accent), contrastMin:4.5})
 }
-function barSkinColors(skin, clear, dim) {
+function barSkinColors(skin, clear, dim, metro) {
+    if (metro && skin === "fluent") {
+        const dark = !!dim || !!clear
+        const surface = dark ? "#14181f" : "#eef2f6"
+        const accent = dark ? "#4cc2ff" : "#0067c0"
+        const ink = resolveTileContrast(surface, dark ? "#f3f5f8" : "#14181f")
+        return {dark, surface, accent, ink}
+    }
     const dark = !!dim || skin === "apple" || skin === "yaru" || !!clear
     const surface = ({apple:"#141417",yaru:"#131313",fluent:dark?"#202329":"#deebfa",breeze:dark?"#24282b":"#f0f2f5"})[skin] || "#191922"
     const accent = ({apple:"#a9c8ff",yaru:"#ffab82",fluent:dark?"#60cdff":"#0067c0",breeze:dark?"#6ac6ff":"#116ea9"})[skin] || "#c5baff"
@@ -863,7 +903,7 @@ var systems = [
         options:{barEdge:"bottom",barHeight:48,barAlpha:96,desktopIcon:"trash",launcherMode:"start",
             groups:[["weather"],["menu","search","windows","dock"],["controls","agenda","dashboard"]]}},
     {key:"windows81",name:"Windows 8.1 Revamped",note:"Metro + Fluent  ·  blocos e acrílico",icon:"grid_view",
-        theme:"fluent",palette:"metro",asset:"windows",
+        theme:"fluent",palette:"metro",asset:"windows81",
         options:{barEdge:"bottom",barStyle:"flush",barHeight:44,barMargin:0,barAlpha:94,barRadius:0,barBorder:true,
             panelCurve:"square",panelTone:"glass",panelAlpha:95,dockMode:"off",desktopIcon:"trash",
             launcherMode:"grid",lockClock:"wide",widgetLayout:"canvas",artShape:"square",widgetScale:95,
@@ -883,7 +923,7 @@ function systemLook(item, files, initialBars) {
         lockBlur:item.theme==="yaru"?62:item.theme==="breeze"?12:0,lockShade:item.theme==="apple"?20:26,
         use24Hour:true, deckStyle:2
     }, copy(item.options))
-    const wallpaper = files[item.asset || item.key] || files[item.key] || ""
+    const wallpaper = files[item.key] || files[item.asset] || ""
     return {id:"system:"+item.key,name:item.name,note:item.note,icon:item.icon,system:item.key,asset:item.asset || item.key,data:p,
         source:{name:item.name,wallpaper,preview:wallpaper,id:item.key},
         backdrop:{wallpaper,scheme:"tonal-spot",colors:palette(item.palette || item.theme),follow:false}}

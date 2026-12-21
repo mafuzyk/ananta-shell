@@ -19,7 +19,7 @@ A primeira abertura teve como referência a [Serpantinum](https://github.com/ily
 
 ## Arte
 
-Mafu distribui a [marca colorida](laboratorio/icons/ananta.png), o [símbolo monocromático](laboratorio/icons/ananta-symbolic.svg) e as paisagens [Entardecer](laboratorio/paisagem/entardecer.webp) e [Cerejeira](laboratorio/paisagem/cerejeira.webp) sob a mesma licença `GPL-3.0-or-later`. A instalação inclui as duas camadas da paisagem. Só é preciso instalar Node.js e `@napi-rs/canvas` 0.1.80 para [gerá-las de novo](arte/entardecer.cjs).
+Mafu distribui a [marca colorida](laboratorio/icons/ananta.png), o [símbolo monocromático](laboratorio/icons/ananta-symbolic.svg) e as paisagens [Entardecer](laboratorio/paisagem/entardecer.webp), [Cerejeira](laboratorio/paisagem/cerejeira.webp), [Ananta Noite](laboratorio/paisagem/ananta-noite.webp), [Ananta Aurora](laboratorio/paisagem/ananta-aurora.webp) e [Metro Revamped](laboratorio/paisagem/metro-revamped.webp) sob a mesma licença `GPL-3.0-or-later`. A instalação inclui as duas camadas da paisagem. Só é preciso instalar Node.js e `@napi-rs/canvas` 0.1.80 para [gerá-las de novo](arte/entardecer.cjs).
 
 ## Conteúdo opcional
 

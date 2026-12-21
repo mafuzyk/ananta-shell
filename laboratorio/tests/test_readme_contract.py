@@ -172,6 +172,28 @@ class ReadmeContract(unittest.TestCase):
         self.assertIn("  - [ ] **Niri, MangoWC e labwc:**", self.pt)
         self.assertIn("  - [ ] **Niri, MangoWC and labwc:**", self.en)
 
+    def test_phase8_themes_are_complete(self):
+        pt_prefixes = (
+            "- [x] Usar o editor visual para criar um tema",
+            "- [x] Completar o tema oficial **Windows 8.1 Revamped",
+        )
+        en_prefixes = (
+            "- [x] Build a signature Ananta theme",
+            "- [x] Complete the official **Windows 8.1 Revamped",
+        )
+        for prefix in pt_prefixes:
+            bullet = next((line for line in self.pt.splitlines() if line.startswith(prefix)), None)
+            self.assertIsNotNone(bullet, prefix)
+            self.assertTrue(bullet.endswith("*(concluído em `main`)*"), bullet)
+        for prefix in en_prefixes:
+            bullet = next((line for line in self.en.splitlines() if line.startswith(prefix)), None)
+            self.assertIsNotNone(bullet, prefix)
+            self.assertTrue(bullet.endswith("*(completed on `main`)*"), bullet)
+        for name in ("ananta-noite.webp", "ananta-aurora.webp", "metro-revamped.webp"):
+            art = LAB / "paisagem" / name
+            self.assertTrue(art.is_file(), name)
+            self.assertGreater(art.stat().st_size, 0, name)
+
 
 if __name__ == "__main__":
     unittest.main()

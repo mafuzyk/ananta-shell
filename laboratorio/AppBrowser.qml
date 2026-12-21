@@ -44,7 +44,7 @@ Item {
     readonly property real gap: Math.max(6, Math.round(9 * k))
     readonly property real rowH: Math.max(43, Math.round(57 * k))
     readonly property real chipH: Math.max(38, Math.round(46 * k))
-    readonly property real gridGap: Math.max(6, Math.round(10 * k))
+    readonly property real gridGap: metro ? Math.max(5, Math.round(7 * k)) : Math.max(6, Math.round(10 * k))
     readonly property real gridFavH: Math.max(60, Math.round(84 * k))
     readonly property real favLabelH: Math.max(18, Math.round(22 * k))
     readonly property real appHeadH: Math.max(22, Math.round(28 * k))
@@ -68,7 +68,7 @@ Item {
         ? Math.max(4, Math.round(6 * Math.max(.85, Math.min(k, 1.6))))
         : Math.max(10, Math.round((prefs.panelCurve === "soft" ? 22 : 30)
             * Math.max(.85, Math.min(k, 1.6))))
-    readonly property real tileRadius: squareCurve ? Math.max(3, Math.round(4 * Math.max(.9, k))) : Math.round(20 * Math.max(.9, k))
+    readonly property real tileRadius: metro ? 2 : squareCurve ? Math.max(3, Math.round(4 * Math.max(.9, k))) : Math.round(20 * Math.max(.9, k))
     readonly property real subRadius: squareCurve ? Math.max(3, Math.round(4 * Math.max(.9, k))) : Math.round(16 * Math.max(.9, k))
     // Material surfaces follow the resolved palette surface when the custom
     // panel would hide the ink. Text is then fitted against the real paper.
@@ -92,6 +92,7 @@ Item {
     readonly property color dangerColor: Looks.fitAccent(materialLight ? "#ba1a1a" : (theme.error || "#ffa2a4"), paper, 5)
     readonly property color errorBg: Qt.tint(paper, Qt.alpha(dangerColor, .12))
     readonly property color errorInk: Looks.fitAccent(dangerColor, errorBg, 5.5)
+    readonly property var metroPalette: materialLight ? ["#00539c", "#006158", "#7c2aa3", "#9c2f47", "#235391", "#1a5c38", "#8c3b00", "#4b3869"] : ["#00539c", "#006158", "#6f3596", "#9c2840", "#235391", "#1a5e38", "#8c3f0c", "#4e4484"]
 
     // Altura reservada por cada bloco, usada também pela navegação.
     readonly property real headY: pad
@@ -120,6 +121,27 @@ Item {
         const icon = item?.entry?.icon
         if (!icon || (item?.match && !prefs.colorful)) return ""
         return icon.startsWith("/") ? theme.model.fileUrl(icon) : theme.model.iconUrl(icon)
+    }
+    function metroTileColor(index: int, key: string): color {
+        const palette = metroPalette
+        const text = key ? String(key) : ""
+        if (!text.length) return palette[Math.abs(index) % palette.length]
+        let hash = 0
+        for (let i = 0; i < text.length; ++i)
+            hash = ((hash * 31) + text.charCodeAt(i)) >>> 0
+        return palette[hash % palette.length]
+    }
+    function liveTileValue(item: var): string {
+        const id = item?.id || ""
+        if (id === "agenda" || id === "dashboard")
+            return prefs.minutes && theme.model?.now ? prefs.minutes(theme.model.now) : ""
+        if (id === "weather")
+            return String(theme.model?.weather?.temperature || "")
+        if (id === "media" || id === "now")
+            return String(tools.player?.trackTitle || "")
+        if (id === "apps")
+            return apps.length > 0 ? String(apps.length) : ""
+        return ""
     }
     function reset(): void {
         query = ""
@@ -489,10 +511,21 @@ Item {
         required property var modelData
         required property int index
         readonly property bool active: browser.zone === 0 && browser.favorite === index
+        readonly property color tileBg: browser.metro ? browser.metroTileColor(index, modelData.id || modelData.name)
+            : (tile.active ? browser.accentFill : tile.hovered ? browser.hoverColor : browser.chipColor)
+        readonly property color tileHoverBg: browser.metro
+            ? (tile.active ? Qt.lighter(tileBg, 1.12) : tile.hovered ? Qt.lighter(tileBg, 1.08) : tileBg)
+            : tileBg
+        readonly property color tileInk: browser.metro
+            ? Looks.fitAccent("#ffffff", tileHoverBg, 5)
+            : (tile.active ? browser.accentTextOnFill : browser.textColor)
+        readonly property string liveValue: browser.metro ? browser.liveTileValue(modelData) : ""
         width: browser.favTileW
         height: browser.gridFavH
         padding: 0
         hoverEnabled: true
+        scale: tile.down && browser.motion ? 0.97 : 1
+        Behavior on scale { MotionNumber { prefs: browser.prefs; token: "elementMove"; base: 105; curveName: "expressiveFastEffects" } }
         Accessible.name: modelData.name
         onClicked: browser.openFavorite(index, true)
         onHoveredChanged: {
@@ -501,38 +534,71 @@ Item {
         }
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         activeFocusOnTab: false
-        Controls.ToolTip.visible: (hovered || activeFocus) && tileLabel.truncated
+        Controls.ToolTip.visible: (hovered || activeFocus) && (tileLabel.truncated || (tileLive.visible && tileLive.truncated))
         Controls.ToolTip.delay: 500
-        Controls.ToolTip.text: modelData.name
+        Controls.ToolTip.text: tileLive.visible && tileLive.truncated ? modelData.name + " · " + tileLive.text : modelData.name
         background: Rectangle {
             anchors.fill: parent
             radius: browser.tileRadius
-            color: (tile.active ? browser.accentFill
-                : tile.hovered ? browser.hoverColor : browser.chipColor)
-            border.width: tile.active ? 0 : tile.activeFocus || tile.visualFocus ? 2 : 1
-            border.color: tile.activeFocus || tile.visualFocus ? browser.accentOnPaper : browser.hairline
-            Behavior on color { MotionColor { prefs:browser.prefs; token:"elementMove"; base:110; curveName:"expressiveFastEffects" } }
+            color: tile.tileHoverBg
+            border.width: browser.metro ? (tile.active || tile.activeFocus || tile.visualFocus ? 2 : 1)
+                : (tile.active ? 0 : tile.activeFocus || tile.visualFocus ? 2 : 1)
+            border.color: browser.metro ? (tile.active || tile.activeFocus || tile.visualFocus ? browser.textColor : Qt.alpha("#ffffff", .18))
+                : (tile.activeFocus || tile.visualFocus ? browser.accentOnPaper : browser.hairline)
+            Behavior on color { MotionColor { prefs: browser.prefs; token: "elementMove"; base: 110; curveName: "expressiveFastEffects" } }
+            Rectangle {
+                visible: browser.metro
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.topMargin: parent.border.width
+                anchors.leftMargin: parent.border.width
+                anchors.rightMargin: parent.border.width
+                height: Math.round(parent.height * .42)
+                radius: Math.max(0, parent.radius - 1)
+                gradient: Gradient {
+                    GradientStop { position: 0; color: Qt.alpha("#ffffff", .10) }
+                    GradientStop { position: 1; color: Qt.alpha("#ffffff", 0) }
+                }
+            }
         }
         contentItem: Item {
             Face {
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: Math.max(Math.round(6 * browser.k),
+                x: browser.metro ? Math.round(10 * browser.k) : (parent.width - width) / 2
+                y: browser.metro ? Math.round(8 * browser.k) : Math.max(Math.round(6 * browser.k),
                     (parent.height - browser.labelH) / 2 - height / 2)
-                iconSize: Math.round(Math.min(parent.width, parent.height) * .34)
-                tone: tile.active ? browser.accentTextOnFill : browser.accentOnPaper
+                iconSize: Math.round(Math.min(parent.width, parent.height) * (browser.metro ? .32 : .34))
+                tone: tile.tileInk
                 item: tile.modelData
+            }
+            Label {
+                id: tileLive
+                visible: browser.metro && tile.liveValue.length > 0
+                anchors.right: parent.right
+                anchors.rightMargin: Math.round(9 * browser.k)
+                y: Math.round(8 * browser.k)
+                width: Math.max(0, parent.width - Math.round(52 * browser.k))
+                text: tile.liveValue
+                color: tile.tileInk
+                font.pixelSize: Math.max(12, Math.round(13 * browser.k))
+                font.weight: 640
+                font.variableAxes: ({"wght": 640})
+                font.features: ({"tnum": 1})
+                horizontalAlignment: Text.AlignRight
             }
             Label {
                 id: tileLabel
                 visible: browser.gridLabels
-                x: Math.round(5 * browser.k)
+                x: Math.round((browser.metro ? 9 : 5) * browser.k)
                 y: parent.height - height - Math.round(6 * browser.k)
-                width: parent.width - Math.round(10 * browser.k)
+                width: parent.width - Math.round((browser.metro ? 18 : 10) * browser.k)
                 height: browser.labelH
                 text: tile.modelData.name
-                color: tile.active ? browser.accentTextOnFill : browser.textColor
+                color: tile.tileInk
                 font.pixelSize: browser.small
-                horizontalAlignment: Text.AlignHCenter
+                font.weight: browser.metro ? 590 : 550
+                font.variableAxes: ({"wght": browser.metro ? 590 : 550})
+                horizontalAlignment: browser.metro ? Text.AlignLeft : Text.AlignHCenter
             }
         }
     }
@@ -541,10 +607,20 @@ Item {
         required property var modelData
         required property int index
         readonly property bool active: browser.zone === 1 && browser.selected === index
+        readonly property color tileBg: browser.metro ? browser.metroTileColor(index, modelData.id || modelData.name)
+            : (tile.active ? browser.accentFill : tile.hovered ? browser.hoverColor : browser.chipColor)
+        readonly property color tileHoverBg: browser.metro
+            ? (tile.active ? Qt.lighter(tileBg, 1.12) : tile.hovered ? Qt.lighter(tileBg, 1.08) : tileBg)
+            : tileBg
+        readonly property color tileInk: browser.metro
+            ? Looks.fitAccent("#ffffff", tileHoverBg, 5)
+            : (tile.active ? browser.accentTextOnFill : browser.textColor)
         width: browser.cellW
         height: browser.cellH
         padding: 0
         hoverEnabled: true
+        scale: tile.down && browser.motion ? 0.97 : 1
+        Behavior on scale { MotionNumber { prefs: browser.prefs; token: "elementMove"; base: 105; curveName: "expressiveFastEffects" } }
         Accessible.name: modelData.name
         onClicked: browser.openApp(index, true)
         HoverHandler { cursorShape: Qt.PointingHandCursor }
@@ -555,11 +631,38 @@ Item {
         background: Rectangle {
             anchors.fill: parent
             radius: browser.tileRadius
-            color: (tile.active ? browser.accentFill
-                : tile.hovered ? browser.hoverColor : browser.chipColor)
-            border.width: tile.active ? 0 : tile.activeFocus || tile.visualFocus ? 2 : 1
-            border.color: tile.activeFocus || tile.visualFocus ? browser.accentOnPaper : browser.hairline
-            Behavior on color { MotionColor { prefs:browser.prefs; token:"elementMove"; base:100; curveName:"expressiveFastEffects" } }
+            color: tile.tileHoverBg
+            border.width: browser.metro ? (tile.active || tile.activeFocus || tile.visualFocus ? 2 : 1)
+                : (tile.active ? 0 : tile.activeFocus || tile.visualFocus ? 2 : 1)
+            border.color: browser.metro ? (tile.active || tile.activeFocus || tile.visualFocus ? browser.textColor : Qt.alpha("#ffffff", .18))
+                : (tile.activeFocus || tile.visualFocus ? browser.accentOnPaper : browser.hairline)
+            Behavior on color { MotionColor { prefs: browser.prefs; token: "elementMove"; base: 100; curveName: "expressiveFastEffects" } }
+            Rectangle {
+                visible: browser.metro
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.topMargin: parent.border.width
+                anchors.leftMargin: parent.border.width
+                anchors.rightMargin: parent.border.width
+                height: Math.round(parent.height * .42)
+                radius: Math.max(0, parent.radius - 1)
+                gradient: Gradient {
+                    GradientStop { position: 0; color: Qt.alpha("#ffffff", .10) }
+                    GradientStop { position: 1; color: Qt.alpha("#ffffff", 0) }
+                }
+            }
+            Rectangle {
+                visible: browser.metro && tile.active
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.topMargin: Math.round(6 * browser.k)
+                anchors.rightMargin: Math.round(6 * browser.k)
+                width: Math.max(5, Math.round(6 * browser.k))
+                height: width
+                radius: 0
+                color: tile.tileInk
+            }
         }
         contentItem: Item {
             Face {
@@ -567,20 +670,22 @@ Item {
                 y: Math.max(Math.round(4 * browser.k),
                     (parent.height - browser.labelH) / 2 - height / 2)
                 iconSize: Math.round(Math.min(parent.width, parent.height) * .40)
-                tone: tile.active ? browser.accentTextOnFill : browser.accentOnPaper
+                tone: tile.tileInk
                 item: tile.modelData
             }
             Label {
                 id: tileCopy
                 visible: browser.gridLabels
-                x: Math.round(6 * browser.k)
+                x: Math.round((browser.metro ? 8 : 6) * browser.k)
                 y: parent.height - height - Math.round(5 * browser.k)
-                width: parent.width - Math.round(12 * browser.k)
+                width: parent.width - Math.round((browser.metro ? 16 : 12) * browser.k)
                 height: browser.labelH
                 text: tile.modelData.name
-                color: tile.active ? browser.accentTextOnFill : browser.textColor
+                color: tile.tileInk
                 font.pixelSize: browser.small
-                horizontalAlignment: Text.AlignHCenter
+                font.weight: browser.metro ? 590 : 550
+                font.variableAxes: ({"wght": browser.metro ? 590 : 550})
+                horizontalAlignment: browser.metro ? Text.AlignLeft : Text.AlignHCenter
             }
         }
     }

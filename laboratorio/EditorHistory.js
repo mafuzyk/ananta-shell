@@ -1,12 +1,14 @@
+.pragma library
+
 function copy(value) {
     return JSON.parse(JSON.stringify(value))
 }
 
-export function create(current) {
+function create(current) {
     return {current: copy(current), past: [], future: []}
 }
 
-export function record(history, current) {
+function record(history, current) {
     return {
         current: copy(current),
         past: history.past.concat([copy(history.current)]),
@@ -14,14 +16,14 @@ export function record(history, current) {
     }
 }
 
-export function undo(history) {
+function undo(history) {
     if (!history.past.length) return history
     const past = history.past.slice()
     const current = past.pop()
-    return {current: copy(current), past, future: [copy(history.current), ...history.future]}
+    return {current: copy(current), past, future: [copy(history.current)].concat(history.future)}
 }
 
-export function redo(history) {
+function redo(history) {
     if (!history.future.length) return history
     const future = history.future.slice()
     const current = future.shift()

@@ -30,13 +30,15 @@ Rectangle {
     property bool commitStyle: false
     readonly property var styles: [
         {name:I18n.t("Lilás"),id:"lilas",data:Looks.factory(0,prefs.initialBars),color:"#d3bdff"},
+        {name:"Ananta",id:"ananta",data:Looks.factory(3,prefs.initialBars),color:"#b8a8ff"},
         system("plasma","Plasma","#79cbfa"),
         system("ubuntu","Ubuntu","#ff986e"),
         system("windows","Windows","#8bbbff"),
+        system("windows81","Windows 8.1","#4cc2ff"),
         system("macos","macOS","#ffa3b4")
     ]
     function system(id:string, label:string, color:string):var {
-        const look = prefs.systemLooks.find(x=>x.system===id)
+        const look = (prefs.systemLooks || []).find(x=>x.system===id)
         return {name:label,id:"system:"+id,data:look?.data,color}
     }
     readonly property var spec: styles[style].data || styles[0].data
@@ -386,7 +388,7 @@ Rectangle {
             readonly property bool testing:scene.step===2
             x:sheet.pad;y:sheet.padY+action.height+(scene.compact?6:12)
             width:sheet.width-x*2
-            columns:scene.narrow?(testing?2:3):testing?4:5
+            columns:scene.narrow?(testing?2:3):4
             spacing:scene.compact?6:9
             opacity:scene.phase
             transform:Translate {y:10*(1-scene.phase)}
@@ -395,7 +397,7 @@ Rectangle {
                 ShortcutChip {
                     shortcutMode:strip.testing
                     width:Math.floor((strip.width-(strip.columns-1)*strip.spacing)/strip.columns)
-                    height:Math.round(Math.max(42,scene.unit*(strip.testing?68:52)))
+                    height:Math.round(Math.max(38,scene.unit*(strip.testing?68:44)))
                 }
             }
         }

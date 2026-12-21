@@ -110,7 +110,9 @@ Both desktops below are Ananta running on Hyprland. Switching styles changes the
 
 **Try a preset.** In **Styles**, choose **Full** to apply the wallpaper, palette and profile artwork with the layout. Choose **Layout only** to keep your current images and colors. If you change your mind while a preset downloads, pick another one. Ananta applies your last choice.
 
-**Windows 8.1 Revamped (Metro + Fluent).** In **Styles**, choose the **Windows 8.1 Revamped** system style. It pairs sharp Metro tiles and a blue accent with translucent Fluent surfaces in light (#eef2f6) and dark (#14181f) tones. It is a Hyprland/Quickshell reinterpretation, not an Explorer or Win32 clone.
+**Ananta theme.** The **Ananta** style ships with its own `ananta-noite.webp` and `ananta-aurora.webp` wallpapers, concave bar, glass dock and Ananta motion rhythm. Tweak the set through the visual editor and save it as a new style; the welcome screen also offers it as a shortcut.
+
+**Windows 8.1 Revamped (Metro + Fluent).** In **Styles**, choose the **Windows 8.1 Revamped** system style (also available on the welcome screen). It pairs sharp Metro tiles and a blue accent with translucent Fluent surfaces in light (#eef2f6) and dark (#14181f) tones, compact *Live Tiles*, Metro bar, quick settings and notification finishes, its own `metro-revamped.webp` artwork and a welcome-screen entry. It is a Hyprland/Quickshell reinterpretation, not an Explorer or Win32 clone.
 
 **Save a layout.** Move the bar, try **Concave** corners and arrange your widgets. Switching back from **Concave** restores your previous screen gap. In **Styles**, choose **Save as new** to keep both layouts. Your notes, tasks and launcher favorites stay on your machine when you export a profile.
 
@@ -266,8 +268,8 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
 
 ### 8. Ananta’s own theme and Windows 8.1 Revamped
 
-- [ ] Build a signature Ananta theme with its own layout, controls, motion and wallpapers using the visual editor.
-- [ ] Complete the official **Windows 8.1 Revamped (Metro + Fluent)** theme — compact *Live Tiles* launcher grid, Metro styling across the bar, quick settings and notifications, dedicated artwork and welcome-screen entry (a Hyprland/Quickshell reinterpretation, not an Explorer/Win32 clone).
+- [x] Build a signature Ananta theme with its own layout, controls, motion and wallpapers using the visual editor. *(completed on `main`)*
+- [x] Complete the official **Windows 8.1 Revamped (Metro + Fluent)** theme — compact *Live Tiles* launcher grid, Metro styling across the bar, quick settings and notifications, dedicated artwork and welcome-screen entry (a Hyprland/Quickshell reinterpretation, not an Explorer/Win32 clone). *(completed on `main`)*
 
 ### 9. Stable release
 

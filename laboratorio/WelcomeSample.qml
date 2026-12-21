@@ -12,6 +12,9 @@ Item {
     readonly property var spec:presentation.spec
     readonly property var host:presentation.tools.host
     readonly property string skin:spec.barTheme
+    readonly property string styleId:presentation.styles[presentation.style].id
+    readonly property bool metro:styleId==="system:windows81"
+    readonly property bool signatureAnanta:styleId==="ananta"
     readonly property bool material:skin==="material"
     readonly property bool breeze:skin==="breeze"
     readonly property bool yaru:skin==="yaru"
@@ -20,17 +23,18 @@ Item {
     readonly property bool small:width<900 || height<700
     readonly property bool low:spec.barEdge==="bottom"
     readonly property int unit:small?33:Math.round(42*presentation.unit)
-    readonly property int bottomSpace:low?unit+8:apple?unit+29:0
+    readonly property int bottomSpace:low?unit+8:apple || signatureAnanta?unit+29:0
     readonly property int barBottom:low?0:material?unit+13:unit-5
     readonly property string time:presentation.prefs.minutes(host.now)
     readonly property string date:I18n.locale.toString(host.now,I18n.t("dddd, d 'de' MMMM"))
     readonly property int mode:presentation.step===2?presentation.demo:-1
     property color highlight:presentation.sample
     readonly property color tile:Qt.tint("#17101f",Qt.alpha(highlight,.095))
-    readonly property var skinColors:Looks.barSkinColors(skin,false,apple || yaru)
+    readonly property var skinColors:Looks.barSkinColors(skin,false,apple || yaru || metro,metro)
     readonly property color panel:material?Qt.alpha(tile,.91):apple?"#60140c1e":Qt.alpha(skinColors.surface,.95)
     readonly property color ink:material || apple || yaru?"#fff8fc":skinColors.ink
     readonly property var apps:["files","browser","terminal","images","now","agenda","settings","trash"]
+    readonly property var metroTiles:["#0067c0","#007c70","#6f3596","#a82d46","#235391","#1e6e42","#9e480e","#4e4484"]
     readonly property bool animate:presentation.animate && presentation.rise===1
     readonly property int speed:animate?presentation.prefs.millis(260):0
     readonly property int centerY:Math.floor((availableHeight+barBottom)/2)
@@ -38,7 +42,10 @@ Item {
     objectName:"intro-sample"
     Accessible.role:Accessible.Graphic
     Accessible.name:presentation.styles[presentation.style].name+": "+
-        (mode>=0?presentation.demos[mode].name:material?I18n.t("Barra em ilhas, relógio e música"):
+        (mode>=0?presentation.demos[mode].name:
+         signatureAnanta?I18n.t("Barra côncava, dock em vidro e cartões da Ananta"):
+         metro?I18n.t("Barra Metro embaixo e grade de Live Tiles"):
+         material?I18n.t("Barra em ilhas, relógio e música"):
          breeze?I18n.t("Barra de aplicativos embaixo"):yaru?I18n.t("Barra em cima e dock à esquerda"):
          apple?I18n.t("Menus no topo e dock embaixo"):I18n.t("Aplicativos no centro da barra"))
     Behavior on highlight {ColorAnimation {duration:screen.speed}}
@@ -58,6 +65,7 @@ Item {
         Behavior on y {Move {}}
         Behavior on width {Move {}}
         Behavior on radius {Move {}}
+        Rectangle { visible:screen.metro; width:parent.width; height:2; color:"#4cc2ff" }
     }
     // Use a warmer foreground tint for the preview, without changing the wallpaper.
     Rectangle {
@@ -132,14 +140,14 @@ Item {
     }
     Rectangle {
         id:dock
-        visible:screen.yaru || screen.apple
+        visible:screen.yaru || screen.apple || screen.signatureAnanta
         width:screen.yaru?screen.unit+19:tray.implicitWidth+25
         height:screen.yaru?screen.height-screen.barBottom:screen.unit+19
         x:screen.yaru?0:(screen.width-width)/2
         y:screen.yaru?screen.barBottom:screen.height-height-9
-        radius:screen.apple?17:0
+        radius:screen.apple || screen.signatureAnanta?17:0
         color:screen.yaru?"#bb1d101d":"#52f9eaf6"
-        border.color:screen.apple?"#60ffffff":"transparent"
+        border.color:screen.apple || screen.signatureAnanta?"#60ffffff":"transparent"
         Grid {
             id:tray
             anchors.centerIn:parent;columns:screen.yaru?1:screen.apps.length;spacing:12
@@ -159,13 +167,13 @@ Item {
         opacity:screen.presentation.phase
         Behavior on y {Move {}}
         Rectangle {
-            visible:screen.mode===-1 && screen.material
+            visible:screen.mode===-1 && (screen.material || screen.signatureAnanta)
             x:0;y:75;width:305;height:144;radius:28;color:Qt.alpha(screen.tile,.79)
             Word {x:22;y:8;size:75;weight:770;font.letterSpacing:-3;text:screen.time}
             Word {x:24;y:99;size:16;weight:545;text:screen.date;width:260;color:screen.highlight}
         }
         Rectangle {
-            visible:screen.mode===-1 && screen.material
+            visible:screen.mode===-1 && (screen.material || screen.signatureAnanta)
             x:322;y:75;width:316;height:144;radius:28;color:Qt.alpha(screen.tile,.91)
             Rectangle {
                 x:17;y:17;width:110;height:110;radius:55
@@ -196,7 +204,36 @@ Item {
             }
         }
         Rectangle {
-            visible:screen.mode===-1 && !screen.material
+            visible:screen.mode===-1 && screen.metro
+            anchors.centerIn:parent
+            width:472;height:236;radius:4
+            color:"#e614181f"
+            border.width:1;border.color:"#734cc2ff"
+            Rectangle { width:parent.width;height:2;radius:0;color:"#4cc2ff" }
+            Word { x:16;y:12;text:I18n.t("Iniciar");size:15;weight:650;color:"#fff8fc" }
+            Word {
+                anchors.right:parent.right;anchors.rightMargin:16;y:13
+                text:screen.time;size:13;weight:540;color:"#c7d6e6"
+            }
+            Grid {
+                x:16;y:44;columns:4;columnSpacing:8;rowSpacing:8
+                Repeater {
+                    model:screen.metroTiles
+                    Rectangle {
+                        required property string modelData
+                        required property int index
+                        width:104;height:84;radius:2;color:modelData
+                        App {anchors.centerIn:parent;name:screen.apps[parent.index % screen.apps.length];width:42}
+                        Rectangle {
+                            x:10;anchors.bottom:parent.bottom;anchors.bottomMargin:10
+                            width:parent.width*.46;height:4;radius:0;color:"#d8ffffff"
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle {
+            visible:screen.mode===-1 && !screen.material && !screen.metro && !screen.signatureAnanta
             readonly property int curve:screen.breeze?5:screen.windows?9:screen.apple?13:18
             anchors.centerIn:parent;width:412;height:233;radius:curve
             color:screen.yaru?"#2a282e":screen.apple?"#f8e8e5ee":screen.windows?"#f5e8f1fb":"#f5f6f7"
@@ -231,7 +268,7 @@ Item {
             anchors.centerIn:parent
             width:ring?278:screen.mode===3?535:screen.mode===1?456:391
             height:ring?278:screen.mode===3?165:screen.mode===1?213:211
-            radius:ring?140:screen.breeze?6:screen.windows?10:screen.apple?18:24
+            radius:ring?140:screen.metro?4:screen.breeze?6:screen.windows?10:screen.apple?18:24
             color:ring?"transparent":screen.tile
             border.width:ring?0:1;border.color:"#25ffffff"
             Word {
@@ -245,10 +282,12 @@ Item {
                     model:8
                     Rectangle {
                         required property int index
-                        width:76;height:width;radius:preview.ring?29:15
-                        color:preview.ring?(index===0?screen.highlight:screen.tile):"transparent"
-                        x:(preview.ring?Math.sin(index*Math.PI/4)*104:((index%4)-1.5)*90)-38
-                        y:(preview.ring?-Math.cos(index*Math.PI/4)*104:Math.floor(index/4)*70-13)-38
+                        width:screen.metro?68:76;height:width
+                        radius:preview.ring?29:screen.metro?2:15
+                        color:preview.ring?(index===0?screen.highlight:screen.tile):
+                            screen.metro?screen.metroTiles[index]:"transparent"
+                        x:(preview.ring?Math.sin(index*Math.PI/4)*104:((index%4)-1.5)*90)-width/2
+                        y:(preview.ring?-Math.cos(index*Math.PI/4)*104:Math.floor(index/4)*70-13)-height/2
                         App {anchors.centerIn:parent;name:screen.apps[parent.index];width:45}
                     }
                 }

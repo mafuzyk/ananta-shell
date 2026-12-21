@@ -15,6 +15,9 @@ ShellRoot {
         || ((Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache"))
             + "/quickshell/presets/assets")
     readonly property string landscapePath: Quickshell.shellPath("paisagem/entardecer.webp")
+    readonly property string anantaNoitePath: Quickshell.shellPath("paisagem/ananta-noite.webp")
+    readonly property string anantaAuroraPath: Quickshell.shellPath("paisagem/ananta-aurora.webp")
+    readonly property string metroRevampedPath: Quickshell.shellPath("paisagem/metro-revamped.webp")
     readonly property string initialPath: assets + "/yachiyo/26022521_upscayl_2x_ultrasharp-4x.png"
     readonly property string nordPath: assets + "/pctrade--nord/e73e56e6-d25c-485d-9367-57c1a09dadea_upscayl_4x_upscayl-standard-4x.png"
     readonly property string lorePath: assets + "/pctrade--nord/lore.webp"

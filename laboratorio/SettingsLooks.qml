@@ -76,7 +76,7 @@ Column {
     }
     AppearanceEditor {
         view:gallery.view
-        opened: gallery.view.dialog === "visual"
+        visible: gallery.view.dialog === "visual"
     }
     Row {
         visible:gallery.section===2

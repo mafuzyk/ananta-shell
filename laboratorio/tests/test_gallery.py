@@ -337,14 +337,18 @@ class DesktopImages(unittest.TestCase):
             fetch.assert_not_called()
 
     def test_no_network_for_list_and_valid_cache(self):
+        bundled = str((LAB / "paisagem" / "metro-revamped.webp").resolve())
         with patch.object(desktop,"urlopen",return_value=BytesIO(self.art)) as fetch:
-            self.assertEqual(desktop.catalog(self.root),{})
+            self.assertEqual(desktop.catalog(self.root),{"windows81":bundled})
+            fetch.assert_not_called()
+            desktop.install("windows81",self.root)
             fetch.assert_not_called()
             desktop.install("windows",self.root)
             desktop.install("windows",self.root)
-            desktop.install("windows81",self.root)
             fetch.assert_called_once()
-            self.assertEqual(Path(desktop.catalog(self.root)["windows"]).read_bytes(),self.art)
+            saved=desktop.catalog(self.root)
+            self.assertEqual(Path(saved["windows"]).read_bytes(),self.art)
+            self.assertEqual(saved["windows81"],bundled)
 
     def test_mismatch_does_not_overwrite_existing_file(self):
         (self.root/self.key[0]).write_bytes(b"before")
@@ -370,6 +374,64 @@ class DesktopImages(unittest.TestCase):
             desktop.install("ubuntu",self.root)
         unpack.assert_not_called()
         self.assertFalse((self.root/self.key[0]).exists())
+
+    def test_bundled_asset_rejects_symlinked_file_and_symlinked_dir(self):
+        outside = self.root / "outside"
+        outside.mkdir()
+        target = outside / "metro-revamped.webp"
+        target.write_bytes(self.art)
+
+        # Case 1: symlinked file inside regular paisagem directory.
+        install_a = self.root / "install-a" / "paisagem"
+        install_a.mkdir(parents=True)
+        linked_file = install_a / "metro-revamped.webp"
+        linked_file.symlink_to(target)
+        valid_file = install_a / "valid.webp"
+        valid_file.write_bytes(self.art)
+        outside_sub = outside / "sub"
+        outside_sub.mkdir()
+        (outside / "valid.webp").write_bytes(b"escaped")
+        sub_link = install_a / "sub"
+        sub_link.symlink_to(outside_sub, target_is_directory=True)
+        with patch.object(desktop, "BUNDLED_DIR", install_a), \
+             patch.dict(desktop.BUNDLED_ASSETS, {"windows81": linked_file}, clear=True):
+            self.assertNotIn("windows81", desktop.catalog(self.root))
+            self.assertEqual(desktop.existing_images([str(linked_file)]), [])
+            self.assertEqual(desktop.existing_images([f"/{linked_file}"]), [])
+            self.assertEqual(desktop.existing_images([str(sub_link / ".." / "valid.webp")]), [])
+            self.assertEqual(desktop.existing_images([f"/{sub_link}/../valid.webp"]), [])
+            self.assertEqual(desktop.existing_images([str(install_a / ".." / "paisagem" / "valid.webp")]), [])
+            self.assertEqual(desktop.existing_images([f"{install_a}//./valid.webp"]), [str(valid_file.resolve())])
+            self.assertEqual(desktop.existing_images([f"/{valid_file}"]), [str(valid_file.resolve())])
+            self.assertEqual(desktop.existing_images([str(target)]), [str(target)])
+
+        # Case 2: symlinked paisagem directory pointing outside the installation.
+        install_b = self.root / "install-b"
+        install_b.mkdir()
+        linked_dir = install_b / "paisagem"
+        linked_dir.symlink_to(outside, target_is_directory=True)
+        with patch.object(desktop, "BUNDLED_DIR", linked_dir), \
+             patch.dict(desktop.BUNDLED_ASSETS, {"windows81": linked_dir / "metro-revamped.webp"}, clear=True):
+            self.assertNotIn("windows81", desktop.catalog(self.root))
+            self.assertEqual(desktop.existing_images([str(linked_dir / "metro-revamped.webp")]), [])
+            self.assertEqual(desktop.existing_images([f"/{linked_dir}/metro-revamped.webp"]), [])
+            self.assertEqual(desktop.existing_images([str(target)]), [str(target)])
+
+        profile_text = (LAB / "DesktopProfile.qml").read_text(encoding="utf-8")
+        suggestions_lines = [line for line in profile_text.splitlines() if "readonly property var suggestions:" in line]
+        self.assertEqual(len(suggestions_lines), 1)
+        self.assertNotIn("host.metroRevampedPath", suggestions_lines[0])
+        self.assertIn("readonly property var collection: rawCollection.filter(path => !isBundledPath(path) || isSafeBundled(path))", profile_text)
+        self.assertIn(".filter(path => path && (!isBundledPath(path) || isSafeBundled(path)))", profile_text)
+        self.assertIn("if (host.activePath && (!isBundledPath(host.activePath) || isSafeBundled(host.activePath)) && !paths.includes(host.activePath))", profile_text)
+        self.assertIn("if (isBundledPath(p.wallpaper)) {", profile_text)
+        self.assertIn("pendingWallpaper = p.wallpaper.replace(/\\/+/g, \"/\")", profile_text)
+        self.assertIn("rawCollection.filter(isBundledPath)", profile_text)
+        self.assertIn("if (pendingWallpaper) candidates.push(pendingWallpaper)", profile_text)
+        self.assertIn("const validated = isSafeBundled(candidate) ? candidate : \"\"", profile_text)
+        self.assertIn("const backdrop = rawBackdrop && rawBackdrop.wallpaper && isBundledPath(rawBackdrop.wallpaper) && !isSafeBundled(rawBackdrop.wallpaper)", profile_text)
+        self.assertIn("if (prefs.pendingLook !== lookTarget) return", profile_text)
+        self.assertIn("if (error || !localOk) {", profile_text)
 
 
 if __name__=="__main__":

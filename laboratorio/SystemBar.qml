@@ -23,6 +23,7 @@ Item {
     readonly property bool ubuntu:skin==="yaru"
     readonly property bool kde:skin==="breeze"
     readonly property bool win:skin==="fluent"
+    readonly property bool metro:win && prefs.lookId==="system:windows81"
     readonly property bool clear:prefs.barStyle==="clear"
     readonly property var skinColors:prefs.barColors
     readonly property bool dark:skinColors.dark
@@ -69,7 +70,8 @@ Item {
         Rectangle {
             visible:strip.win
             anchors { top:parent.top; left:parent.left;right:parent.right }
-            height:1;color:strip.dark?"#32ffffff":"#94ffffff"
+            height:strip.metro?2:1
+            color:strip.metro?Qt.alpha(strip.accent,strip.dark?.76:.68):(strip.dark?"#32ffffff":"#94ffffff")
         }
     }
     component Glyph: DeskLabel {
@@ -95,9 +97,9 @@ Item {
         implicitHeight:strip.h
         padding:0
         background:Rectangle {
-            x:1;y:strip.mac?0:3
+            x:1;y:strip.mac?0:strip.metro?2:3
             width:parent.width-2;height:parent.height-2*y
-            radius:strip.ubuntu?height/2:5
+            radius:strip.ubuntu?height/2:strip.metro?2:5
             color:button.down ? Qt.alpha(strip.ink,.24) : button.hovered || button.visualFocus ?
                     (strip.dark?"#30ffffff":"#9effffff"):"transparent"
             Behavior on color { MotionColor { prefs:strip.prefs; token:"elementMove"; base:100; curveName:"expressiveFastEffects" } }
@@ -278,8 +280,10 @@ Item {
             Rectangle {
                 anchors.centerIn:parent
                 visible:cell.query
-                width:parent.width-6;height:Math.min(33,strip.h-6);radius:height/2
-                color:strip.dark?"#28ffffff":"#caffffff";border.color:Qt.alpha(strip.ink,.17);border.width:1
+                width:parent.width-6;height:Math.min(33,strip.h-6);radius:strip.metro?2:height/2
+                color:strip.dark?"#28ffffff":"#caffffff"
+                border.color:strip.metro?Qt.alpha(strip.accent,strip.dark?.52:.44):Qt.alpha(strip.ink,.17)
+                border.width:1
             }
             Rectangle {
                 visible:cell.slim
@@ -332,10 +336,10 @@ Item {
             }
             Rectangle {
                 visible:cell.key==="notices" && strip.host.notices.unread>0
-                width:6;height:6;radius:3
+                width:6;height:6;radius:strip.metro?0:3
                 anchors.right:parent.right;anchors.top:parent.top
                 anchors.rightMargin:6;anchors.topMargin:6
-                color:strip.prefs.dynamicColors?strip.theme.dynamicAccent(!strip.dark):(strip.ubuntu?"#e95420":strip.win?"#0078d4":strip.kde?"#3daee9":"#ff453a")
+                color:strip.prefs.dynamicColors?strip.theme.dynamicAccent(!strip.dark):(strip.ubuntu?"#e95420":strip.metro?strip.accent:strip.win?"#0078d4":strip.kde?"#3daee9":"#ff453a")
             }
         }
         onHoveredChanged: cell.hovered && !cell.label && !strip.mac ? strip.sourceBar.showTip(cell, cell.Accessible.name, 460) : strip.sourceBar.hideTip(cell)

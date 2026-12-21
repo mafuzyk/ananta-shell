@@ -501,6 +501,25 @@ class ShellProfileTests(unittest.TestCase):
         other = Path(sp.export_profile("Outro", include_assets=False)["path"])
         self.assertEqual(tomllib.loads(other.read_text())["meta"]["base"], "profile")
 
+    def test_ananta_is_a_public_base_style(self):
+        self.assertEqual(sp.PUBLIC_BASES["ananta"], "Ananta")
+        self._seed_shell({"lookId":"ananta"})
+        path = Path(sp.export_profile("Ananta", include_assets=False)["path"])
+        self.assertEqual(tomllib.loads(path.read_text())["meta"]["base"], "ananta")
+
+    def test_dock_order_is_local_only_and_validated(self):
+        self._seed_shell()
+        order = ["files", "app:org.kde.dolphin", "terminal"]
+        self.assertTrue(sp._valid_local_value("dockOrder", order))
+        for bad in ("files", ["unknown"], ["app:"], ["files\n"], [123], ["files"] * (sp.DOCK_PIN_LIMIT + 1)):
+            with self.subTest(bad=bad):
+                self.assertFalse(sp._valid_local_value("dockOrder", bad))
+        res = sp.save_local({"dockOrder": {"before": {"present": False}, "after": {"present": True, "value": order}}})
+        self.assertTrue(res["ok"])
+        self.assertEqual(sp._read_shell_json()["dockOrder"], order)
+        exported = Path(sp.export_profile("DockOrder", include_assets=False)["path"])
+        self.assertNotIn("dockOrder", exported.read_text())
+
     def test_default_apps_are_local_only_and_validated(self):
         self._seed_shell()
         chosen = {"terminal": "foot", "browser": "helium.desktop", "files": "org.kde.dolphin"}

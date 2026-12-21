@@ -110,7 +110,9 @@ As duas imagens mostram a Ananta no Hyprland. Ao trocar de estilo, o lançador, 
 
 **Experimente um estilo.** Em **Estilos**, escolha **Completo** para aplicar o papel de parede, a paleta e as imagens de perfil junto com o layout. Escolha **Só layout** para manter suas imagens e cores. Se mudar de ideia durante o download, escolha outro estilo. A Ananta aplica sua última escolha.
 
-**Windows 8.1 Revamped (Metro + Fluent).** Em **Estilos**, escolha o estilo de sistema **Windows 8.1 Revamped**. Ele combina blocos de cantos retos e acento azul do Metro com superfícies translúcidas do Fluent, nos tons claros (#eef2f6) e escuros (#14181f). É uma releitura para Hyprland/Quickshell, não um clone do Explorer ou do Win32.
+**Tema Ananta.** O estilo **Ananta** usa os papéis de parede próprios `ananta-noite.webp` e `ananta-aurora.webp`, barra côncava, dock em vidro e o ritmo Ananta de animação. Ajuste o conjunto pelo editor visual e salve como novo estilo; a tela de boas-vindas também oferece o atalho para experimentá-lo.
+
+**Windows 8.1 Revamped (Metro + Fluent).** Em **Estilos**, escolha o estilo de sistema **Windows 8.1 Revamped** (também presente na tela de boas-vindas). Ele combina blocos de cantos retos e acento azul do Metro com superfícies translúcidas do Fluent, nos tons claros (#eef2f6) e escuros (#14181f), *Live Tiles* compactos, acabamento Metro na barra, nos controles rápidos e nas notificações, papel de parede próprio (`metro-revamped.webp`) e entrada na tela de boas-vindas. É uma releitura para Hyprland/Quickshell, não um clone do Explorer ou do Win32.
 
 **Salve o layout.** Mova a barra, experimente a opção **Côncavas** e organize os widgets. Ao sair do formato côncavo, a barra recupera a distância anterior da borda. Em **Estilos**, escolha **Salvar como novo** para manter os dois layouts. Suas notas, tarefas e favoritos do lançador ficam no computador ao exportar um perfil.
 
@@ -266,8 +268,8 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
 
 ### 8. Tema próprio da Ananta e Windows 8.1 Revamped
 
-- [ ] Usar o editor visual para criar um tema com layout, controles, animações e papéis de parede próprios da Ananta.
-- [ ] Completar o tema oficial **Windows 8.1 Revamped (Metro + Fluent)** — lançador em grade de *Live Tiles* compactos, acabamento Metro na barra, nos controles rápidos e nas notificações, papel de parede próprio e presença na tela de boas-vindas (releitura para Hyprland/Quickshell, não clone do Explorer/Win32).
+- [x] Usar o editor visual para criar um tema com layout, controles, animações e papéis de parede próprios da Ananta. *(concluído em `main`)*
+- [x] Completar o tema oficial **Windows 8.1 Revamped (Metro + Fluent)** — lançador em grade de *Live Tiles* compactos, acabamento Metro na barra, nos controles rápidos e nas notificações, papel de parede próprio e presença na tela de boas-vindas (releitura para Hyprland/Quickshell, não clone do Explorer/Win32). *(concluído em `main`)*
 
 ### 9. Versão estável
 

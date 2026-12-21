@@ -222,7 +222,7 @@ THEME_NAMES = {
 # Only stable, public preset identifiers belong in the shared profile.
 # Never announce a custom preset name or download an external theme on import.
 PUBLIC_BASES = {
-    "lilas": "Lilás", "orbita": "Órbita", "bruma": "Bruma",
+    "lilas": "Lilás", "orbita": "Órbita", "bruma": "Bruma", "ananta": "Ananta",
     "system:plasma": "KDE Plasma", "system:windows": "Windows 11",
     "system:windows81": "Windows 8.1 Revamped",
     "system:macos": "macOS", "system:ubuntu": "Ubuntu", "profile": "Personalizado",
@@ -869,7 +869,7 @@ APPEARANCE_KEYS = {*CHOICES, *RANGES, *FLAGS, *EXTRA_FLAGS,
 SHELL_UNDO_KEYS = (APPEARANCE_KEYS - PRIVATE_VISIBILITY_FLAGS) | BACKDROP_KEYS | {"lookId"}
 LOCAL_WRITABLE_KEYS = APPEARANCE_KEYS | BACKDROP_KEYS | set(PERSONAL_KEYS) | {
     "lookId", "welcomeSeen", "language", "barGapBeforeConcave", "presetPhotos", "dockPinChanges",
-    "defaultApps",
+    "dockOrder", "defaultApps",
 }
 
 
@@ -995,6 +995,9 @@ def _valid_local_value(key: str, value) -> bool:
         return _valid_default_apps(value)
     if key == "dockPinChanges":
         return _valid_dock_pins(value)
+    if key == "dockOrder":
+        return (isinstance(value, list) and len(value) <= DOCK_PIN_LIMIT
+                and all(_valid_dock_pin_key(item) for item in value))
     if key == "barGapBeforeConcave":
         return type(value) is int and -1 <= value <= 64
     if key == "presetPhotos":

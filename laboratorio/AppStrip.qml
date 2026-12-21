@@ -31,6 +31,7 @@ Item {
     readonly property bool apple: skin === "apple"
     readonly property bool rail: skin === "yaru"
     readonly property bool kde: skin === "breeze"
+    readonly property bool metro: skin === "fluent" && prefs.lookId === "system:windows81"
     readonly property var defaults: ({
         breeze:["files","browser","terminal","editor","settings","images"],
         fluent:["files","browser","images","terminal","games","editor","settings"],
@@ -229,10 +230,10 @@ Item {
                     }
                     Rectangle {
                         anchors.centerIn: parent
-                        width: strip.step-3;height:width;radius:strip.rail?10:5
+                        width: strip.step-3;height:width;radius:strip.rail?10:strip.metro?2:5
                         color: strip.apple ? "transparent" : button.lit ?
-                            (strip.rail?"#48ffffff":"#bdf6faff") : button.hovered ?
-                            (strip.rail?"#25ffffff":"#92ffffff") : "transparent"
+                            (strip.metro ? Qt.alpha(strip.prefs.darkFor("fluent") ? "#4cc2ff" : "#0067c0", .26) : strip.rail?"#48ffffff":"#bdf6faff") : button.hovered ?
+                            (strip.metro ? Qt.alpha(strip.prefs.darkFor("fluent") ? "#4cc2ff" : "#0067c0", .15) : strip.rail?"#25ffffff":"#92ffffff") : "transparent"
                     }
                     Rectangle {
                         id:runningMark
@@ -242,10 +243,10 @@ Item {
                         scale: button.running ? 1 : 0.4
                         width: strip.vertical ? (strip.rail?6:4) : button.lit && !strip.apple ? 17 : strip.rail ? 6 : 5
                         height: strip.vertical ? (strip.rail?6:13) : strip.rail ? 6 : 4
-                        radius: 4
+                        radius: strip.metro ? 0 : 4
                         x: strip.vertical ? 0 : (parent.width-width)/2
                         y: strip.vertical ? (parent.height-height)/2 : parent.height-height+1
-                        color: strip.rail ? "#f3732e" : strip.apple ? "#303032" : button.lit?"#1675d6":"#7c8186"
+                        color: strip.rail ? "#f3732e" : strip.apple ? "#303032" : strip.metro ? (strip.prefs.darkFor("fluent") ? (button.lit ? "#4cc2ff" : "#9fb3c8") : (button.lit ? "#0067c0" : "#5c6d80")) : button.lit?"#1675d6":"#7c8186"
                         Behavior on opacity {
                             MotionNumber { prefs: strip.prefs; token: "elementMove"; base: 160; curveName: "expressiveFastEffects" }
                         }
@@ -275,7 +276,7 @@ Item {
                         scale: button.multiple ? 1 : 0.4
                         width:strip.vertical?runningMark.width:4
                         height:strip.vertical?4:Math.min(4,runningMark.height)
-                        radius:2;color:runningMark.color
+                        radius:strip.metro?0:2;color:runningMark.color
                         x:strip.vertical?runningMark.x:runningMark.x+runningMark.width+2
                         y:strip.vertical?runningMark.y+runningMark.height+2:runningMark.y+(runningMark.height-height)/2
                         Behavior on opacity {

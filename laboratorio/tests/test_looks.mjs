@@ -76,6 +76,44 @@ test("Os três estilos da shell têm todos os controles e aceitam salvar e resta
         assert.ok(looks.validGroups(preset.groups,ids))
     }
 })
+test("O estilo Ananta tem preset próprio, paleta com contraste e geometria côncava",()=>{
+    assert.equal(looks.builtin.length,4)
+    assert.equal(looks.builtin[3].id,"ananta")
+    const preset=looks.factory(3,bars)
+    assert.equal(preset.barStyle,"concave")
+    assert.equal(preset.barHeight,40)
+    assert.equal(preset.barRadius,24)
+    assert.equal(preset.barMargin,0)
+    assert.equal(preset.dockStyle,"glass")
+    assert.equal(preset.dockMode,"hover")
+    assert.equal(preset.panelCurve,"round")
+    assert.equal(preset.widgetLayout,"sides")
+    assert.equal(preset.widgetGlass,true)
+    const saved=looks.snapshot({...preset,bars})
+    assert.deepEqual(local(preset),local(saved))
+    assert.deepEqual(local(looks.clean(saved,ids)),local(saved))
+    assert.ok(looks.validGroups(preset.groups,ids))
+    for(const mode of ["dark","light"]) {
+        const p=looks.palette("ananta",mode)
+        for(const [fg,bg] of [["on_surface","surface"],["primary","surface"],["secondary","surface"],
+            ["tertiary","surface"],["on_primary","primary"],["on_surface","surface_container_highest"]])
+            assert.ok(looks.contrastRatio(p[fg],p[bg])>=4.5,mode+" "+fg+" "+bg)
+    }
+    assert.equal(looks.palette("ananta","dark").surface,"#12131e")
+    assert.equal(looks.palette("ananta","light").surface,"#f5f3fc")
+})
+test("A barra do Windows 8.1 usa os tokens Metro sem alterar as chamadas de três argumentos",()=>{
+    for(const dark of [false,true]) {
+        const colors=looks.barSkinColors("fluent",false,dark,true)
+        assert.equal(colors.dark,dark)
+        assert.equal(colors.surface,dark?"#14181f":"#eef2f6")
+        assert.equal(colors.accent,dark?"#4cc2ff":"#0067c0")
+        assert.ok(looks.contrastRatio(colors.ink,colors.surface)>=4.5)
+    }
+    assert.deepEqual(local(looks.barSkinColors("fluent",false,true,false)),
+        local(looks.barSkinColors("fluent",false,true)))
+    assert.equal(looks.barSkinColors("fluent",false,true,true).surface,"#14181f")
+})
 test("Cinco estilos de sistema com grupos, fundos, controles e lançadores próprios",()=>{
     const expected = {
         plasma:["breeze","bottom","kickoff","off","off"],
@@ -94,7 +132,7 @@ test("Cinco estilos de sistema com grupos, fundos, controles e lançadores próp
         assert.equal(p.barTheme,p.controlsTheme)
         for(const field of ["wallpaperTheme","dashboardTheme","settingsTheme","switcherTheme","notificationsTheme","calendarTheme","lockTheme"])
             assert.equal(p[field],"auto",field)
-        if (item.key!=="windows81") assert.equal(profile.backdrop.wallpaper,paths[item.key])
+        assert.equal(profile.backdrop.wallpaper,paths[item.key])
         assert.equal(looks.safeBackdrop(profile.backdrop).follow,false)
         assert.equal(Object.keys(profile.backdrop.colors).length,9)
         assert.deepEqual(local(looks.clean(p,ids)),local(p))
@@ -106,11 +144,13 @@ test("Cinco estilos de sistema com grupos, fundos, controles e lançadores próp
     assert.equal(profile.name,"Windows 8.1 Revamped")
     assert.equal(profile.data.panelCurve,"square")
     assert.equal(profile.data.barRadius,0)
-    assert.equal(profile.backdrop.wallpaper,paths.windows)
-    assert.equal(profile.asset,"windows")
+    assert.equal(profile.backdrop.wallpaper,paths.windows81)
+    assert.equal(profile.asset,"windows81")
     assert.equal(profile.backdrop.colors.primary,looks.themeTokens("metro",true).accent)
     assert.equal(profile.backdrop.colors.surface,"#14181f")
-    assert.equal(looks.systemLook(win81,{windows:"/only-windows.png"},bars).backdrop.wallpaper,"/only-windows.png")
+    assert.equal(looks.systemLook(win81,{windows:"/only-windows.png"},bars).backdrop.wallpaper,"")
+    assert.equal(looks.systemLook(win81,{windows:"/only-windows.png",windows81:"/metro-revamped.webp"},bars).backdrop.wallpaper,"/metro-revamped.webp")
+    assert.equal(looks.systemLook(win81,{windows81:"/metro-revamped.webp"},bars).backdrop.wallpaper,"/metro-revamped.webp")
 })
 test("Comprimento da dock sobrevive a perfis e só migra o Ubuntu original",()=>{
     const old={lookId:"system:ubuntu",dockStyle:"rail",barTheme:"yaru",dockSize:39}

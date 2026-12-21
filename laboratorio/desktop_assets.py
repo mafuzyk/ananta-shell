@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
@@ -27,7 +28,39 @@ ASSETS = {
         "https://archive.ubuntu.com/ubuntu/pool/main/u/ubuntu-wallpapers/ubuntu-wallpapers_24.04.2_all.deb")
 }
 NOBLE = (9456574, "092f4cdcbb1c0c0bfa03c7f2b31d7a1863b8c36e4ee9efcb522b4a7332f78eba")
-ALIASES = {"windows81": "windows"}
+ALIASES = {}
+BUNDLED_DIR = Path(__file__).resolve().parent / "paisagem"
+BUNDLED_ASSETS = {
+    "windows81": BUNDLED_DIR / "metro-revamped.webp",
+}
+
+
+def _safe_bundled(path: Path) -> str | None:
+    try:
+        if not path.is_absolute() or path.parts[:1] != ("/",) or ".." in path.parts:
+            return None
+        if BUNDLED_DIR.is_symlink() or not BUNDLED_DIR.is_dir():
+            return None
+        root = BUNDLED_DIR.resolve(strict=True)
+        if not root.is_dir():
+            return None
+        current = path
+        while current != BUNDLED_DIR:
+            if current.is_symlink():
+                return None
+            parent = current.parent
+            if parent == current:
+                return None
+            current = parent
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size <= 0:
+            return None
+        resolved = path.resolve(strict=True)
+        if not resolved.is_relative_to(root):
+            return None
+        return str(resolved)
+    except OSError:
+        return None
 
 
 def valid(data: bytes, size: int, digest: str) -> bool:
@@ -41,14 +74,18 @@ def catalog(cache: Path = CACHE) -> dict:
         if (not path.is_symlink() and path.is_file() and path.stat().st_size == size
                 and valid(path.read_bytes(), size, digest)):
             result[key] = str(path.absolute())
+    for key, path in BUNDLED_ASSETS.items():
+        safe = _safe_bundled(path)
+        if safe:
+            result[key] = safe
     return result
 
 
 def install(key: str, cache: Path = CACHE) -> None:
     key = ALIASES.get(key, key)
-    name, size, digest, url = ASSETS[key]
     if key in catalog(cache):
         return
+    name, size, digest, url = ASSETS[key]
     cache.mkdir(mode=0o700, parents=True, exist_ok=True)
     with urlopen(url, timeout=30) as response:
         data = response.read((NOBLE[0] if key == "ubuntu" else size) + 1)
@@ -90,12 +127,26 @@ def install(key: str, cache: Path = CACHE) -> None:
 def existing_images(names: list[str]) -> list[str]:
     """Only stat local candidates. Qt still confirms decoding before application."""
     images = []
+    seen: set[str] = set()
     for name in dict.fromkeys(names):
-        path = Path(name)
+        if not name or "\x00" in name or not name.startswith("/"):
+            continue
+        collapsed = "/" + name.lstrip("/")
+        path = Path(collapsed)
         if not path.is_absolute() or path.suffix.lower() not in {".jpg", ".jpeg", ".webp", ".png", ".avif", ".bmp"}:
             continue
+        norm = Path(os.path.normpath(collapsed))
+        if path.is_relative_to(BUNDLED_DIR) or norm.is_relative_to(BUNDLED_DIR):
+            if ".." in path.parts:
+                continue
+            safe = _safe_bundled(path)
+            if safe and os.access(safe, os.R_OK) and safe not in seen:
+                seen.add(safe)
+                images.append(safe)
+            continue
         try:
-            if path.is_file() and path.stat().st_size and os.access(path, os.R_OK):
+            if name not in seen and path.is_file() and path.stat().st_size and os.access(path, os.R_OK):
+                seen.add(name)
                 images.append(name)
         except (ValueError, OSError):
             continue  # A recent image may have moved since the last login.

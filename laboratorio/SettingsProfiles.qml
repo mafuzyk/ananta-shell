@@ -60,7 +60,7 @@ Item {
         if (value == null || value === "") return I18n.t("Padrão")
         if (typeof value === "boolean") return value ? I18n.t("Ativado") : I18n.t("Desativado")
         if (key === "lookId") {
-            const names = {lilas:"Lilás", orbita:"Órbita", bruma:"Bruma", profile:"Personalizado",
+            const names = {lilas:"Lilás", orbita:"Órbita", bruma:"Bruma", ananta:"Ananta", profile:"Personalizado",
                 "system:plasma":"KDE Plasma", "system:windows":"Windows 11", "system:windows81":"Windows 8.1 Revamped",
                 "system:macos":"macOS", "system:ubuntu":"Ubuntu"}
             return I18n.t(names[value] || value)

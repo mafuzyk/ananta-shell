@@ -1047,3 +1047,118 @@ test("SystemLock password field ink stays legible over white and black wallpaper
         }
     }
 })
+
+test("Metro Live Tiles palette, geometry, sheen and bar/strip styling pass contrast and motion rules", () => {
+    const source = files.AppBrowser
+    assert.match(source, /readonly property real gridGap:\s*metro \? Math\.max\(5, Math\.round\(7 \* k\)\) : Math\.max\(6, Math\.round\(10 \* k\)\)/)
+    assert.match(source, /readonly property real tileRadius:\s*metro \? 2 : squareCurve \? Math\.max\(3, Math\.round\(4 \* Math\.max\(\.9, k\)\)\) : Math\.round\(20 \* Math\.max\(\.9, k\)\)/)
+    assert.equal(evaluateBindings(source, ["gridGap"], {metro: true, k: 1}).gridGap, 7)
+    assert.equal(evaluateBindings(source, ["gridGap"], {metro: false, k: 1}).gridGap, 10)
+    assert.equal(evaluateBindings(source, ["tileRadius"], {metro: true, squareCurve: true, k: 1}).tileRadius, 2)
+    assert.equal(evaluateBindings(source, ["tileRadius"], {metro: false, squareCurve: true, k: 1}).tileRadius, 4)
+
+    // Minimal Qt HSV lighter() matching QColor::lighter(factor * 100) for contrast checks.
+    const rgbToHsv = (r, g, b) => {
+        r /= 255; g /= 255; b /= 255
+        const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min
+        let h = 0
+        if (d) {
+            if (max === r) h = ((g - b) / d) % 6
+            else if (max === g) h = (b - r) / d + 2
+            else h = (r - g) / d + 4
+            h *= 60
+            if (h < 0) h += 360
+        }
+        return [h, max ? d / max : 0, max]
+    }
+    const hsvToHex = (h, s, v) => {
+        const c = v * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = v - c
+        let r = 0, g = 0, b = 0
+        if (h < 60) { r = c; g = x }
+        else if (h < 120) { r = x; g = c }
+        else if (h < 180) { g = c; b = x }
+        else if (h < 240) { g = x; b = c }
+        else if (h < 300) { r = x; b = c }
+        else { r = c; b = x }
+        return format((r + m) * 255, (g + m) * 255, (b + m) * 255, 1)
+    }
+    const qtLighter = (value, factor) => {
+        const c = parse(value)
+        const [h, s, v] = rgbToHsv(c.r, c.g, c.b)
+        const nextV = v * factor
+        return nextV <= 1 ? hsvToHex(h, s, nextV) : hsvToHex(h, Math.max(0, s - (nextV - 1)), 1)
+    }
+
+    for (const [label, materialLight] of [["light", true], ["dark", false]]) {
+        const palette = evaluateBindings(source, ["metroPalette"], {materialLight}).metroPalette
+        assert.ok(Array.isArray(palette) && palette.length >= 6, `${label} metroPalette`)
+        for (const baseBg of palette) {
+            for (const [state, factor] of [["idle", 1], ["hover", 1.08], ["active", 1.12]]) {
+                const bg = factor === 1 ? baseBg : qtLighter(baseBg, factor)
+                const ink = looks.fitAccent("#ffffff", bg, 5)
+                atLeast(`metro ${label} tile ${baseBg} ${state}`, ink, bg, 5)
+                atLeast(`metro ${label} tile ${baseBg} ${state} sheen`, ink, Qt.tint(bg, Qt.alpha("#ffffff", .10)), 5)
+            }
+        }
+        const tileColor = runInNewContext(
+            "(" + qmlFunction(source, "metroTileColor") + ")",
+            {metroPalette: palette}
+        )
+        assert.equal(tileColor(0, "agenda"), tileColor(5, "agenda"))
+        assert.equal(tileColor(2, ""), palette[2])
+        assert.equal(tileColor(-1, ""), palette[1])
+    }
+
+    const liveFn = runInNewContext("(" + qmlFunction(source, "liveTileValue") + ")", {
+        prefs: {minutes: date => "14:29"},
+        theme: {model: {now: new Date(0), weather: {temperature: "28°"}}},
+        tools: {player: {trackTitle: "Midnight"}},
+        apps: [{id: "a"}, {id: "b"}, {id: "c"}]
+    })
+    assert.equal(liveFn({id: "agenda"}), "14:29")
+    assert.equal(liveFn({id: "dashboard"}), "14:29")
+    assert.equal(liveFn({id: "weather"}), "28°")
+    assert.equal(liveFn({id: "media"}), "Midnight")
+    assert.equal(liveFn({id: "now"}), "Midnight")
+    assert.equal(liveFn({id: "apps"}), "3")
+    assert.equal(liveFn({id: "other"}), "")
+    const liveMissing = runInNewContext("(" + qmlFunction(source, "liveTileValue") + ")", {
+        prefs: {minutes: () => "unexpected"},
+        theme: {},
+        tools: {},
+        apps: []
+    })
+    assert.equal(liveMissing({id: "agenda"}), "")
+    assert.equal(liveMissing({id: "weather"}), "")
+    assert.equal(liveMissing({id: "media"}), "")
+    assert.equal(liveMissing({id: "apps"}), "")
+    assert.doesNotMatch(qmlFunction(source, "liveTileValue"), /I18n\.t\(/)
+    assert.doesNotMatch(source, /ColorAnimation/)
+
+    const favTile = blockFollowing(source, "component FavoriteTile: Controls.AbstractButton {")
+    const appTile = blockFollowing(source, "component AppTile: Controls.AbstractButton {")
+    for (const [name, block] of [["FavoriteTile", favTile], ["AppTile", appTile]]) {
+        assert.match(block, /tileInk:\s*browser\.metro\s*\n\s*\? Looks\.fitAccent\("#ffffff", tileHoverBg, 5\)/, name)
+        assert.match(block, /horizontalAlignment:\s*browser\.metro \? Text\.AlignLeft : Text\.AlignHCenter/, name)
+        assert.match(block, /scale:\s*tile\.down && browser\.motion \? 0\.97 : 1/, name)
+        assert.match(block, /Behavior on scale \{ MotionNumber \{ prefs: browser\.prefs; token: "elementMove"; base: 105; curveName: "expressiveFastEffects" \} \}/, name)
+        assert.match(block, /GradientStop \{ position: 0; color: Qt\.alpha\("#ffffff", \.10\) \}/, name)
+    }
+    assert.match(favTile, /liveValue:\s*browser\.metro \? browser\.liveTileValue\(modelData\) : ""/)
+    assert.match(appTile, /visible:\s*browser\.metro && tile\.active/)
+
+    const systemBar = read("SystemBar.qml")
+    assert.match(systemBar, /readonly property bool metro:\s*win && prefs\.lookId==="system:windows81"/)
+    assert.match(systemBar, /height:\s*strip\.metro\?2:1/)
+    assert.match(systemBar, /radius:\s*strip\.ubuntu\?height\/2:strip\.metro\?2:5/)
+    assert.match(systemBar, /radius:\s*strip\.metro\?2:height\/2/)
+    assert.match(systemBar, /radius:\s*strip\.metro\?0:3/)
+    assert.match(systemBar, /strip\.metro\?strip\.accent:strip\.win\?"#0078d4"/)
+
+    const appStrip = read("AppStrip.qml")
+    assert.match(appStrip, /readonly property bool metro:\s*skin === "fluent" && prefs\.lookId === "system:windows81"/)
+    assert.match(appStrip, /radius:\s*strip\.rail\?10:strip\.metro\?2:5/)
+    assert.match(appStrip, /radius:\s*strip\.metro \? 0 : 4/)
+    assert.match(appStrip, /radius:\s*strip\.metro\?0:2/)
+    assert.match(appStrip, /strip\.metro \? \(strip\.prefs\.darkFor\("fluent"\) \? \(button\.lit \? "#4cc2ff" : "#9fb3c8"\) : \(button\.lit \? "#0067c0" : "#5c6d80"\)\)/)
+})

@@ -43,6 +43,22 @@ Item {
             width:parent.width;height:Math.min(360,Math.max(90,draft.length*46));clip:true;model:editor.draft
             delegate:Row {
                 required property string modelData;required property int index;width:ListView.view.width;spacing:5;height:40
+                Rectangle {
+                    width:28;height:parent.height;color:"transparent"
+                    Text { anchors.centerIn:parent;text:"⋮⋮";color:editor.theme.muted }
+                    MouseArea {
+                        id:drag;anchors.fill:parent;cursorShape:Qt.OpenHandCursor
+                        property int startIndex:-1
+                        drag.target: row;drag.axis:Drag.YAxis
+                        onPressed:startIndex=row.index
+                        onReleased: {
+                            const target=Math.max(0,Math.min(editor.draft.length-1,Math.round(row.y/row.height)))
+                            editor.move(startIndex,target-startIndex)
+                            row.y=0
+                            startIndex=-1
+                        }
+                    }
+                }
                 Text { width:parent.width-210;text:editor.prefs.resolve(modelData)?.name || modelData;color:editor.theme.ink;elide:Text.ElideRight;verticalAlignment:Text.AlignVCenter }
                 Controls.Button { text:"↑";enabled:index>0;onClicked:editor.move(index,-1) }
                 Controls.Button { text:"↓";enabled:index+1<editor.draft.length;onClicked:editor.move(index,1) }

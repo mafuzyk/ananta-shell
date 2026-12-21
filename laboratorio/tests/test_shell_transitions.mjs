@@ -93,6 +93,8 @@ test("bar editor exposes a draft that can reorder, remove and add pins", () => {
     assert.match(editor, /function remove\(/)
     assert.match(editor, /function add\(/)
     assert.match(editor, /prefs\.dockOrder = draft/)
+    assert.match(editor, /drag\.target: row/)
+    assert.match(editor, /editor\.move\(startIndex,target-startIndex\)/)
 })
 
 test("settings window and body animate presence and directional page changes", () => {

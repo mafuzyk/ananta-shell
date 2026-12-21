@@ -17,7 +17,7 @@ Scope {
     readonly property bool unsavedNote: !!memo.item?.dirty
     readonly property bool canLogout: !Quickshell.env("MAFU_NESTED") && (
             (host.jayServices && /^[1-9][0-9]+$/.test(Quickshell.env("ANANTA_SESSION_PID") || "")) ||
-            (host.hyprlandDaily === true && Quickshell.env("ANANTA_DAILY") === "1" &&
+            ((host.hyprlandDaily === true || host.portableDaily === true) && Quickshell.env("ANANTA_DAILY") === "1" &&
              Quickshell.env("ANANTA_DESKTOP") === "1" && !Quickshell.env("WAYLAND_SOCKET")))
     readonly property var clip: history
     readonly property var capture: snapshots
@@ -75,7 +75,7 @@ Scope {
     CaptureService { id: snapshots; tools: controller }
     Variants {
         id: displays
-        model: controller.host.jayServices || controller.host.hyprlandDaily ? controller.host.displays : []
+        model: controller.host.jayServices || controller.host.supervised ? controller.host.displays : []
         delegate: DisplayDevice { tools: controller }
     }
     // The input surface and preview worker follow page synchronously. Only
@@ -521,7 +521,7 @@ Scope {
             else { dismiss(); theme.showSettings("session") }
             return
         }
-        if (key === "workspace-overview" && host.compositor.hyprlandDesktop) { open(key,pointer); return }
+        if (key === "workspace-overview" && (host.compositor.hyprlandDesktop || host.compositor.canSwitchWorkspace)) { open(key,pointer); return }
         if (key === "menu") { open("menu",pointer); return }
         if (key === "notices") { open("notices",pointer);return }
         if (key === "notice-test") { host.notices.test();return }

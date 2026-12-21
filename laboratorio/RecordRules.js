@@ -31,6 +31,6 @@ function allowed(context) {
         !context.nested && typeof context.helper==="string" && !/\.\./.test(context.helper) &&
         TRUSTED_HELPER_RE.test(context.helper) &&
         ((context.role==="managed" && context.backend==="jay") ||
-         (context.role==="attached" && context.backend==="hyprland" && context.attached===true))
+         (context.role==="attached" && ["hyprland","mangowc","labwc"].includes(context.backend) && context.attached===true))
 }
 

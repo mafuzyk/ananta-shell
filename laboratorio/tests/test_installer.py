@@ -521,8 +521,8 @@ class InstallerLanguageTests(unittest.TestCase):
 
     def test_help_lists_no_autostart_option_in_both_languages(self):
         for language, expected in (
-            ("pt", "não configura o início automático da sessão Hyprland"),
-            ("en", "do not configure Hyprland session autostart"),
+            ("pt", "não configura o início automático da sessão"),
+            ("en", "do not configure session autostart"),
         ):
             with self.subTest(language=language):
                 out = io.StringIO()
@@ -640,26 +640,18 @@ class InstallerLanguageTests(unittest.TestCase):
                     args = parser.parse_args(["--lang", "en", *argv])
                     self.assertEqual(args.compositor, expected)
 
-    def test_planned_and_invalid_compositor_are_rejected_in_both_languages(self):
+    def test_portable_targets_and_invalid_compositor_in_both_languages(self):
         with patch.object(pkgs.Inventory, "scan") as scan, \
              patch.object(pkgs, "run_packages") as run, \
              patch.object(ui.user_install, "install") as save:
-            for language, planned, invalid in (
-                ("pt", "planejado", "Compositor inválido"),
-                ("en", "planned", "Invalid compositor"),
+            for language, invalid in (
+                ("pt", "Compositor inválido"),
+                ("en", "Invalid compositor"),
             ):
-                for value in ("niri", "mangowc", "labwc"):
-                    err = io.StringIO()
-                    with self.subTest(language=language, value=value), \
-                         self.assertRaises(SystemExit) as result, redirect_stderr(err):
-                        ui.main(["instalar", "--lang", language, "--yes", "--compositor", value])
-                    self.assertEqual(result.exception.code, 2)
-                    message = err.getvalue()
-                    self.assertIn(planned, message)
-                    self.assertIn("9", message)
-                    self.assertIn("hyprland", message)
-                    self.assertIn("none", message)
-                    self.assertIn(value, message)
+                for value in ("niri", "mangowc", "mango", "labwc"):
+                    argv = ["--lang", language, "--compositor", value]
+                    self.assertEqual(ui._parser(argv).parse_args(argv).compositor,
+                                     "mangowc" if value == "mango" else value)
                 err = io.StringIO()
                 with self.subTest(language=language, value="sway"), \
                      self.assertRaises(SystemExit) as result, redirect_stderr(err):
@@ -672,6 +664,12 @@ class InstallerLanguageTests(unittest.TestCase):
             scan.assert_not_called()
             run.assert_not_called()
             save.assert_not_called()
+
+    def test_auto_uses_running_desktop_and_explicit_target_wins(self):
+        for name, expected in (("Niri", "niri"), ("mango", "mangowc"), ("labwc:wlroots", "labwc")):
+            with patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": name}, clear=True):
+                self.assertEqual(ui.compositor_option("auto"), expected)
+                self.assertEqual(ui.compositor_option("hyprland"), "hyprland")
 
     def test_compositor_none_with_repair_is_rejected_in_both_languages(self):
         for language, expected in (
@@ -689,6 +687,23 @@ class InstallerLanguageTests(unittest.TestCase):
                 self.assertIn(expected, err.getvalue())
                 scan.assert_not_called()
                 run.assert_not_called()
+
+    def test_portable_install_runs_package_plan_before_configuring(self):
+        for name in ('niri', 'mangowc', 'labwc'):
+            with self.subTest(name=name), patch.object(pkgs, 'run_packages') as run, \
+                    patch.object(pkgs, 'verify_runtime', return_value=[]) as verify, \
+                    patch.object(ui.user_install, 'install', return_value='ok') as install, \
+                    patch.object(ui.user_install, 'configure_portable', return_value='ok') as configure:
+                self.output('--compositor', name, '--yes', '--keyboard', 'br-abnt2', '--no-session-services')
+                plan = run.call_args.args[0]
+                self.assertEqual(plan['compositor'], name)
+                self.assertIn('swaylock', plan['command'])
+                self.assertNotIn('hyprland', plan['packages'])
+                self.assertEqual(verify.call_args.kwargs['compositor'], name)
+                self.assertEqual(install.call_args.kwargs['compositor'], name)
+                configure.assert_called_once_with(os.environ, name, keyboard='br-abnt2', enable_session_services=False)
+                self.output('--compositor', name, '--yes', '--no-autostart')
+                self.assertEqual(configure.call_count, 1)
 
     def test_compositor_none_plan_and_perform_disable_autostart(self):
         with patch.object(pkgs, "run_packages"), \

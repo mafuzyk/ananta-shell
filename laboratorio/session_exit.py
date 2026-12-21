@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 
@@ -48,6 +49,28 @@ def leave_hyprland(env):
 
 
 def leave(env):
+    if env.get("ANANTA_SESSION_BACKEND") in ("niri", "mangowc", "labwc"):
+        if (env.get("ANANTA_DAILY") != "1" or env.get("ANANTA_DESKTOP") != "1" or
+                env.get("ANANTA_SESSION_ROLE") != "attached" or "MAFU_NESTED" in env or
+                "WAYLAND_SOCKET" in env or "JAY_SHELL_SESSION" in env):
+            return False
+        if str(HERE) not in sys.path:
+            sys.path.insert(0, str(HERE))
+        import session_identity
+        # Keep a process handle across verification to avoid a PID reuse race.
+        pid = int(env.get("ANANTA_SESSION_PID", "0"))
+        if pid < 2:
+            return False
+        fd = os.pidfd_open(pid)
+        try:
+            report = session_identity.identify(env)
+            if (not report["identityValid"] or report["backend"] != env["ANANTA_SESSION_BACKEND"]
+                    or report["role"] != "attached"):
+                return False
+            signal.pidfd_send_signal(fd, signal.SIGTERM)
+            return True
+        finally:
+            os.close(fd)
     if env.get("ANANTA_DAILY") == "1" and env.get("ANANTA_SESSION_BACKEND") == "hyprland":
         return leave_hyprland(env)
     pid = env.get("ANANTA_SESSION_PID", "")

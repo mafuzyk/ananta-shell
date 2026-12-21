@@ -65,7 +65,7 @@ function eligible(context,name) {
 function checked(context,s) {
     const backend=context.backend,generation=context.generation
     const invalid=()=>blank(backend,generation,"detached","invalid-snapshot")
-    if (backend !== "hyprland" || !eligible(context,backend) || !s || s.version!==1 ||
+    if (!["hyprland","niri","mangowc","labwc"].includes(backend) || !eligible(context,backend) || !s || s.version!==1 ||
         s.backend!==backend || s.generation!==generation || !["starting","ready","detached"].includes(s.phase))
         return invalid()
     if (s.phase==="detached") return blank(backend,generation,s.phase,"detached")

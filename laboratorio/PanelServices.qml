@@ -26,7 +26,7 @@ Scope {
     }
     onCanChangeChanged: if (!canChange) keepAwake=false
     readonly property string loginSession: Quickshell.env("ANANTA_DAILY_LOCK") || ""
-    readonly property bool externalLock: desktop && host.hyprlandDaily===true && /^[a-zA-Z0-9_-]{1,64}$/.test(loginSession)
+    readonly property bool externalLock: desktop && (host.hyprlandDaily===true || host.portableDaily===true) && /^[a-zA-Z0-9_-]{1,64}$/.test(loginSession)
     readonly property bool hasLock: externalLock || (host.guard.canLock && !!host.guard.serviceDir)
     function lockFailure():void {
         host.guard.problem="O Hyprlock não confirmou o bloqueio. Confira a sessão."

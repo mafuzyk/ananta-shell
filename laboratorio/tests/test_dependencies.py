@@ -347,10 +347,17 @@ class DependenciesTests(unittest.TestCase):
             self.assertIn(needle, text)
 
     def test_check_rejects_unknown_and_removed_jay_backend(self):
-        self.assertEqual(dependencies.BACKENDS, ("hyprland",))
+        self.assertEqual(dependencies.BACKENDS, ("hyprland", "niri", "mangowc", "labwc"))
         for backend in ("outro", "jay"):
             with self.subTest(backend=backend), self.assertRaises(ValueError):
                 self.check(backend)
+
+    def test_native_compositor_and_portal_per_backend(self):
+        for backend, exe, portal in (("niri", "niri", "gnome"), ("labwc", "labwc", "wlr"), ("mangowc", "mango", "wlr")):
+            report = self.check(backend)
+            names = {r['id'] for r in report['requirements']}
+            self.assertTrue({exe, 'swaylock', 'xdg-desktop-portal-' + portal} <= names)
+            self.assertFalse({'Hyprland', 'hyprlock', 'xdg-desktop-portal-hyprland'} & names)
 
     def capture_main(self, argv, report):
         out, err = io.StringIO(), io.StringIO()

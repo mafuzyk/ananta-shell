@@ -21,7 +21,7 @@
 
 </div>
 
-**[0.1.0-beta.1](VERSION)** · O Hyprland é o ambiente suportado pela Ananta.
+**[0.1.0-beta.1](VERSION)** · Hyprland, com suporte experimental a Niri, MangoWC e labwc.
 
 ## Instalação
 
@@ -38,7 +38,9 @@ Se o idioma do sistema for português, o instalador abre em português do Brasil
 
 Navegue com **↑ ↓**, marque ou desmarque recursos com **Espaço** e pressione **Enter** para revisar o plano. Role até o fim e pressione **I** para instalar ou **Esc** para cancelar. Só o gerenciador de pacotes do sistema precisa de privilégios de administrador.
 
-O instalador cria o comando `~/.local/bin/ananta-hyprland` e dois atalhos no menu de aplicativos. Sua área de trabalho atual e as configurações de login permanecem intactas.
+Pressione **C** para escolher o compositor. `auto` detecta a sessão atual e usa Hyprland se não a reconhecer. Por exemplo, `./install --compositor niri --keyboard br-abnt2` instala o compositor e as dependências, salva uma cópia da configuração existente e adiciona atalhos e início automático para o próximo login no Niri. Repita para `mangowc` (também aceita `mango`) ou `labwc`. A sessão atual continua aberta. Use `--no-autostart` para pular a configuração.
+
+Execute `~/.local/bin/ananta-niri doctor` para verificar dependências, `repair` para restaurar os blocos gerenciados ou `disable` para removê-los. Nas outras sessões, use `ananta-mangowc` ou `ananta-labwc`. Eles compartilham a instalação com `~/.local/bin/ananta-hyprland`. Encerre outras barras e serviços de notificações antes de iniciar a Ananta. `--local --repair` configura a sessão sem instalar pacotes.
 
 <details>
 <summary>Prévia do instalador, distribuições e pacotes opcionais</summary>
@@ -49,10 +51,10 @@ O instalador inclui listas de pacotes para aerynOS, Arch Linux, Fedora e Ubuntu.
 
 | Na pasta do projeto | O que faz |
 | --- | --- |
-| `./install --minimal` | Começa só com os recursos essenciais para o Hyprland selecionados. |
+| `./install --minimal` | Começa só com os recursos essenciais para o compositor escolhido. |
 | `./install --local` | Instala apenas a shell e os atalhos se você já tiver as dependências. |
 | `./install --yes` | Pula o menu. O gerenciador de pacotes ainda pede confirmação. |
-| `./install --compositor hyprland` | Escolhe o compositor de destino (`auto`, `hyprland` ou `none`). |
+| `./install --compositor hyprland` | Escolhe `auto`, `hyprland`, `niri`, `mangowc`, `labwc` ou `none`. |
 | `./install --keyboard br-abnt2` | Define o layout do teclado (`--teclado` em português; padrões como `br-abnt2`, `us` e `pt`). |
 | `./install --no-session-services` | Pula os serviços opcionais da sessão (`--sem-servicos-sessao`; portal Wayland, Polkit e KWallet). |
 | `./ananta-hyprland doctor` | Verifica as ferramentas essenciais e opcionais sem iniciar uma sessão. |
@@ -223,7 +225,15 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
   - [x] **Hyprland:** presets de curvas e molas para abrir, fechar e mover aplicativos, áreas de trabalho e camadas (`windowsIn`, `windowsOut`, `windowsMove`, `workspaces`, `layers`) alinhados ao `Motion.js`. *(concluído em `main`)*
   - [ ] **Niri, MangoWC e labwc:** replicar o mesmo perfil de movimento via configuração nativa (`animations`/springs/`custom-shader`/`layer-rule` no Niri; curvas `cubic-bezier`, `zoom`/`fade` e durações no MangoWC; transições na própria shell via `layer-shell` e configuração em `rc.xml`/`autostart` no labwc) para aproximar ao máximo a experiência entre todos os compositores suportados.
 
+### 5B. Novos compositores (Niri, MangoWC e labwc)
+
+- [x] Instalar dependências, configurar atalhos e iniciar a Ananta pelo `config.kdl` do Niri, `~/.config/mango/config.conf` ou `config.toml` do MangoWC e `rc.xml` e `autostart` do labwc.
+- [x] Listar e focar janelas via `wlr-foreign-toplevel` e trocar áreas de trabalho pelo IPC do Niri, pelas tags do MangoWC e por `ext-workspace-v1` no labwc. O protocolo de janelas não informa a área de cada janela.
+- [ ] Validar bloqueio, portais e múltiplos monitores em logins físicos. As animações usam ajustes nativos quando disponíveis e transições da shell no labwc. No Niri, a captura e a gravação via grim e wf-recorder ficam desativadas.
+
 ### 6. Desempenho e estabilidade
+
+- [ ] Repetir as mesmas medições em Hyprland, Niri, MangoWC e labwc.
 
 - [ ] Medir o uso de CPU em repouso, o consumo de memória em sessões longas e o tempo de abertura do lançador e dos ajustes.
 - [ ] Reduzir o consumo de recursos do papel de parede e recuperar serviços com falha sem reiniciar a área de trabalho.
@@ -240,14 +250,7 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
 - [ ] Usar o editor visual para criar um tema com layout, controles, animações e papéis de parede próprios da Ananta.
 - [ ] Completar o tema oficial **Windows 8.1 Revamped (Metro + Fluent)** — lançador em grade de *Live Tiles* compactos, acabamento Metro na barra, nos controles rápidos e nas notificações, papel de parede próprio e presença na tela de boas-vindas (releitura para Hyprland/Quickshell, não clone do Explorer/Win32).
 
-### 9. Novos compositores (Niri, MangoWC e labwc)
-
-- [ ] Adicionar suporte ao **Niri** (adaptador de observação de janelas, colunas/áreas de trabalho e monitores, atalhos globais, perfil de animações em `config.kdl`, ciclo de sessão e instalação).
-- [ ] Adicionar suporte ao **MangoWC** (adaptador de sessão e IPC, áreas de trabalho, atalhos, perfil de animações em `config.conf` e controles compatíveis com a camada da Ananta).
-- [ ] Adicionar suporte ao **labwc** (adaptador de observação de janelas e áreas de trabalho via `wlr-foreign-toplevel`/`layer-shell`, atalhos em `rc.xml`, ciclo de sessão via `autostart` e instalação).
-- [ ] Manter a experiência o mais consistente possível entre Hyprland, Niri, MangoWC e labwc usando apenas a shell e as APIs nativas de cada compositor.
-
-### 10. Versão estável
+### 9. Versão estável
 
 - [ ] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador.
 - [ ] Oferecer recuperação guiada e modo seguro para restaurar uma configuração funcional.

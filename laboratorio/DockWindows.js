@@ -22,7 +22,8 @@ function validGeneration(value) {
 }
 
 function isHyprland(context) {
-    return !!context && context.backend === "hyprland" && context.canUseJay !== true
+    return !!context && context.canUseJay !== true && (context.backend === "hyprland" ||
+        (context.portableDesktop === true && ["niri", "mangowc", "labwc"].includes(context.backend)))
 }
 
 // Permission to focus is distinct from permission to observe. Read-only dock
@@ -36,7 +37,7 @@ function currentSnapshot(context, snapshot) {
     const value = snapshot === undefined ? (context && context.snapshot) : snapshot
     if (!isHyprland(context) || context.identityValid !== true ||
         !validGeneration(context.generation) || !value ||
-        value.version !== 1 || value.backend !== "hyprland" ||
+        value.version !== 1 || value.backend !== context.backend ||
         value.generation !== context.generation || value.phase !== "ready" ||
         !Array.isArray(value.windows)) return null
     return value

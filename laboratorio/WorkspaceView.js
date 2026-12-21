@@ -22,7 +22,8 @@ function validGeneration(value) {
 }
 
 function isHyprland(context) {
-    return !!context && context.backend === "hyprland" && context.canUseJay !== true
+    return !!context && context.canUseJay !== true && (context.backend === "hyprland" ||
+        (context.portableDesktop === true && ["niri", "mangowc", "labwc"].includes(context.backend)))
 }
 
 function allowedRole(context) {
@@ -40,7 +41,7 @@ function snapshotPhase(context) {
         !validGeneration(context.generation) || !allowedRole(context)) return "detached"
     const value = context.snapshot
     if (!value || typeof value !== "object" || value.version !== 1 ||
-        value.backend !== "hyprland" || value.generation !== context.generation ||
+        value.backend !== context.backend || value.generation !== context.generation ||
         !["starting", "ready", "detached"].includes(value.phase)) return "detached"
     return value.phase
 }
@@ -159,7 +160,7 @@ function spaceTarget(context, key, epoch, tools, guard) {
         if (space && space.id === key) { found = space; break }
     }
     if (!found || found.kind !== "normal" || !Array.isArray(found.outputIds) ||
-        found.outputIds.length !== 1 || typeof found.outputIds[0] !== "string" ||
+        (found.outputIds.length !== 1 && context.backend !== "labwc") || typeof found.outputIds[0] !== "string" ||
         !found.outputIds[0]) return fail("stale")
     return {ok: true, reason: "", key: key, generation: epoch}
 }

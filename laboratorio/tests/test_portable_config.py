@@ -1,0 +1,573 @@
+"""Portable Niri/MangoWC/labwc configuration tests in disposable folders."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import xml.etree.ElementTree as ET
+
+LAB = Path(__file__).resolve().parents[1]
+if str(LAB) not in sys.path:
+    sys.path.insert(0, str(LAB))
+
+import portable_config as pc
+
+ACTIONS = ("menu", "controls", "notices", "settings", "power-menu")
+
+
+class PortableConfigTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "home com espaço"
+        self.root.mkdir()
+        self.env = {"HOME": str(self.root)}
+        self.config = self.root / ".config"
+
+    def launcher(self, compositor):
+        return str(self.root / ".local/bin" / f"ananta-{compositor}")
+
+    def test_repair_preserves_keyboard(self):
+        for backend in pc.COMPOSITORS:
+            with self.subTest(backend=backend):
+                pc.configure(self.env, backend, keyboard='br-abnt2')
+                self.assertEqual(pc.configure(self.env, backend), [])
+
+    def assert_commands(self, text, compositor):
+        launcher = self.launcher(compositor)
+        self.assertIn(launcher, text)
+        self.assertIn("start", text)
+        for action in ACTIONS:
+            self.assertIn(action, text)
+
+    def test_invalid_arguments_do_not_touch_disk(self):
+        with self.assertRaises(ValueError):
+            pc.configure(self.env, "hyprland")
+        with self.assertRaises(pc.ConfigError):
+            pc.configure({"HOME": "relative"}, "niri")
+        with self.assertRaises(pc.ConfigError):
+            pc.configure(self.env, "niri", keyboard="dv")
+        self.assertFalse(self.config.exists())
+
+    def test_dry_run_lists_paths_without_creating_directories(self):
+        for compositor, expected in (
+            ("niri", [self.config / "niri/config.kdl"]),
+            ("mangowc", [self.config / "mango/config.conf"]),
+            ("labwc", [self.config / "labwc/rc.xml",
+                       self.config / "labwc/autostart"]),
+        ):
+            with self.subTest(compositor=compositor):
+                changed = pc.configure(self.env, compositor, dry_run=True)
+                self.assertEqual(changed, [str(path) for path in expected])
+                self.assertFalse(self.config.exists())
+        self.assertFalse((self.root / ".local").exists())
+
+    def test_niri_absent_base_shortcuts_motion_startup_and_disable(self):
+        paths = pc.configure(self.env, "niri", keyboard="br")
+        expected = [str(self.config / "niri/config.kdl")]
+        self.assertEqual(paths, expected)
+        path = Path(paths[0])
+        text = path.read_text()
+        self.assertIn("binds {", text)
+        self.assertIn("quit;", text)
+        self.assertIn('spawn "foot"', text)
+        self.assertIn('spawn-at-startup "' + self.launcher("niri") + '" "start"', text)
+        for action in ACTIONS:
+            self.assertIn(f'"action" "{action}"', text)
+        self.assertIn('layout "br"', text)
+        self.assertIn('variant "abnt2"', text)
+        self.assertIn("window-open {", text)
+        self.assertIn("cubic-bezier", text)
+        self.assertIn("spring damping-ratio=0.868 stiffness=340", text)
+        self.assertEqual(pc.configure(self.env, "niri", keyboard="br"), [])
+        self.assertEqual(path.read_text(), text)
+        self.assertEqual(pc.configure(self.env, "niri", enable=False), expected)
+        after = path.read_text()
+        self.assertIn('spawn "foot"', after)
+        self.assertIn("quit;", after)
+        self.assertNotIn("ananta-niri", after)
+        self.assertEqual(pc.configure(self.env, "niri", enable=False), [])
+
+    def test_niri_preserves_user_config_shortcuts_and_existing_animation(self):
+        path = self.config / "niri/config.kdl"
+        path.parent.mkdir(parents=True)
+        original = (
+            "// my config\n"
+            "spawn-at-startup \"waybar\"\n"
+            "binds {\n"
+            "    Mod+Space { spawn \"my-launcher\"; }\n"
+            "    Mod+Shift+E { quit; }\n"
+            "}\n"
+            "animations {\n"
+            "    window-open { duration-ms 999; curve \"linear\"; }\n"
+            "}\n"
+        )
+        path.write_text(original)
+        pc.configure(self.env, "niri")
+        text = path.read_text()
+        self.assertIn("// my config", text)
+        self.assertIn('spawn-at-startup "waybar"', text)
+        self.assertIn('Mod+Space { spawn "my-launcher"; }', text)
+        self.assertEqual(text.count("window-open {"), 1)
+        self.assertIn("duration-ms 999", text)
+        self.assertNotIn("duration-ms 240", text)
+        self.assertIn("workspace-switch {", text)
+        self.assertIn("Mod+D { spawn", text)  # preferred menu key belonged to user
+        self.assertEqual(path.with_name("config.kdl.ananta-backup").read_text(), original)
+        pc.configure(self.env, "niri", enable=False)
+        self.assertEqual(path.read_text(), original)
+
+    def test_niri_existing_animation_off_is_not_overridden(self):
+        path = self.config / "niri/config.kdl"
+        path.parent.mkdir(parents=True)
+        path.write_text("binds {\n    Mod+T { spawn \"foot\"; }\n}\nanimations {\n    off\n}\n")
+        pc.configure(self.env, "niri")
+        text = path.read_text()
+        self.assertIn("off", text)
+        self.assertNotIn("window-open", text)
+        self.assertNotIn("workspace-switch", text)
+
+    def test_niri_missing_binds_and_no_trailing_newline_roundtrip(self):
+        path = self.config / "niri/config.kdl"
+        path.parent.mkdir(parents=True)
+        original = '// no trailing newline\nspawn-at-startup "waybar"'
+        path.write_text(original)
+        pc.configure(self.env, "niri")
+        text = path.read_text()
+        self.assertIn("binds {", text)
+        self.assertIn("window-open {", text)
+        self.assertIn("spawn-at-startup \"waybar\"", text)
+        pc.configure(self.env, "niri", enable=False)
+        self.assertEqual(path.read_text(), original)
+
+    def test_niri_existing_input_layout_is_preserved(self):
+        path = self.config / "niri/config.kdl"
+        path.parent.mkdir(parents=True)
+        original = (
+            "input {\n"
+            "    keyboard {\n"
+            "        xkb {\n"
+            "            layout \"us\"\n"
+            "            variant \"intl\"\n"
+            "        }\n"
+            "    }\n"
+            "}\n"
+            "binds {\n    Mod+T { spawn \"foot\"; }\n}\n"
+        )
+        path.write_text(original)
+        pc.configure(self.env, "niri", keyboard="br")
+        text = path.read_text()
+        self.assertIn('layout "us"', text)
+        self.assertIn('variant "intl"', text)
+        self.assertNotIn('layout "br"', text)
+        pc.configure(self.env, "niri", enable=False)
+        self.assertEqual(path.read_text(), original)
+
+    def test_niri_existing_input_without_xkb_gets_managed_keyboard(self):
+        path = self.config / "niri/config.kdl"
+        path.parent.mkdir(parents=True)
+        original = (
+            "input {\n"
+            "    keyboard {\n"
+            "        numlock\n"
+            "    }\n"
+            "}\n"
+        )
+        path.write_text(original)
+        pc.configure(self.env, "niri", keyboard="pt")
+        text = path.read_text()
+        self.assertIn('layout "pt"', text)
+        self.assertIn("numlock", text)
+        pc.configure(self.env, "niri", enable=False)
+        self.assertEqual(path.read_text(), original)
+
+    def test_mangowc_absent_conf_shortcuts_motion_keyboard_and_disable(self):
+        paths = pc.configure(self.env, "mangowc", keyboard="br")
+        self.assertEqual(paths, [str(self.config / "mango/config.conf")])
+        path = Path(paths[0])
+        text = path.read_text()
+        self.assertIn("bind=Alt,Return,spawn,foot", text)
+        self.assertIn("bind=SUPER,m,quit", text)
+        self.assertIn(f"exec_once='{self.launcher('mangowc')}' start", text)
+        for action in ACTIONS:
+            self.assertIn(f"action {action}", text)
+        self.assertIn("xkb_rules_layout=br", text)
+        self.assertIn("xkb_rules_variant=abnt2", text)
+        self.assertIn("animation_duration_open=240", text)
+        self.assertIn("animation_curve_open=0.38,1.21,0.22,1", text)
+        self.assertEqual(pc.configure(self.env, "mangowc", keyboard="br"), [])
+        self.assertEqual(path.read_text(), text)
+        self.assertEqual(pc.configure(self.env, "mangowc", enable=False), paths)
+        after = path.read_text()
+        self.assertIn("bind=Alt,Return,spawn,foot", after)
+        self.assertNotIn("ananta-mangowc", after)
+
+    def test_mangowc_preserves_user_binds_existing_motion_and_no_newline(self):
+        path = self.config / "mango/config.conf"
+        path.parent.mkdir(parents=True)
+        original = (
+            "# my mango\n"
+            "bind=SUPER,space,spawn,my-launcher\n"
+            "bind=SUPER,i,minimized,\n"
+            "animation_duration_open=111\n"
+            "exec_once=waybar"
+        )
+        path.write_text(original)
+        pc.configure(self.env, "mangowc", keyboard="us")
+        text = path.read_text()
+        self.assertIn("# my mango", text)
+        self.assertIn("bind=SUPER,space,spawn,my-launcher", text)
+        self.assertIn("bind=SUPER,i,minimized,", text)
+        self.assertIn("animation_duration_open=111", text)
+        self.assertNotIn("animation_duration_open=240", text)
+        self.assertIn("animation_duration_close=180", text)
+        self.assertIn("bind=SUPER,d,spawn", text)  # menu fallback
+        self.assertIn("bind=SUPER+ALT,i,spawn", text)  # settings fallback
+        self.assertIn("xkb_rules_layout=us", text)
+        backup = path.with_name("config.conf.ananta-backup")
+        self.assertEqual(backup.read_text(), original)
+        pc.configure(self.env, "mangowc", enable=False)
+        self.assertEqual(path.read_text(), original)
+
+    def test_mangowc_animations_off_is_not_overridden(self):
+        path = self.config / "mango/config.conf"
+        path.parent.mkdir(parents=True)
+        path.write_text("bind=Alt,Return,spawn,foot\nbind=SUPER,m,quit\nanimations=0\n")
+        pc.configure(self.env, "mangowc")
+        text = path.read_text()
+        self.assertIn("animations=0", text)
+        self.assertNotIn("animation_duration_open", text)
+        self.assertNotIn("animation_curve_open", text)
+
+    def test_mangowc_toml_is_used_and_preserved(self):
+        path = self.config / "mango/config.toml"
+        path.parent.mkdir(parents=True)
+        original = (
+            '[global]\n'
+            'xkb_rules_layout = "us"\n'
+            'animation_duration_open = 777\n'
+            'exec_once = "waybar"\n'
+            '\n'
+            '[bind.default]\n'
+            '"SUPER+space" = "spawn,my-launcher"\n'
+            '"SUPER+i" = "minimized,"\n'
+        )
+        path.write_text(original)
+        paths = pc.configure(self.env, "mangowc", keyboard="br")
+        self.assertEqual(paths, [str(path)])
+        self.assertFalse((path.parent / "config.conf").exists())
+        text = path.read_text()
+        self.assertIn('xkb_rules_layout = "us"', text)
+        self.assertNotIn('xkb_rules_layout = "br"', text)
+        self.assertIn("animation_duration_open = 777", text)
+        self.assertNotIn("animation_duration_open = 240", text)
+        self.assertIn("animation_duration_close = 180", text)
+        self.assertIn('exec_once = "waybar"', text)
+        self.assertIn("ananta-mangowc", text)
+        self.assertTrue(path.with_name("config.toml.ananta-backup").exists())
+        for action in ACTIONS:
+            self.assertIn(f"action {action}", text)
+        self.assertEqual(pc.configure(self.env, "mangowc", keyboard="br"), [])
+        self.assertEqual(path.read_text(), text)
+        self.assertEqual(pc.configure(self.env, "mangowc", enable=False), [str(path)])
+        self.assertEqual(path.read_text(), original)
+
+    def test_mangowc_conf_wins_when_both_conf_and_toml_exist(self):
+        conf = self.config / "mango/config.conf"
+        toml = self.config / "mango/config.toml"
+        conf.parent.mkdir(parents=True)
+        original_toml = '[bind.default]\n"SUPER+space" = "spawn,foo"\n'
+        conf.write_text("bind=Alt,Return,spawn,foot\n")
+        toml.write_text(original_toml)
+        paths = pc.configure(self.env, "mangowc")
+        self.assertEqual(paths, [str(conf)])
+        self.assertEqual(toml.read_text(), original_toml)
+        self.assertIn("ananta-mangowc", conf.read_text())
+
+    def test_labwc_absent_rc_autostart_environment_and_disable(self):
+        paths = pc.configure(self.env, "labwc", keyboard="br")
+        expected = [
+            str(self.config / "labwc/rc.xml"),
+            str(self.config / "labwc/autostart"),
+            str(self.config / "labwc/environment"),
+        ]
+        self.assertEqual(paths, expected)
+        rc = Path(paths[0]).read_text()
+        ET.fromstring(rc)  # must be valid XML
+        self.assertIn("lab-sensible-terminal", rc)
+        self.assertIn('name="Exit"', rc)
+        self.assertIn("<default />", rc)
+        for action in ACTIONS:
+            self.assertIn(f"action {action}", rc)
+        autostart = Path(paths[1]).read_text()
+        self.assertIn(f"'{self.launcher('labwc')}' start &", autostart)
+        self.assertNotIn("dbus-update-activation-environment", autostart)
+        environment = Path(paths[2]).read_text()
+        self.assertIn("XKB_DEFAULT_LAYOUT=br", environment)
+        self.assertIn("XKB_DEFAULT_VARIANT=abnt2", environment)
+        self.assertIn("XKB_DEFAULT_MODEL=pc105", environment)
+        self.assertTrue(os.access(paths[1], os.X_OK))
+        self.assertEqual(pc.configure(self.env, "labwc", keyboard="br"), [])
+        self.assertEqual(pc.configure(self.env, "labwc", enable=False), expected)
+        self.assertFalse(Path(paths[1]).exists())
+        self.assertFalse(Path(paths[2]).exists())
+        remaining = Path(paths[0]).read_text()
+        self.assertNotIn("ananta-labwc", remaining)
+        ET.fromstring(remaining)
+
+    def test_labwc_preserves_user_xml_binds_and_environment(self):
+        folder = self.config / "labwc"
+        folder.mkdir(parents=True)
+        rc_path = folder / "rc.xml"
+        original_rc = (
+            '<?xml version="1.0"?>\n'
+            '<labwc_config>\n'
+            '  <!-- keep me -->\n'
+            '  <keyboard>\n'
+            '    <default />\n'
+            '    <keybind key="W-space">\n'
+            '      <action name="Execute" command="my-launcher" />\n'
+            '    </keybind>\n'
+            '  </keyboard>\n'
+            '</labwc_config>\n'
+        )
+        rc_path.write_text(original_rc)
+        auto_path = folder / "autostart"
+        auto_path.write_text("#!/bin/sh\nwaybar &\n")
+        env_path = folder / "environment"
+        env_path.write_text("XCURSOR_THEME=Adwaita\n")
+        pc.configure(self.env, "labwc", keyboard="pt")
+        rc = rc_path.read_text()
+        self.assertIn("<!-- keep me -->", rc)
+        self.assertIn('key="W-space"', rc)
+        self.assertIn('command="my-launcher"', rc)
+        self.assertIn('key="W-S-space"', rc)  # menu fallback, no overwrite
+        self.assertIn('key="W-n"', rc)
+        self.assertIn('key="W-i"', rc)
+        self.assertIn('key="W-S-e"', rc)
+        self.assertIn("waybar &", auto_path.read_text())
+        self.assertIn(f"'{self.launcher('labwc')}' start &", auto_path.read_text())
+        env_text = env_path.read_text()
+        self.assertIn("XCURSOR_THEME=Adwaita", env_text)
+        self.assertIn("XKB_DEFAULT_LAYOUT=pt", env_text)
+        self.assertTrue(rc_path.with_name("rc.xml.ananta-backup").exists())
+        self.assertTrue(auto_path.with_name("autostart.ananta-backup").exists())
+        self.assertTrue(env_path.with_name("environment.ananta-backup").exists())
+        pc.configure(self.env, "labwc", enable=False)
+        self.assertEqual(rc_path.read_text(), original_rc)
+        self.assertEqual(auto_path.read_text(), "#!/bin/sh\nwaybar &\n")
+        self.assertEqual(env_path.read_text(), "XCURSOR_THEME=Adwaita\n")
+
+    def test_labwc_existing_keyboard_layout_is_not_overridden(self):
+        folder = self.config / "labwc"
+        folder.mkdir(parents=True)
+        (folder / "rc.xml").write_text("<labwc_config><keyboard><default /></keyboard></labwc_config>\n")
+        env_path = folder / "environment"
+        original = "XKB_DEFAULT_LAYOUT=us\n"
+        env_path.write_text(original)
+        paths = pc.configure(self.env, "labwc", keyboard="br")
+        self.assertNotIn(str(env_path), paths)
+        self.assertEqual(env_path.read_text(), original)
+
+    def test_labwc_existing_without_keyboard_gets_valid_managed_section(self):
+        folder = self.config / "labwc"
+        folder.mkdir(parents=True)
+        rc_path = folder / "rc.xml"
+        original = "<labwc_config>\n  <theme><name>Clearlooks</name></theme>\n</labwc_config>\n"
+        rc_path.write_text(original)
+        pc.configure(self.env, "labwc")
+        text = rc_path.read_text()
+        self.assertIn("<name>Clearlooks</name>", text)
+        self.assertIn("<keyboard>", text)
+        self.assertIn("ananta-labwc", text)
+        ET.fromstring(text)
+        pc.configure(self.env, "labwc", enable=False)
+        self.assertEqual(rc_path.read_text(), original)
+
+    def test_system_defaults_are_used_when_present(self):
+        sysroot = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, sysroot, True)
+        labwc_dir = sysroot / "labwc"
+        labwc_dir.mkdir()
+        (labwc_dir / "rc.xml").write_text(
+            "<?xml version=\"1.0\"?>\n<labwc_config>\n"
+            "  <!-- distro default -->\n"
+            "  <keyboard><default /></keyboard>\n"
+            "</labwc_config>\n")
+        env = dict(self.env, XDG_CONFIG_DIRS=str(sysroot))
+        pc.configure(env, "labwc")
+        text = (self.config / "labwc/rc.xml").read_text()
+        self.assertIn("distro default", text)
+        self.assertIn("lab-sensible-terminal", text)
+        self.assertIn('name="Exit"', text)
+        # Niri system template
+        niri_default = sysroot / "niri.kdl"
+        niri_default.write_text(
+            "// distro niri\nbinds {\n    Mod+T { spawn \"foot\"; }\n    Mod+Shift+E { quit; }\n}\n")
+        with patch.object(pc, "NIRI_SYSTEM_PATHS", (str(niri_default),)):
+            pc.configure(self.env, "niri")
+        text = (self.config / "niri/config.kdl").read_text()
+        self.assertIn("// distro niri", text)
+        self.assertIn("ananta-niri", text)
+        # Mango system template
+        mango_default = sysroot / "config.conf"
+        mango_default.write_text("# distro mango\nbind=Alt,Return,spawn,foot\nbind=SUPER,m,quit\n")
+        with patch.object(pc, "MANGO_SYSTEM_PATHS", (str(mango_default),)):
+            pc.configure(self.env, "mangowc")
+        text = (self.config / "mango/config.conf").read_text()
+        self.assertIn("# distro mango", text)
+        self.assertIn("ananta-mangowc", text)
+
+    def test_existing_unmanaged_startup_is_not_duplicated(self):
+        niri = self.config / "niri/config.kdl"
+        niri.parent.mkdir(parents=True)
+        original = (
+            'spawn-at-startup "' + self.launcher("niri") + '" "start"\n'
+            "binds {\n    Mod+T { spawn \"foot\"; }\n}\n"
+        )
+        niri.write_text(original)
+        pc.configure(self.env, "niri")
+        text = niri.read_text()
+        self.assertEqual(text.count(self.launcher("niri") + '" "start"'), 1)
+        self.assertNotIn("spawn-at-startup \"", text.split("binds {")[1])
+        pc.configure(self.env, "niri", enable=False)
+        self.assertEqual(niri.read_text(), original)
+
+        mango = self.config / "mango/config.conf"
+        mango.parent.mkdir(parents=True)
+        original = (
+            f"exec_once='{self.launcher('mangowc')}' start\n"
+            "bind=Alt,Return,spawn,foot\nbind=SUPER,m,quit\n"
+        )
+        mango.write_text(original)
+        pc.configure(self.env, "mangowc")
+        text = mango.read_text()
+        self.assertEqual(text.count(self.launcher("mangowc")), 6)  # startup + 5 actions
+        # The startup line itself appears exactly once.
+        self.assertEqual(sum(1 for line in text.splitlines() if line.startswith("exec_once=")), 1)
+        pc.configure(self.env, "mangowc", enable=False)
+        self.assertEqual(mango.read_text(), original)
+
+        labwc_dir = self.config / "labwc"
+        labwc_dir.mkdir(parents=True)
+        autostart = labwc_dir / "autostart"
+        original_auto = f"'{self.launcher('labwc')}' start &\n"
+        autostart.write_text(original_auto)
+        paths = pc.configure(self.env, "labwc")
+        self.assertEqual(autostart.read_text(), original_auto)
+        self.assertNotIn(str(autostart), paths)
+
+    def test_backups_and_symlink_safety(self):
+        path = self.config / "niri/config.kdl"
+        path.parent.mkdir(parents=True)
+        original = "// user\nbinds {\n    Mod+T { spawn \"foot\"; }\n}\n"
+        path.write_text(original)
+        outside = self.root / "outside.kdl"
+        outside.write_text("outside")
+        backup = path.with_name("config.kdl.ananta-backup")
+        backup.symlink_to(outside)
+        with self.assertRaises(pc.ConfigError):
+            pc.configure(self.env, "niri")
+        self.assertEqual(path.read_text(), original)
+        self.assertEqual(outside.read_text(), "outside")
+        backup.unlink()
+
+        target = self.root / "real"
+        target.mkdir()
+        link_file = target / "config.kdl"
+        link_file.write_text(original)
+        path.unlink()
+        path.symlink_to(link_file)
+        with self.assertRaises(pc.ConfigError):
+            pc.configure(self.env, "niri")
+        self.assertEqual(link_file.read_text(), original)
+        self.assertEqual(path.read_text(), original)
+
+        linked_dir = self.root / "linked-dir"
+        linked_dir.symlink_to(target, target_is_directory=True)
+        env = dict(self.env, XDG_CONFIG_HOME=str(linked_dir))
+        with self.assertRaises(pc.ConfigError):
+            pc.configure(env, "labwc")
+
+    def test_disable_only_removes_managed_block_from_mutable_file(self):
+        path = self.config / "mango/config.conf"
+        path.parent.mkdir(parents=True)
+        original = "bind=Alt,Return,spawn,foot\n"
+        path.write_text(original)
+        pc.configure(self.env, "mangowc")
+        path.write_text(path.read_text() + "# user added later\n")
+        pc.configure(self.env, "mangowc", enable=False)
+        self.assertEqual(path.read_text(), original + "# user added later\n")
+
+    def test_disable_without_markers_is_noop(self):
+        for compositor, relative in (
+            ("niri", "niri/config.kdl"),
+            ("mangowc", "mango/config.conf"),
+            ("labwc", "labwc/rc.xml"),
+        ):
+            with self.subTest(compositor=compositor):
+                path = self.config / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                if compositor == "labwc":
+                    path.write_text("<labwc_config><keyboard><default /></keyboard></labwc_config>\n")
+                else:
+                    path.write_text("# user\n")
+                before = path.read_bytes()
+                self.assertEqual(pc.configure(self.env, compositor, enable=False), [])
+                self.assertEqual(path.read_bytes(), before)
+
+
+_OPTIONAL_USR = Path(os.environ.get("ANANTA_TEST_PREFIX", "/usr"))
+
+
+@unittest.skipUnless(os.environ.get("ANANTA_TEST_PREFIX"), "opt-in native config validation")
+class OptionalCompositorValidationTests(unittest.TestCase):
+    """Validate generated native syntax when local compositor binaries exist."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.root.mkdir(exist_ok=True)
+        self.env = {"HOME": str(self.root)}
+        self.binary_env = dict(
+            os.environ,
+            PATH=str(_OPTIONAL_USR / "bin") + os.pathsep + os.environ.get("PATH", ""),
+            LD_LIBRARY_PATH=str(_OPTIONAL_USR / "lib"),
+        )
+
+    @unittest.skipUnless((_OPTIONAL_USR / "bin/niri").is_file(), "local niri unavailable")
+    def test_niri_validates_generated_config(self):
+        path = pc.configure(self.env, "niri", keyboard="br")[0]
+        result = subprocess.run(
+            [str(_OPTIONAL_USR / "bin/niri"), "validate", "-c", path],
+            env=self.binary_env, capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless((_OPTIONAL_USR / "bin/mango").is_file(), "local mango unavailable")
+    def test_mango_validates_generated_conf_and_toml(self):
+        conf = pc.configure(self.env, "mangowc", keyboard="br")[0]
+        result = subprocess.run(
+            [str(_OPTIONAL_USR / "bin/mango"), "-p", "-c", conf],
+            env=self.binary_env, capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        pc.configure(self.env, "mangowc", enable=False)
+        Path(conf).unlink(missing_ok=True)
+        Path(conf + ".ananta-backup").unlink(missing_ok=True)
+        toml = self.root / ".config/mango/config.toml"
+        toml.write_text('[global]\nxkb_rules_layout = "us"\n\n[bind.default]\n"SUPER+x" = "spawn,foo"\n')
+        path = pc.configure(self.env, "mangowc", keyboard="pt")[0]
+        self.assertEqual(path, str(toml))
+        result = subprocess.run(
+            [str(_OPTIONAL_USR / "bin/mango"), "-p", "-c", path],
+            env=self.binary_env, capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

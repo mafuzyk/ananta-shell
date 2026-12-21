@@ -24,6 +24,7 @@ from installer_i18n import tr
 from daily_install import Conflict, require
 
 COMMANDS = {"instalar", "atualizar", "reverter", "remover", "versao", "reparar"}
+PORTABLE = ("niri", "mangowc", "labwc")
 SHORTCUTS = (
     ("hyprland", "Ananta Shell", "Open Ananta in Hyprland", "Iniciar a Ananta no Hyprland", "servir"),
     ("personalizar", "Ananta Settings", "Customize the desktop", "Personalizar a área de trabalho", "personalizar"),
@@ -71,19 +72,33 @@ def _apply(changes):
             _write(path, before, after)
 
 
-def _entry_points(home, apps, release):
+def _entry_points(home, apps, release, portable=()):
     launcher = home / ".local/bin/ananta-hyprland"
     icon = release / "laboratorio/icons/ananta.png"
     require(not any(c in str(launcher) for c in '\r\n\t"\\`$%') and "=" not in str(launcher),
             "O caminho do diretório pessoal não é compatível com atalhos de desktop.")
     entries = {launcher: os.path.relpath(release / launcher.name, launcher.parent)}
+    # The aliases follow the same atomic release switch, including GUI updates.
+    for name in portable:
+        entries[launcher.with_name("ananta-" + name)] = launcher.name
     for suffix, name, comment, label, command in SHORTCUTS:
+        if portable:
+            command = 'desktop-' + command
+            if suffix == 'hyprland':
+                comment, label = 'Start Ananta', 'Iniciar a Ananta'
         title = {"personalizar": "Personalizar a Ananta"}.get(suffix, name)
         lines = ["[Desktop Entry]", "Type=Application", "Name=" + name, "Name[pt_BR]=" + title,
                  "Comment=" + comment, "Comment[pt_BR]=" + label, f'Exec="{launcher}" {command}',
                  f"Icon={icon}", "Terminal=false", "Categories=Settings;DesktopSettings;"]
         entries[apps / f"ananta-{suffix}.desktop"] = ("\n".join(lines) + "\n").encode()
     return entries
+
+
+def _portable_targets(raw):
+    targets = json.loads(raw).get("compositores", []) if raw else []
+    require(isinstance(targets, list) and all(name in PORTABLE for name in targets),
+            "Registro de compositores inválido.")
+    return targets
 
 
 def _read_state(raw, apps):
@@ -209,7 +224,7 @@ def _unused(folders):
 
 def _entries(raw, home, apps, base):
     versions, _ = _read_state(raw, apps)
-    return _entry_points(home, apps, base / "releases" / versions[-1]) if versions else {}
+    return _entry_points(home, apps, base / "releases" / versions[-1], _portable_targets(raw)) if versions else {}
 
 
 def _recover(home, apps, base):
@@ -300,7 +315,7 @@ def pin_installed(env, expected_state, old_pin):
         deploy.login_pin(env, replace=(old_pin, versions[-1]))
 
 
-def install(command, env, source=ROOT, *, expected_state=None, sync_pin=True):
+def install(command, env, source=ROOT, *, expected_state=None, sync_pin=True, compositor=None):
     require(os.getuid() != 0, "Use a sua conta, sem sudo.")
     source = Path(source).resolve()
     home = Path(env["HOME"])
@@ -324,9 +339,17 @@ def install(command, env, source=ROOT, *, expected_state=None, sync_pin=True):
             require(versions, "Instale a Ananta antes de usar esse comando.")
         for path in directories:
             _directory(path)
-        old = _entry_points(home, apps, releases / versions[-1]) if versions else {}
+        old = _entries(raw, home, apps, base)
+        targets = _portable_targets(raw)
+        if compositor in PORTABLE and compositor not in targets:
+            targets.append(compositor)
         if command == "remover":
             _check_removal(env)
+            if targets:
+                import portable_config
+                for name in targets:
+                    require(not portable_config.configure(env, name, enable=False, dry_run=True),
+                            f"Remova primeiro o início automático com ananta-{name} disable.")
             folders = [releases / v for v in sorted(owned)]
             for path, value in old.items():
                 require(_read(path) == value, tr("Há um arquivo diferente em {path}. Ele foi preservado.").format(path=path))
@@ -348,7 +371,11 @@ def install(command, env, source=ROOT, *, expected_state=None, sync_pin=True):
             digest = deploy.version(source)
             versions = [v for v in versions if v != digest] + [digest]
         target = releases / digest
-        new = _entry_points(home, apps, target)
+        if targets:
+            runtime = target if command == "reverter" else source
+            require((runtime / "laboratorio/portable_session.py").is_file(),
+                    "A versão escolhida não oferece suporte aos compositores instalados.")
+        new = _entry_points(home, apps, target, targets)
         for path in new:
             require(_read(path) == old.get(path), tr("Há um arquivo diferente em {path}. Ele foi preservado.").format(path=path))
         created = not os.path.lexists(target)
@@ -360,7 +387,10 @@ def install(command, env, source=ROOT, *, expected_state=None, sync_pin=True):
             stage_step = lambda: deploy.stage(source, base, digest)
         if created:
             owned.add(digest)
-        data = json.dumps({"atalhos": str(apps), "versoes": versions, "criadas": sorted(owned)}).encode()
+        state = {"atalhos": str(apps), "versoes": versions, "criadas": sorted(owned)}
+        if targets:
+            state["compositores"] = sorted(targets)
+        data = json.dumps(state).encode()
         _commit(home, apps, base, raw, data, stage_step=stage_step)
         pin_synced = False
         if command == "reverter" and sync_pin:
@@ -376,7 +406,31 @@ def install(command, env, source=ROOT, *, expected_state=None, sync_pin=True):
             return tr("Ananta {version} em {launcher}. O início automático foi atualizado e a sessão atual continua como estava.").format(
                 version=digest[:12], launcher=home / ".local/bin/ananta-hyprland")
         return tr("Ananta {version} em {launcher}. A sessão atual e o início automático continuam como estavam.").format(
-            version=digest[:12], launcher=home / ".local/bin/ananta-hyprland")
+            version=digest[:12], launcher=home / '.local/bin' / ('ananta-' + (compositor or 'hyprland')))
+
+
+def configure_portable(env, compositor, *, enable=True, keyboard=None, enable_session_services=None):
+    import portable_config
+    require(os.getuid() != 0 and compositor in PORTABLE, "Compositor ou conta inválida.")
+    with deploy._storage_lock(env) as base:
+        raw = _read(base / "instalacao.json")
+        require(compositor in _portable_targets(raw), f"Use ./install --compositor {compositor}.")
+        apps = Path(env.get("XDG_DATA_HOME") or Path(env["HOME"]) / ".local/share") / "applications"
+        versions, _ = _read_state(raw, apps)
+        if enable:
+            target = base / "releases" / versions[-1]
+            require(deploy.version(target) == versions[-1], "A cópia instalada não corresponde à versão testada.")
+            home = Path(env["HOME"])
+            entries = _entries(raw, home, apps, base)
+            for name in (compositor, "hyprland"):
+                path = home / ".local/bin" / ("ananta-" + name)
+                require(_read(path) == entries[path], f"Iniciador alterado: {path}")
+            if enable_session_services is not None:
+                session_services.set_session_services_enabled(env, enable_session_services)
+            if session_services.session_services_enabled(env):
+                session_services.ensure_portal_config(dict(env, ANANTA_SESSION_BACKEND=compositor))
+        paths = portable_config.configure(env, compositor, enable=enable, keyboard=keyboard)
+        return f"{compositor}: " + (", ".join(map(str, paths)) if paths else tr("pronto"))
 
 
 def _cleanup_obsolete_preview_shortcut(env):

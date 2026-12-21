@@ -32,7 +32,9 @@ function readCapabilities(reply,code,signal) {
 function validSession(context,nested,waylandSocket,attached) {
     if (!context || !context.identityValid || nested || waylandSocket) return false
     return (context.backend==="jay" && context.role==="managed" && context.canUseJay===true) ||
-        (context.backend==="hyprland" && context.role==="attached" && context.hyprlandDesktop===true && attached===true)
+        (context.backend==="hyprland" && context.role==="attached" && context.hyprlandDesktop===true && attached===true) ||
+        (["niri","mangowc","labwc"].includes(context.backend) && context.portableDesktop===true &&
+         context.role==="attached" && attached===true)
 }
 function availability(id,session,capabilities,hasLock,canLogout,lockFirst) {
     if (!session || !actions.includes(id)) return "blocked"

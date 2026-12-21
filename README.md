@@ -21,7 +21,7 @@
 
 </div>
 
-**[0.1.0-beta.1](VERSION)** · Hyprland is the supported desktop.
+**[0.1.0-beta.1](VERSION)** · Hyprland, with experimental support for Niri, MangoWC and labwc.
 
 ## Install
 
@@ -38,7 +38,9 @@ The installer defaults to Brazilian Portuguese on Portuguese-language systems an
 
 Use **↑ ↓** to move, **Space** to toggle a feature and **Enter** to review the plan. Scroll to the end and press **I** to install, or **Esc** to cancel. Only the system package manager needs elevated privileges.
 
-Ananta installs to `~/.local/bin/ananta-hyprland` and adds two application shortcuts. Your current desktop and login settings stay as they are.
+Press **C** to choose a compositor. `auto` follows the current desktop and defaults to Hyprland. For example, `./install --compositor niri --keyboard br-abnt2` installs the compositor and dependencies, backs up existing configuration and adds shortcuts and autostart for your next Niri login. Repeat for `mangowc` (alias `mango`) or `labwc`. The installer leaves the current session running. Use `--no-autostart` to skip configuration.
+
+Run `~/.local/bin/ananta-niri doctor` to check dependencies, `repair` to restore managed entries or `disable` to remove them. Use `ananta-mangowc` or `ananta-labwc` for the other sessions. They share the installation with `~/.local/bin/ananta-hyprland`. Stop any competing panels and notification daemons before starting Ananta. `--local --repair` configures a session without installing packages.
 
 <details>
 <summary>Installer preview, distributions and optional packages</summary>
@@ -52,7 +54,7 @@ The installer has package lists for aerynOS, Arch Linux, Fedora and Ubuntu. Avai
 | `./install --minimal` | Start with just the Hyprland essentials selected. |
 | `./install --local` | Install only the shell and shortcuts if you already have the dependencies. |
 | `./install --yes` | Skip the menu. The package manager still asks for confirmation. |
-| `./install --compositor hyprland` | Choose the target compositor (`auto`, `hyprland` or `none`). |
+| `./install --compositor hyprland` | Choose `auto`, `hyprland`, `niri`, `mangowc`, `labwc` or `none`. |
 | `./install --keyboard br-abnt2` | Set the keyboard layout (`--teclado` in Portuguese; presets such as `br-abnt2`, `us` and `pt`). |
 | `./install --no-session-services` | Skip optional session services (`--sem-servicos-sessao`; Wayland portal, Polkit and KWallet). |
 | `./ananta-hyprland doctor` | Check essential and optional tools without starting a session. |
@@ -223,7 +225,15 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
   - [x] **Hyprland:** curve and spring presets for app window open/close/move, workspaces and layers (`windowsIn`, `windowsOut`, `windowsMove`, `workspaces`, `layers`) aligned with `Motion.js`. *(completed on `main`)*
   - [ ] **Niri, MangoWC and labwc:** mirror the same motion profile through native config APIs (`animations`/springs/`custom-shader`/`layer-rule` on Niri; `cubic-bezier` curves, `zoom`/`fade` and durations on MangoWC; shell-side `layer-shell` transitions and `rc.xml`/`autostart` config on labwc) to keep the feel as consistent as possible across supported compositors.
 
+### 5B. Additional compositors (Niri, MangoWC and labwc)
+
+- [x] Install dependencies, configure shortcuts and start Ananta from Niri `config.kdl`, MangoWC `~/.config/mango/config.conf` or `config.toml`, and labwc `rc.xml` and `autostart`.
+- [x] List and focus windows via `wlr-foreign-toplevel` and switch workspaces using Niri IPC, MangoWC tags and labwc `ext-workspace-v1`. The window protocol does not report each window’s workspace.
+- [ ] Verify session locking, portals and multi-monitor behavior on physical logins. Motion uses native settings where available and shell transitions on labwc. Niri does not use the grim recording and capture path.
+
 ### 6. Performance and stability
+
+- [ ] Run the same measurements on Hyprland, Niri, MangoWC and labwc.
 
 - [ ] Measure idle CPU use, memory over long sessions and launch times for the launcher and settings.
 - [ ] Reduce wallpaper resource use and recover from service failures without restarting the desktop.
@@ -240,14 +250,7 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
 - [ ] Build a signature Ananta theme with its own layout, controls, motion and wallpapers using the visual editor.
 - [ ] Complete the official **Windows 8.1 Revamped (Metro + Fluent)** theme — compact *Live Tiles* launcher grid, Metro styling across the bar, quick settings and notifications, dedicated artwork and welcome-screen entry (a Hyprland/Quickshell reinterpretation, not an Explorer/Win32 clone).
 
-### 9. Additional compositors (Niri, MangoWC and labwc)
-
-- [ ] Add **Niri** support (window, column/workspace and monitor observation adapter, global shortcuts, `config.kdl` motion profile, session lifecycle and installer wiring).
-- [ ] Add **MangoWC** support (session and IPC adapter, workspace management, shortcuts, `config.conf` motion profile and controls aligned with Ananta’s layer model).
-- [ ] Add **labwc** support (window and workspace observation adapter via `wlr-foreign-toplevel`/`layer-shell`, shortcuts in `rc.xml`, session lifecycle via `autostart` and installer wiring).
-- [ ] Keep the desktop experience as consistent as possible across Hyprland, Niri, MangoWC and labwc using only the shell and each compositor’s native APIs.
-
-### 10. Stable release
+### 9. Stable release
 
 - [ ] Offer stable, beta and nightly update channels with release notes in the updater.
 - [ ] Provide guided recovery and a safe mode to restore a working configuration.

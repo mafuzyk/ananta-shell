@@ -50,6 +50,15 @@ _SYNC_VARS = (
     "PAM_KWALLET5_LOGIN",
 )
 _PORTAL_CONF = b"[preferred]\ndefault=hyprland;gtk\n"
+_WLR_PORTAL = (b"[preferred]\ndefault=gtk\norg.freedesktop.impl.portal.ScreenCast=wlr\n"
+               b"org.freedesktop.impl.portal.Screenshot=wlr\norg.freedesktop.impl.portal.Inhibit=none\n")
+_PORTALS = {
+    "hyprland": ("hyprland", _PORTAL_CONF),
+    "niri": ("niri", b"[preferred]\ndefault=gnome;gtk;\norg.freedesktop.impl.portal.Access=gtk;\n"
+             b"org.freedesktop.impl.portal.Notification=gtk;\n"),
+    "mangowc": ("mango", _WLR_PORTAL),
+    "labwc": ("labwc", _WLR_PORTAL),
+}
 _ERRORS = (OSError, ValueError, subprocess.SubprocessError, daily_install.Conflict)
 
 
@@ -156,9 +165,14 @@ def set_session_services_enabled(env, enabled: bool) -> Path:
 
 
 def ensure_portal_config(env, *, system_dirs=SYSTEM_PORTAL_DIRS) -> Path | None:
+    backend = env.get("ANANTA_SESSION_BACKEND", "hyprland")
+    if backend not in _PORTALS:
+        return None
+    desktop, payload = _PORTALS[backend]
+    filename = desktop + "-portals.conf"
     for folder in system_dirs:
         try:
-            if (Path(folder) / "hyprland-portals.conf").exists():
+            if (Path(folder) / filename).exists():
                 return None
         except OSError:
             continue
@@ -170,7 +184,7 @@ def ensure_portal_config(env, *, system_dirs=SYSTEM_PORTAL_DIRS) -> Path | None:
         return None
     root = daily_install._config_root(env)
     parent = root / "xdg-desktop-portal"
-    target = parent / "hyprland-portals.conf"
+    target = parent / filename
     if os.path.lexists(target):
         return None
     if not os.path.lexists(parent):
@@ -180,10 +194,10 @@ def ensure_portal_config(env, *, system_dirs=SYSTEM_PORTAL_DIRS) -> Path | None:
     def unchanged():
         daily_install.require(
             not os.path.lexists(target),
-            "O arquivo de portais do Hyprland mudou durante a preparação.",
+            "O arquivo de portais mudou durante a preparação.",
         )
 
-    daily_install.atomic(target, _PORTAL_CONF, 0o644, unchanged)
+    daily_install.atomic(target, payload, 0o644, unchanged)
     return target
 
 
@@ -219,6 +233,10 @@ def sync_session_env(env) -> bool:
     if not exe:
         return False
     names = [name for name in _SYNC_VARS if name in env]
+    backend = env.get('ANANTA_SESSION_BACKEND')
+    if backend in ('niri', 'mangowc', 'labwc'):
+        names.extend(name for name in ('DISPLAY', 'NIRI_SOCKET' if backend == 'niri' else
+                     'MANGO_INSTANCE_SIGNATURE' if backend == 'mangowc' else 'LABWC_PID') if name in env)
     if not names:
         return False
     try:

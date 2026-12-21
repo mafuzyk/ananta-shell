@@ -13,7 +13,7 @@ Scope {
     readonly property var guard: tools.host.guard
     readonly property var context: tools.host.compositor
     readonly property var setup: tools.prefs.setup
-    readonly property bool desktop: !!tools.services.desktop &&
+    readonly property bool desktop: !!tools.services.desktop && (!context?.portableDesktop || tools.services.externalLock) &&
         Rules.validSession(context,!!Quickshell.env("MAFU_NESTED"),!!Quickshell.env("WAYLAND_SOCKET"),
                            Quickshell.env("ANANTA_DESKTOP")==="1")
     readonly property bool unlocked: desktop && tools.services.canChange && !tools.recording

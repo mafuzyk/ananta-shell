@@ -20,13 +20,14 @@ import binaries
 
 
 class SessionLock:
+    locker_name = "hyprlock"
     def __init__(self, env):
         self.env=env
         self.session=env.get("XDG_SESSION_ID","")
         self.system={"PATH":binaries.trusted_path() or "/usr/bin:/bin","LC_ALL":"C","HOME":"/nonexistent"}
         self.busctl_bin=binaries.resolve("busctl")
         self.loginctl_bin=binaries.resolve("loginctl")
-        self.hyprlock_bin=binaries.resolve("hyprlock")
+        self.hyprlock_bin=binaries.resolve(self.locker_name)
         self.python_bin=binaries.resolve_python()
         self.path=""
         self.monitor=None
@@ -87,7 +88,7 @@ class SessionLock:
     def verify(self,peer):
         self.peer=peer
         self.loginctl_bin=binaries.resolve("loginctl")
-        self.hyprlock_bin=binaries.resolve("hyprlock")
+        self.hyprlock_bin=binaries.resolve(self.locker_name)
         self.busctl_bin=binaries.resolve("busctl")
         self.python_bin=binaries.resolve_python()
         if not all((self.loginctl_bin,self.hyprlock_bin,self.busctl_bin,self.python_bin)):

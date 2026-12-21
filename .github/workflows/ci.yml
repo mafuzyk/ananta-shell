@@ -32,7 +32,7 @@ jobs:
       - name: Shell and Python syntax
         run: |
           bash -n ananta-hyprland install instalar open.sh abrir.sh
-          python3 -m py_compile testar-portabilidade.py laboratorio/*.py laboratorio/adapters/hyprland/*.py
+          python3 -m py_compile testar-portabilidade.py laboratorio/*.py laboratorio/adapters/{hyprland,wayland}/*.py
       - name: Pure contract suite
         run: python3 testar-portabilidade.py contrato --puro
 
@@ -71,4 +71,10 @@ jobs:
           export HOME="$tmp_home" XDG_DATA_HOME="$tmp_home/.local/share" XDG_CONFIG_HOME="$tmp_home/.config" XDG_STATE_HOME="$tmp_home/.local/state" XDG_CACHE_HOME="$tmp_home/.cache"
           ./install --local --lang "${{ matrix.lang }}"
           "$tmp_home/.local/bin/ananta-hyprland" version
+          for backend in niri mangowc labwc; do
+            ./install --json --compositor "$backend" --lang "${{ matrix.lang }}" | python3 -m json.tool >/dev/null
+            ./install --local --repair --compositor "$backend" --lang "${{ matrix.lang }}"
+            "$tmp_home/.local/bin/ananta-$backend" repair
+            "$tmp_home/.local/bin/ananta-$backend" disable
+          done
           "$tmp_home/.local/bin/ananta-hyprland" uninstall

@@ -19,7 +19,10 @@ Scope {
     readonly property string role: identity.role
     readonly property bool identityValid: identity.identityValid
     readonly property var adapterRegistry: ({
-        hyprland: "adapters/hyprland/Adapter.qml"
+        hyprland: "adapters/hyprland/Adapter.qml",
+        niri: "adapters/wayland/Adapter.qml",
+        mangowc: "adapters/wayland/Adapter.qml",
+        labwc: "adapters/wayland/Adapter.qml"
     })
     readonly property bool hasCompositor: identityValid && backend !== "none"
     readonly property int generation: epoch
@@ -27,15 +30,19 @@ Scope {
     readonly property bool requested: !!Quickshell.env("ANANTA_SESSION_BACKEND")
     // A data-only observer must never turn an editor into a layer-shell desktop.
     // Privileged services still belong exclusively to their original lifecycle.
-    readonly property bool desktopRequested: Quickshell.env("ANANTA_DESKTOP")==="1" &&
+    readonly property bool portableRequested: ["niri","mangowc","labwc"].includes(Quickshell.env("ANANTA_SESSION_BACKEND")) &&
+        Quickshell.env("ANANTA_SESSION_ROLE")==="attached" && Quickshell.env("ANANTA_DAILY")==="1"
+    readonly property bool desktopRequested: Quickshell.env("ANANTA_DESKTOP")==="1" && (portableRequested || (
         Quickshell.env("ANANTA_SESSION_BACKEND")==="hyprland" &&
-        ["lab","attached"].includes(Quickshell.env("ANANTA_SESSION_ROLE"))
+        ["lab","attached"].includes(Quickshell.env("ANANTA_SESSION_ROLE"))))
     // Issued only by the private preview launcher. The Python preflight also
     // verifies the namespace, display inode, binary and both socket owners.
     readonly property bool recoveryPreview: desktopRequested && Quickshell.env("ANANTA_SESSION_ROLE")==="lab" &&
         Quickshell.env("ANANTA_GUEST")==="1" && !!Quickshell.env("ANANTA_LAB_PIN")
     readonly property bool retiredPreview: recoveryPreview && surface.retired && !identityValid
-    readonly property bool hyprlandDesktop: surface.mapped && identityValid
+    readonly property bool desktopActive: surface.mapped && identityValid
+    readonly property bool hyprlandDesktop: desktopActive && backend==="hyprland"
+    readonly property bool portableDesktop: desktopActive && portableRequested && backend!=="hyprland"
     readonly property bool awaitingDesktop: desktopRequested && !surface.mapped && !surface.retired
     // Decide once per process. A delayed monitor during hotplug must not open an
     // editor or steal focus. A retired adapter can only return in a new process.
@@ -44,8 +51,9 @@ Scope {
         property bool mapped: false
         property bool retired: false
         readonly property bool ready: ctx.desktopRequested && !retired && ctx.identityValid &&
-            ctx.backend==="hyprland" && ["lab","attached"].includes(ctx.role) &&
-            ctx.snapshot.phase==="ready" && ctx.snapshot.capabilities.observeSpaces.state==="available"
+            ctx.snapshot.phase==="ready" && (ctx.portableRequested ?
+                ctx.role==="attached" && ctx.logicalScreens.length>0 && ctx.snapshot.capabilities.observeOutputs.state==="available" :
+                ctx.backend==="hyprland" && ["lab","attached"].includes(ctx.role) && ctx.snapshot.capabilities.observeSpaces.state==="available")
         onReadyChanged: if (ready) mapped = true
     }
     Timer {
@@ -74,17 +82,17 @@ Scope {
         (adapter.item?.hyprlandProvider || "") : ""
     readonly property bool canEditHyprlandSettings: hyprlandDesktop && adapter.status===Loader.Ready &&
         adapter.item?.settingsSupported===true
-    readonly property bool canSwitchWorkspace: hyprlandDesktop && adapter.status===Loader.Ready &&
+    readonly property bool canSwitchWorkspace: desktopActive && adapter.status===Loader.Ready &&
         adapter.item?.workspaceControl===true
     readonly property var workspaceIds: canSwitchWorkspace ? adapter.item.workspaceIds : []
     readonly property bool workspacePending: canSwitchWorkspace && !!adapter.item?.workspacePending
-    readonly property bool canFocusWindow: canSwitchWorkspace && adapter.item?.windowControl===true
+    readonly property bool canFocusWindow: desktopActive && adapter.status===Loader.Ready && adapter.item?.windowControl===true
     readonly property var windowIds: canFocusWindow ? adapter.item.windowIds : []
-    readonly property bool windowPending: canSwitchWorkspace && !!adapter.item?.windowPending
+    readonly property bool windowPending: canFocusWindow && !!adapter.item?.windowPending
     signal windowFinished(string result)
     signal workspaceFinished(string result)
     Connections {
-        target:ctx.canSwitchWorkspace ? adapter.item : null
+        target:ctx.canSwitchWorkspace || ctx.canFocusWindow ? adapter.item : null
         function onWindowFinished(result) { ctx.windowFinished(result) }
         function onWorkspaceFinished(result) { ctx.workspaceFinished(result) }
     }
@@ -109,6 +117,7 @@ Scope {
     }
     function accept(data:var):void {
         if (surface.retired || data?.version!==1 || data.identityValid!==true ||
+            data.backend!==Quickshell.env("ANANTA_SESSION_BACKEND") || data.role!==Quickshell.env("ANANTA_SESSION_ROLE") ||
             !Number.isInteger(data.generation) || data.generation<1 || data.generation>2147483645 ||
             !Object.prototype.hasOwnProperty.call(adapterRegistry, data.backend) || !["lab","managed","attached"].includes(data.role)) {
             disconnectAdapter("unverified")

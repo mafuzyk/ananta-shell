@@ -29,7 +29,8 @@ if str(HERE) not in sys.path:
 import binaries
 
 VERSION = 1
-BACKENDS = ("hyprland",)
+COMPOSITOR_BIN = {"hyprland": "Hyprland", "niri": "niri", "mangowc": "mango", "labwc": "labwc"}
+BACKENDS = tuple(COMPOSITOR_BIN)
 MIN_PYTHON = (3, 11)
 DEFAULT_DATA_DIRS = "/usr/local/share:/usr/share"
 NATIVE_SOURCES = (
@@ -235,19 +236,21 @@ def check(backend="hyprland", *, env=None, roots=None, trusted_uid=0,
     add(_entry("qs", "base", True, "executable", "Quickshell (qs)", binary("qs"),
                "A interface da Ananta não inicia."))
 
-    path = binaries.resolve("Hyprland", roots=roots, trusted_uid=trusted_uid)
+    executable = COMPOSITOR_BIN[backend]
+    locker = "hyprlock" if backend == "hyprland" else "swaylock"
+    path = binaries.resolve(executable, roots=roots, trusted_uid=trusted_uid)
     if not path:
         candidate = env.get("ANANTA_COMPOSITOR_EXE", "")
         if isinstance(candidate, str) and candidate and binaries.is_trusted(
-                candidate, "Hyprland", roots=roots, trusted_uid=trusted_uid):
+                candidate, executable, roots=roots, trusted_uid=trusted_uid):
             path = candidate
     found = _ok(path) if path else _missing()
     base = (
-        ("Hyprland", "Hyprland", "A sessão diária no backend Hyprland não inicia.", found),
+        (executable, executable, f"A sessão diária no backend {executable} não inicia.", found),
         ("busctl", "busctl", "A conferência dos serviços, da sessão, do bloqueio e das ações de energia falha.", binary("busctl")),
-        ("systemctl", "systemctl", "A troca a partir do end4 e o serviço de usuário do Hyprland não podem ser conferidos.", binary("systemctl")),
+        ("systemctl", "systemctl", "Os serviços de usuário não podem ser conferidos.", binary("systemctl")),
         ("loginctl", "loginctl", "O bloqueio não confirma a sessão local; a sessão diária recusa iniciar.", binary("loginctl")),
-        ("hyprlock", "hyprlock", "O bloqueador externo fica indisponível; a sessão diária recusa iniciar.", binary("hyprlock")),
+        (locker, locker, "O bloqueador externo fica indisponível.", binary(locker)),
         ("systemd-inhibit", "systemd-inhibit",
          "Sem PyGObject, o monitor do logind não inibe a suspensão; o bloqueio da sessão diária não inicia.",
          binary("systemd-inhibit")),
@@ -264,13 +267,14 @@ def check(backend="hyprland", *, env=None, roots=None, trusted_uid=0,
     add(_entry("quickshell-core", "interface", False, "module", "Módulos Quickshell da interface",
                _unknown("Quickshell, Io, Wayland, Notifications, SystemTray e Mpris; exige teste em sessão."),
                "A interface e os serviços da shell não carregam."))
-    add(_entry("quickshell-hyprland", "interface", False, "module", "Quickshell.Hyprland / WindowManager",
+    module = "Quickshell.Hyprland / WindowManager" if backend == "hyprland" else "Quickshell.Wayland / ToplevelManager"
+    add(_entry("quickshell-" + backend, "interface", False, "module", module,
                _unknown("Módulo QML do Quickshell; disponibilidade não presumida por existir o binário qs "
                         "nem descartada por ser plugin embutido."),
-               "A integração de janelas e espaços do Hyprland na interface falha."))
+               "A integração de janelas e espaços na interface falha."))
 
     add(_entry("grim", "captura", False, "executable", "Grim", binary("grim"),
-               "Capturas no Hyprland ficam indisponíveis."))
+               "Capturas via screencopy ficam indisponíveis."))
     add(_entry("wl-copy", "captura", False, "executable", "wl-copy", binary("wl-copy"),
                "Copiar imagens para a área de transferência e o histórico de imagens ficam indisponíveis; salvar arquivos continua."))
     magick_path = (binaries.resolve("magick", roots=roots, trusted_uid=trusted_uid)
@@ -389,15 +393,14 @@ def check(backend="hyprland", *, env=None, roots=None, trusted_uid=0,
                ),
                "Captura de tela e diálogos do portal Wayland ficam indisponíveis nos aplicativos.",
                "Também procurado em /usr/lib e /usr/libexec quando as raízes padrão são usadas."))
-    add(_entry("xdg-desktop-portal-hyprland", "sessao", False, "executable",
-               "xdg-desktop-portal-hyprland",
+    portal = "xdg-desktop-portal-" + {"hyprland":"hyprland", "niri":"gnome"}.get(backend,"wlr")
+    add(_entry(portal, "sessao", False, "executable", portal,
                _trusted_exec_paths(
-                   ("xdg-desktop-portal-hyprland",),
-                   tuple(p for p in _SESSION_PORTAL_PATHS
-                         if Path(p).name == "xdg-desktop-portal-hyprland"),
+                   (portal,), tuple(str(Path(p).with_name(portal)) for p in _SESSION_PORTAL_PATHS
+                                   if Path(p).name == "xdg-desktop-portal-hyprland"),
                    roots=roots, trusted_uid=trusted_uid,
                ),
-               "O portal do Hyprland fica indisponível; capturas e compartilhamento de tela podem falhar.",
+               "O portal do compositor fica indisponível; capturas e compartilhamento de tela podem falhar.",
                "Também procurado em /usr/lib e /usr/libexec quando as raízes padrão são usadas."))
     add(_entry("xdg-user-dirs-update", "sessao", False, "executable", "xdg-user-dirs-update",
                binary("xdg-user-dirs-update"),
@@ -470,6 +473,11 @@ def render_text(report) -> str:
         lines.append("Resultado: faltam requisitos essenciais: " +
                      ", ".join(report["missingEssential"]))
     lines.append("Itens [?] não são presumidos disponíveis nem ausentes; exigem teste em sessão ou compilação.")
+    if report["backend"] != "hyprland":
+        name = report["backend"]
+        lines.extend(["", f"Configuração: ./install --compositor {name} --repair",
+                      f"Manutenção: ananta-{name} status, update, rollback, repair, disable, uninstall"])
+        return "\n".join(lines)
     lines += [
         "",
         "Configuração inicial e manutenção",

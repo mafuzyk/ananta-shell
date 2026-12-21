@@ -27,6 +27,16 @@ _TERMINAL_KEYS = frozenset(("AGENT", "AI_AGENT", "CHROME_DESKTOP", "ELECTRON_RUN
                             "NoDefaultCurrentDirectoryInExePath", "OLDPWD"))
 _TERMINAL_PREFIXES = ("OPENCODE", "Opencode_", "T3CODE_")
 
+PORTABLE_BACKENDS = ("niri", "mangowc", "labwc")
+_COMPOSITOR_EXECUTABLES = {
+    "hyprland": ("Hyprland",),
+    "niri": ("niri",),
+    "mangowc": ("mango",),
+    "labwc": ("labwc",),
+}
+_ALL_COMPOSITOR_NAMES = frozenset(
+    name for names in _COMPOSITOR_EXECUTABLES.values() for name in names)
+
 
 def desktop_environment(source):
     return {key: value for key, value in source.items()
@@ -54,6 +64,54 @@ def _peer(path: Path) -> int:
     return pid
 
 
+def _safe_executable_path(path: Path, uid: int | None = None) -> bool:
+    """Check a regular executable without requiring root-owned prefixes.
+
+    A compositor may be installed in a package-managed root tree, a snapshot
+    store, or a per-user/local prefix (including a private isolated lab root).
+    Only the exact owner or root may write the binary or its parent chain; a
+    root-owned sticky directory such as /tmp is allowed above a private prefix.
+    """
+    if uid is None:
+        uid = os.getuid()
+    try:
+        real = path.resolve(strict=True)
+        info = real.lstat()
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid not in (0, uid)
+                or info.st_mode & 0o022 or not os.access(real, os.X_OK)):
+            return False
+        for parent in real.parents:
+            pinfo = parent.lstat()
+            if not stat.S_ISDIR(pinfo.st_mode) or pinfo.st_uid not in (0, uid):
+                return False
+            if pinfo.st_mode & 0o022:
+                if not (pinfo.st_uid == 0 and pinfo.st_mode & stat.S_ISVTX):
+                    return False
+        return True
+    except OSError:
+        return False
+
+
+def _local_prefix_anchor(path: Path, uid: int) -> Path | None:
+    """Topmost directory owned by uid for a user-owned local installation."""
+    try:
+        real = path.resolve(strict=True)
+        if real.lstat().st_uid != uid:
+            return None
+        anchor = None
+        for parent in reversed(real.parents):
+            if parent == Path("/"):
+                continue
+            info = parent.lstat()
+            if not stat.S_ISDIR(info.st_mode):
+                return None
+            if info.st_uid == uid and anchor is None:
+                anchor = parent
+        return anchor
+    except OSError:
+        return None
+
+
 def _same_executable(proc_exe: Path, executable: Path) -> bool:
     try:
         if os.path.samefile(proc_exe, executable):
@@ -61,11 +119,34 @@ def _same_executable(proc_exe: Path, executable: Path) -> bool:
         # Atomic/snapshot package updates replace /usr/bin/<name> while the
         # running compositor keeps its old inode (e.g. /.moss/root/<id>/usr/bin).
         real = proc_exe.resolve(strict=True)
-        if real.name != executable.name or not binaries._trusted_file(real, 0):
+        if (real.name == executable.name and binaries._trusted_file(real, 0)
+                and all(binaries._trusted_dir(parent, 0) for parent in real.parents)):
+            return True
+        # Local and isolated prefixes may be user-owned. Do not trust them
+        # globally: the exact running peer and the selected executable must
+        # both be safe files under the same user-owned prefix.
+        uid = os.getuid()
+        if uid == 0 or real.name != executable.name:
             return False
-        return all(binaries._trusted_dir(parent, 0) for parent in real.parents)
+        target = executable.resolve(strict=True)
+        if not (_safe_executable_path(real, uid) and _safe_executable_path(target, uid)):
+            return False
+        if real.lstat().st_uid != uid or target.lstat().st_uid != uid:
+            return False
+        anchor = _local_prefix_anchor(real, uid)
+        return anchor is not None and anchor == _local_prefix_anchor(target, uid)
     except OSError:
         return False
+
+
+def _peer_executable(pid: int) -> Path | None:
+    try:
+        proc = Path("/proc") / str(pid)
+        if proc.stat().st_uid != os.getuid():
+            return None
+        return (proc / "exe").resolve(strict=True)
+    except OSError:
+        return None
 
 
 def _owns_session(pid: int, owner: int, executable: Path) -> bool:
@@ -117,6 +198,52 @@ def can_retry(env):
     return bool(recovery_lab(env) and env.get("ANANTA_LAB_PIN") and identify(env)["identityValid"])
 
 
+def _identify_portable(env: dict, backend: str, role: str, nested: bool, watch) -> dict:
+    if role != "attached" or env.get("ANANTA_DAILY") != "1":
+        return _result("unknown-context")
+    if (nested or env.get("MAFU_NESTED") not in (None, "")
+            or env.get("ANANTA_GUEST") not in (None, "")
+            or "ANANTA_LAB_PIN" in env or "WAYLAND_SOCKET" in env
+            or env.get("XDG_SESSION_TYPE", "wayland") not in ("wayland", "tty")):
+        return _result("ambiguous")
+    owner = env.get("ANANTA_SESSION_PID", "")
+    if not re.fullmatch(r"[1-9][0-9]{0,8}", owner) or int(owner) <= 1:
+        return _result("no-owner")
+    runtime = Path(env.get("XDG_RUNTIME_DIR", ""))
+    display = env.get("WAYLAND_DISPLAY", "")
+    if not re.fullmatch(r"wayland-[0-9]{1,8}", display):
+        return _result("unsafe-display")
+    try:
+        if not _private_dir(runtime):
+            return _result("unsafe-runtime")
+        executable = env.get("ANANTA_COMPOSITOR_EXE")
+        if not executable or not Path(executable).is_absolute():
+            return _result("no-executable")
+        binary = Path(executable).resolve(strict=True)
+        if not binary.is_file() or not os.access(binary, os.X_OK):
+            return _result("no-executable")
+        if not _safe_executable_path(binary, os.getuid()):
+            return _result("unverified")
+        if binary.name not in _COMPOSITOR_EXECUTABLES[backend]:
+            return _result("unverified")
+
+        def endpoint(path):
+            if watch is not None:
+                watch(path)
+            return _peer(path)
+
+        peer = endpoint(runtime / display)
+        if watch is not None:
+            watch(peer)
+        # A portable session is exactly its live compositor peer, never a
+        # parent Hyprland process that happened to launch it.
+        if int(owner) != peer or not _owns_session(peer, peer, binary):
+            return _result("wrong-owner")
+        return _result("", backend, role)
+    except (OSError, ValueError, RuntimeError):
+        return _result("unverified")
+
+
 def identify(env: dict, *, watch=None) -> dict:
     """Inspect only explicitly declared roles. A foreign environment is inert."""
     legacy = env.get("JAY_SHELL_SESSION") == "1"
@@ -127,6 +254,8 @@ def identify(env: dict, *, watch=None) -> dict:
         return _result("unknown-context")
     if role == "editor" or backend == "none":
         return _result("editor")
+    if backend in PORTABLE_BACKENDS:
+        return _identify_portable(env, backend, role, nested, watch)
     if backend != "hyprland" or role not in ("lab","managed","attached"):
         return _result("unknown-context")
     if (nested != (role == "lab") or
@@ -211,6 +340,8 @@ def resolve_hyprland_exe(env: dict) -> str | None:
         if (exe.name == "Hyprland" and stat.S_ISREG(info.st_mode)
                 and info.st_uid == 0 and not (info.st_mode & 0o022) and os.access(exe, os.X_OK)):
             return str(exe)
+        if exe.name == "Hyprland" and _safe_executable_path(exe, os.getuid()):
+            return str(exe)
     except (OSError, ValueError):
         return None
     return None
@@ -236,6 +367,99 @@ def hyprland_desktop(env: dict, executable: str | None = None) -> dict:
         target["ANANTA_SESSION_PID"] = str(_peer(runtime / display))
     report = identify(target)
     if not report["identityValid"] or report["backend"] != "hyprland":
+        raise ValueError("unverified")
+    return target
+
+
+def _portable_executable(source: dict, backend: str, pid: int) -> Path:
+    uid = os.getuid()
+    allowed = _COMPOSITOR_EXECUTABLES[backend]
+    proc_exe = Path("/proc") / str(pid) / "exe"
+    raw = source.get("ANANTA_COMPOSITOR_EXE")
+    if raw is not None and raw != "":
+        if not isinstance(raw, str) or "\0" in raw or not Path(raw).is_absolute():
+            raise ValueError("not-portable")
+        if Path(raw).name not in allowed:
+            # A child compositor started from Hyprland inherits the parent's
+            # ANANTA_COMPOSITOR_EXE. Ignore a different known compositor's
+            # name and resolve the process actually owning this display.
+            if Path(raw).name in _ALL_COMPOSITOR_NAMES:
+                raw = None
+            else:
+                raise ValueError("not-portable")
+    if raw is not None and raw != "":
+        try:
+            binary = Path(raw).resolve(strict=True)
+        except OSError as error:
+            raise ValueError("not-portable") from error
+        if (binary.name not in allowed or not binary.is_file()
+                or not os.access(binary, os.X_OK)
+                or not _safe_executable_path(binary, uid)
+                or not _same_executable(proc_exe, binary)):
+            raise ValueError("not-portable")
+        return binary
+    actual = _peer_executable(pid)
+    if actual is None:
+        for name in allowed:
+            found = binaries.resolve(name)
+            if not found:
+                continue
+            try:
+                candidate = Path(found).resolve(strict=True)
+            except OSError:
+                continue
+            if (_safe_executable_path(candidate, uid) and candidate.name in allowed
+                    and _same_executable(proc_exe, candidate)):
+                return candidate
+        raise ValueError("not-portable")
+    if actual.name not in allowed or not _safe_executable_path(actual, uid):
+        raise ValueError("not-portable")
+    return actual
+
+
+def portable_desktop(source: dict, backend: str) -> dict:
+    """Bind an explicit portable compositor request to the selected display.
+
+    Real Niri, MangoWC and labwc sessions are attached to the one compositor
+    process that owns the selected Wayland socket. No process-tree or desktop
+    scan is performed, and inherited Hyprland identity never crosses over.
+    """
+    if not isinstance(backend, str) or not hasattr(source, "items"):
+        raise ValueError("not-portable")
+    canonical = backend
+    if canonical not in PORTABLE_BACKENDS:
+        raise ValueError("not-portable")
+    if ("WAYLAND_SOCKET" in source or source.get("JAY_SHELL_SESSION")
+            or source.get("MAFU_NESTED") not in (None, "")
+            or source.get("ANANTA_GUEST") not in (None, "")
+            or "ANANTA_LAB_PIN" in source
+            or source.get("XDG_SESSION_TYPE", "wayland") not in ("wayland", "tty")):
+        raise ValueError("not-portable")
+    runtime = Path(source.get("XDG_RUNTIME_DIR", ""))
+    display = source.get("WAYLAND_DISPLAY", "")
+    if not re.fullmatch(r"wayland-[0-9]{1,8}", display) or not _private_dir(runtime):
+        raise ValueError("not-display")
+    try:
+        pid = _peer(runtime / display)
+        executable = _portable_executable(source, canonical, pid)
+    except (OSError, ValueError) as error:
+        raise ValueError("not-portable") from error
+    target = {**source,
+              "ANANTA_SESSION_BACKEND": canonical,
+              "ANANTA_SESSION_ROLE": "attached",
+              "ANANTA_DAILY": "1",
+              "ANANTA_DESKTOP": "1",
+              "ANANTA_COMPOSITOR_EXE": str(executable),
+              "ANANTA_SESSION_PID": str(pid),
+              "XDG_SESSION_TYPE": "wayland",
+              "QT_QPA_PLATFORM": "wayland"}
+    # Never leave a parent Hyprland (or lab pin) marker in a portable child.
+    for key in list(target):
+        if key.startswith("HYPRLAND_") or key == "ANANTA_LAB_PIN":
+            target.pop(key, None)
+    report = identify(target)
+    if (not report["identityValid"] or report["backend"] != canonical
+            or report["role"] != "attached"):
         raise ValueError("unverified")
     return target
 

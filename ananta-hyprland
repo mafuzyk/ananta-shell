@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 base="$(cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)"
+launcher=${0##*/}
+case "$launcher" in
+    ananta-niri|ananta-mangowc|ananta-labwc) backend=${launcher#ananta-} ;;
+    *) backend=hyprland ;;
+esac
 
 # Match installer_i18n.py even before a usable Python is available.
 _installer_language() {
@@ -151,6 +156,12 @@ _bootstrap_python() {
 _installer_language "$@"
 case "${1:-}" in
     --help|-h|ajuda|help|"")
+        if [[ $backend != hyprland ]]; then
+            printf '%s\n' "Ananta Shell · $backend" "  $launcher start | status | stop | settings | doctor [--json]" \
+                "  $launcher enable | disable | repair | update | rollback | version | uninstall" \
+                "  $launcher action menu|controls|notices|settings|power-menu"
+            exit 0
+        fi
         if [[ "$installer_lang" == pt ]]; then
             cat <<'HELP'
 Ananta Shell para Hyprland
@@ -217,6 +228,24 @@ if ! _find_python "${1:-}"; then
         fi
         exit 1
     fi
+fi
+if [[ ${1:-} == desktop-servir || ${1:-} == desktop-personalizar ]]; then
+    command=${1#desktop-}
+    desktop=${XDG_CURRENT_DESKTOP:-${XDG_SESSION_DESKTOP:-}}
+    case ":${desktop,,}:" in
+        *:niri:*) backend=niri ;;
+        *:mango:*|*:mangowc:*) backend=mangowc ;;
+        *:labwc:*) backend=labwc ;;
+    esac
+    set -- "$command"
+fi
+if [[ $backend != hyprland ]]; then
+    case "$1" in
+        doctor|diagnostico) shift; exec "$python_bin" -ISB "$base/laboratorio/dependencies.py" --backend "$backend" "$@" ;;
+        instalar|install|atualizar|update) set -- "$@" --compositor "$backend" ;;
+        rollback|reverter|uninstall|remover|version|versao) ;;
+        *) exec "$python_bin" -ISB "$base/laboratorio/portable_session.py" "$backend" "$@" ;;
+    esac
 fi
 case "${1:-}" in
     diagnostico|doctor)

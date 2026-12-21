@@ -750,7 +750,7 @@ class StandaloneSession:
             "ANANTA_DAILY_STANDALONE": "1",
             "ANANTA_DAILY_PERSISTENT": "1",
             "ANANTA_SESSION_ROLE": "attached",
-            "ANANTA_SESSION_BACKEND": "hyprland",
+            "ANANTA_SESSION_BACKEND": expected.get("ANANTA_SESSION_BACKEND", "hyprland"),
             "ANANTA_DESKTOP": "1",
         }
         if any(child.get(key) != value for key, value in required.items()):
@@ -758,7 +758,10 @@ class StandaloneSession:
         if any(key in child for key in ("MAFU_NESTED", "JAY_SHELL_SESSION", "WAYLAND_SOCKET",
                                         "ANANTA_GUEST", "QS_CONFIG_PATH", "QS_CONFIG_NAME")):
             return False
-        for key in ("HOME", "XDG_RUNTIME_DIR", "HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY"):
+        keys = ["HOME", "XDG_RUNTIME_DIR", "WAYLAND_DISPLAY"]
+        if required["ANANTA_SESSION_BACKEND"] == "hyprland":
+            keys.append("HYPRLAND_INSTANCE_SIGNATURE")
+        for key in keys:
             value = expected.get(key)
             if not value or child.get(key) != value:
                 return False
@@ -883,11 +886,12 @@ class StandaloneSession:
                 elif not self.lock.running:
                     failures += 1
                     require(failures < 3, "O desktop perdeu a conexão.")
+            monitor = self.lock.monitor.stdout if self.lock.monitor else None
             readable = select_module.select(
-                [server, stream.listener, self.lock.monitor.stdout, *stream.channels()],
+                [server, stream.listener, *([monitor] if monitor else []), *stream.channels()],
                 [], [], .1 if self.lock.running else .4,
             )[0]
-            if self.lock.monitor.stdout in readable:
+            if monitor in readable:
                 self.lock.tick(self.call)
             pulse, _changed = stream.receive(readable, self.child.pid)
             if pulse:
@@ -905,6 +909,15 @@ class StandaloneSession:
                         if request == b"estado":
                             data = self.status()
                             reply = b"pronta" if data.get("ready") else b"iniciando"
+                        elif request.startswith(b"action:") and self.env.get("ANANTA_SESSION_BACKEND") in ("niri", "mangowc", "labwc"):
+                            action = request[7:]
+                            if self.lock.running or action not in (b"menu", b"controls", b"notices", b"settings", b"power-menu", b"lock", b"windows", b"dashboard", b"clipboard"):
+                                reply = b"invalido"
+                            else:
+                                try:
+                                    reply = b"ok" if self.call("action", action.decode()) == "true" else b"ocupada"
+                                except ERRORS:
+                                    reply = b"ocupada"
                         elif request in (b"voltar", b"parar", b"versao"):
                             if self.lock.running or not can_return(self.status(), self.child.pid):
                                 reply = b"ocupada"
@@ -1002,7 +1015,11 @@ def events(env):
 
 def address(env):
     runtime=Path(env["XDG_RUNTIME_DIR"])
-    token=hashlib.sha256(env["HYPRLAND_INSTANCE_SIGNATURE"].encode()).hexdigest()[:16]
+    if env.get("ANANTA_SESSION_BACKEND") in ("niri", "mangowc", "labwc"):
+        key = ":".join(env[k] for k in ("ANANTA_SESSION_BACKEND", "WAYLAND_DISPLAY", "ANANTA_SESSION_PID"))
+    else:
+        key = env["HYPRLAND_INSTANCE_SIGNATURE"]
+    token=hashlib.sha256(key.encode()).hexdigest()[:16]
     return runtime/f"ananta-daily-{token}.sock"
 
 

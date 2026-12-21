@@ -49,12 +49,14 @@ ShellRoot {
         !Quickshell.env("MAFU_NESTED") && !Quickshell.env("JAY_SHELL_SESSION")
     readonly property bool hyprlandDaily: dailyRequested && observation.hyprlandDesktop &&
         observation.identityValid && observation.role==="attached" && observation.backend==="hyprland"
-    readonly property bool dailyTray: hyprlandDaily && options.ready && options.setup.trayEnabled===true
+    readonly property bool portableDaily: dailyRequested && observation.portableDesktop && observation.role==="attached"
+    readonly property bool supervised: hyprlandDaily || portableDaily
+    readonly property bool dailyTray: supervised && options.ready && options.setup.trayEnabled===true
     // The end4 restart binding runs a second, unconfigured qs after 'qs kill'.
     // The supervisor starts the verified replacement. Don't flash the editor.
     readonly property bool unmanagedStart: !session && !observation.desktopRequested &&
         Quickshell.env("qsConfig")==="ananta-daily" && Quickshell.shellPath("shell.qml").endsWith("/quickshell/ananta-daily/shell.qml")
-    readonly property bool desktopMode: session || observation.hyprlandDesktop
+    readonly property bool desktopMode: session || observation.desktopActive
     readonly property bool waitingForDesktop: !session && observation.awaitingDesktop
     readonly property bool editorVisible: !desktopMode && !waitingForDesktop && !unmanagedStart && !dailyRequested
     onEditorVisibleChanged: {
@@ -157,8 +159,8 @@ ShellRoot {
     }
     Loader {
         id: dailyLink
-        active: root.hyprlandDaily && !!Quickshell.env("ANANTA_DAILY_EVENTS")
-        source: active ? "adapters/hyprland/DailyLink.qml" : ""
+        active: root.supervised && !!Quickshell.env("ANANTA_DAILY_EVENTS")
+        source: !active ? "" : root.portableDaily ? "WaylandLink.qml" : "adapters/hyprland/DailyLink.qml"
     }
     Loader {
         id: dailyWatcher
@@ -169,7 +171,7 @@ ShellRoot {
     ShellUpdateService {
         id: shellUpdater
         available: root.expanded && lab.section === "shellUpdates" &&
-            ((observation.hyprlandDesktop && observation.role === "attached") ||
+            ((observation.desktopActive && observation.role === "attached") ||
                 root.jayServices || (root.editorVisible && !observation.desktopRequested)) &&
             !lockService.locked && !lockService.secure && !Quickshell.env("MAFU_NESTED") &&
             !Quickshell.env("WAYLAND_SOCKET") && !Quickshell.env("ANANTA_GUEST") && !Quickshell.env("ANANTA_LAB_PIN")
@@ -190,25 +192,32 @@ ShellRoot {
                 desktop.capture.busy || desktop.screencast.busy || root.folderDialog || lab.editingLook ||
                 settingsBusy || settingsDraft || options.conflicted || saveLater.running
             return JSON.stringify({
-                pid:Quickshell.processId, desktop:root.hyprlandDaily, busy:!!busy,
-                ready:root.hyprlandDaily && options.ready && !options.error && root.displays.length>0 &&
-                    observation.snapshot.phase==="ready" && dailyKeys.item?.ready===true && dailyLink.item?.online===true,
+                pid:Quickshell.processId, desktop:root.supervised, busy:!!busy,
+                ready:root.supervised && options.ready && !options.error && root.displays.length>0 &&
+                    observation.snapshot.phase==="ready" && (root.portableDaily || dailyKeys.item?.ready===true) && dailyLink.item?.online===true,
                 tray:root.dailyTray, trayCount:dailyWatcher.item?.items.length ?? 0, notices:messageCenter.canReceive,
                 settings:!!editor?.hyprland && !!editor?.ready, locked:lockService.locked
             })
         }
         // This only suppresses the UI while the external session locker runs.
         // It cannot acquire or release a Wayland lock or authorise sleep.
-        function lockFailed(): void { if (root.hyprlandDaily) desktop.services.lockFailure() }
+        function action(name: string): bool {
+            if (!root.portableDaily || lockService.locked || lockService.secure || desktop.recording ||
+                !["menu","controls","notices","settings","power-menu","lock","windows","dashboard","clipboard"].includes(name)) return false
+            if (name === "settings") lab.showSettings("looks")
+            else desktop.action(name, false)
+            return true
+        }
+        function lockFailed(): void { if (root.supervised) desktop.services.lockFailure() }
         function privacy(active: bool): void {
-            if (root.hyprlandDaily) {
+            if (root.supervised) {
                 if (!active) lockService.externalConfirmed = false
                 lockService.external = active
             }
         }
         // Only raised after the supervisor reads locked=true from Hyprland.
         function lockConfirmed(active: bool): void {
-            if (root.hyprlandDaily) lockService.externalConfirmed = active && lockService.external
+            if (root.supervised) lockService.externalConfirmed = active && lockService.external
         }
     }
     readonly property var weather: climate
@@ -468,7 +477,7 @@ ShellRoot {
     }
 
     Variants {
-        model: root.session ? root.displays : observation.hyprlandDesktop
+        model: root.session ? root.displays : observation.desktopActive
             ? root.displays.filter(s => observation.logicalScreens.some(o => o.id === s.name)) : []
         delegate: Scope {
             id: monitor

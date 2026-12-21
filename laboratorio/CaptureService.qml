@@ -10,7 +10,8 @@ Scope {
     id: capture
     required property var tools
     readonly property bool embedded: Quickshell.env("MAFU_NESTED") === "1" && !!Quickshell.env("ANANTA_PREVIEW_JAY")
-    readonly property bool attached: tools.services.desktop && tools.host.compositor.hyprlandDesktop &&
+    readonly property bool attached: tools.services.desktop && (tools.host.compositor.hyprlandDesktop ||
+        (tools.host.compositor.portableDesktop && tools.host.compositor.backend !== "niri")) &&
         tools.host.compositor.role==="attached" && !!tools.prefs.setup.captureHyprland
     readonly property bool available: (tools.host.jayServices || attached) && (embedded ?
         Quickshell.screens.length === 1 && !!tools.output?.name?.startsWith("EmbeddedWindow-")

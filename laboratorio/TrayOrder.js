@@ -45,12 +45,13 @@ function clampLimit(value) {
 // desktop. Ordinary attached, lab, editor and unverified contexts stay closed.
 function dailyDesktop(host) {
     if (!host || typeof host !== "object") return false
-    if (host.hyprlandDaily !== true) return false
     const context = host.compositor
     if (!context || typeof context !== "object") return false
-    if (text(context.backend) !== "hyprland") return false
     if (context.identityValid !== true) return false
     if (text(context.role) !== "attached") return false
+    if (["niri","mangowc","labwc"].includes(text(context.backend)))
+        return host.portableDaily === true && context.portableDesktop === true
+    if (host.hyprlandDaily !== true || text(context.backend) !== "hyprland") return false
     if (context.hyprlandDesktop !== true) return false
     return true
 }
@@ -76,6 +77,7 @@ function serviceAllowed(host, enableHyprland) {
     if (context.identityValid !== true) return false
     if (guard.locked === true || guard.secure === true) return false
     const backend = text(context.backend)
+    if (dailyDesktop(host) && host.dailyTray === true) return true
     if (backend === "jay") {
         if (text(context.role) !== "managed") return false
         if (host.jayServices === false) return false
@@ -84,7 +86,6 @@ function serviceAllowed(host, enableHyprland) {
     }
     if (backend === "hyprland") {
         if (context.hyprlandDesktop !== true) return false
-        if (dailyDesktop(host) && host.dailyTray === true) return true
         if (text(context.role) !== "managed") return false
         return enableHyprland === true
     }

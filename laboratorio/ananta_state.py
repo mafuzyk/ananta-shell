@@ -58,10 +58,14 @@ def cache_home(env: dict[str, str] | None = None) -> Path:
 
 
 def is_daily_hyprland(env: dict[str, str] | None = None) -> bool:
+    return is_daily_desktop(env) and _env_source(env).get('ANANTA_SESSION_BACKEND') == 'hyprland'
+
+
+def is_daily_desktop(env: dict[str, str] | None = None) -> bool:
     source = _env_source(env)
     return (
         source.get("ANANTA_DAILY") == "1"
-        and source.get("ANANTA_SESSION_BACKEND") == "hyprland"
+        and source.get("ANANTA_SESSION_BACKEND") in ('hyprland', 'niri', 'mangowc', 'labwc')
         and source.get("ANANTA_SESSION_ROLE") == "attached"
         and "MAFU_NESTED" not in source
     )
@@ -69,7 +73,7 @@ def is_daily_hyprland(env: dict[str, str] | None = None) -> bool:
 
 def state_dir(env: dict[str, str] | None = None) -> Path:
     base = state_home(env)
-    if is_daily_hyprland(env):
+    if is_daily_desktop(env):
         return base / DAILY_DIR
     return base / EDITOR_DIR
 
@@ -117,7 +121,7 @@ def _tighten_tree_permissions(root: Path) -> None:
 
 
 def migrate_legacy_state(env: dict[str, str] | None = None) -> bool:
-    if is_daily_hyprland(env):
+    if is_daily_desktop(env):
         return False
     legacy = legacy_state_dir(env)
     target = state_dir(env)

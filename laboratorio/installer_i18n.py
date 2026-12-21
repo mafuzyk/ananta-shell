@@ -46,6 +46,12 @@ def parser_message(message):
 
 
 EN = {
+    "escolhe o compositor (C para alternar no instalador)": "choose the compositor (C to cycle in the installer)",
+    "Comando: ~/.local/bin/ananta-{name}": "Command: ~/.local/bin/ananta-{name}",
+    "Configura atalhos e início automático em {name} sem reiniciar a sessão.": "Configure shortcuts and autostart for {name} without restarting the session.",
+    "O início automático não será alterado.": "Autostart will be left unchanged.",
+    "Configurando a sessão {name}": "Configuring the {name} session",
+    "Na sessão {name}, use ~/.local/bin/ananta-{name} start ou doctor.": "In the {name} session, use ~/.local/bin/ananta-{name} start or doctor.",
     "Instalar": "Install",
     "Atualizar": "Update",
     "Recursos": "Features",
@@ -202,7 +208,7 @@ EN = {
     "PASTA": "DIR",
     "usa PASTA como origem ao instalar ou atualizar": "install or update from DIR",
     "--local não altera os pacotes do sistema": "--local cannot change system packages",
-    "não configura o início automático da sessão Hyprland": "do not configure Hyprland session autostart",
+    "não configura o início automático da sessão": "do not configure session autostart",
     "--no-autostart não pode ser usada com --repair": "--no-autostart cannot be used with --repair",
     "Escolha en, pt ou auto.": "Choose en, pt or auto.",
 

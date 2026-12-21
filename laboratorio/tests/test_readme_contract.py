@@ -73,9 +73,9 @@ class ReadmeContract(unittest.TestCase):
             "- [ ] Extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps, and verify updates and stability across Hyprland, Niri, MangoWC and labwc.",
         ):
             self.assertIn(marker, self.en)
-        self.assertIn("### 9. Novos compositores (Niri, MangoWC e labwc)", self.pt)
+        self.assertLess(self.pt.index("### 5B. Novos compositores (Niri, MangoWC e labwc)"), self.pt.index("### 6."))
         self.assertIn("rc.xml", self.pt)
-        self.assertIn("### 9. Additional compositors (Niri, MangoWC and labwc)", self.en)
+        self.assertLess(self.en.index("### 5B. Additional compositors (Niri, MangoWC and labwc)"), self.en.index("### 6."))
         self.assertIn("rc.xml", self.en)
         workflow = ROOT / ".github" / "workflows" / "ci.yml"
         self.assertTrue(workflow.is_file())

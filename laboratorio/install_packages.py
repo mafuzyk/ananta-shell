@@ -70,6 +70,36 @@ BUNDLES = {
         "kdePackages.kwallet kdePackages.kwallet-pam kdePackages.polkit-kde-agent-1",
     ),
 }
+_HYPRLAND_ONLY = frozenset({"hyprland", "hyprlock", "xdg-desktop-portal-hyprland"})
+COMPOSITOR_PACKAGES = {
+    "niri": {
+        "aerynos": "niri swaylock xdg-desktop-portal-gnome xwayland-satellite xwayland foot",
+        "arch": "niri swaylock xdg-desktop-portal-gnome xwayland-satellite xorg-xwayland foot",
+        "fedora": "niri swaylock xdg-desktop-portal-gnome xwayland-satellite xorg-x11-server-Xwayland foot",
+        "ubuntu": "niri swaylock xdg-desktop-portal-gnome xwayland-satellite xwayland foot",
+        "nixos": "niri swaylock xdg-desktop-portal-gnome xwayland-satellite xwayland foot",
+    },
+    "mangowc": {
+        "aerynos": "mangowm swaylock xdg-desktop-portal-wlr xwayland slurp foot",
+        "arch": "mangowm swaylock xdg-desktop-portal-wlr xorg-xwayland slurp foot",
+        "fedora": "mango swaylock xdg-desktop-portal-wlr xorg-x11-server-Xwayland slurp foot",
+        "ubuntu": "mangowm swaylock xdg-desktop-portal-wlr xwayland slurp foot",
+        "nixos": "mango swaylock xdg-desktop-portal-wlr xwayland slurp foot",
+    },
+    "labwc": {
+        "aerynos": "labwc swaylock xdg-desktop-portal-wlr xwayland slurp foot",
+        "arch": "labwc swaylock xdg-desktop-portal-wlr xorg-xwayland slurp foot",
+        "fedora": "labwc labwc-session swaylock xdg-desktop-portal-wlr xorg-x11-server-Xwayland slurp foot",
+        "ubuntu": "labwc swaylock xdg-desktop-portal-wlr xwayland slurp foot",
+        "nixos": "labwc swaylock xdg-desktop-portal-wlr xwayland slurp foot",
+    },
+}
+COMPOSITOR_GAPS = {
+    "ubuntu": {
+        "niri": {"niri", "xwayland-satellite"},
+        "mangowc": {"mangowm"},
+    },
+}
 MANAGERS = {
     "aerynos": ("aerynOS", "moss pkg add", ("moss", "pkg", "list", "--installed")),
     "arch": ("Arch Linux", "pacman -S --needed", ("pacman", "-Qq")),
@@ -82,8 +112,11 @@ GAPS = {
     "ubuntu": {"quickshell", "matugen", "xdg-desktop-portal-hyprland", "libpam-kwallet5"},
     "fedora": {"hyprland", "hyprlock", "xdg-desktop-portal-hyprland"},
 }
-PROVIDERS = {"quickshell": "qs", "hyprland": "Hyprland", "hyprlock": "hyprlock",
-             "matugen": "matugen", "ffmpeg-free": "ffmpeg", "curl": "curl"}
+PROVIDERS = {
+    "quickshell": "qs", "hyprland": "Hyprland", "hyprlock": "hyprlock",
+    "niri": "niri", "mangowm": "mango", "mango": "mango", "labwc": "labwc",
+    "swaylock": "swaylock", "matugen": "matugen", "ffmpeg-free": "ffmpeg", "curl": "curl",
+}
 DISTRO_ALIASES = {
     "endeavouros": "arch", "cachyos": "arch", "manjaro": "arch", "garuda": "arch",
     "artix": "arch", "arcolinux": "arch", "archcraft": "arch", "archlinux": "arch",
@@ -102,11 +135,11 @@ MANAGER_PROBES = (
 )
 COMPOSITORS = {
     "hyprland": {"name": "Hyprland", "status": "supported", "configs": ("hyprland.lua", "hyprland.conf")},
-    "niri": {"name": "Niri", "status": "planned", "configs": ("config.kdl",)},
-    "mangowc": {"name": "MangoWC", "status": "planned", "configs": ("config.conf",)},
-    "labwc": {"name": "labwc", "status": "planned", "configs": ("rc.xml", "autostart")},
+    "niri": {"name": "Niri", "status": "supported", "configs": ("config.kdl",)},
+    "mangowc": {"name": "MangoWC", "status": "supported", "configs": ("config.conf",)},
+    "labwc": {"name": "labwc", "status": "supported", "configs": ("rc.xml", "autostart")},
 }
-SUPPORTED_COMPOSITORS = ("hyprland",)
+SUPPORTED_COMPOSITORS = ("hyprland", "niri", "mangowc", "labwc")
 DEFAULT_COMPOSITOR = "hyprland"
 KEYBOARD_PRESETS = ("br", "br-abnt2", "abnt2", "us", "us-intl", "pt", "es", "de", "fr", "gb", "it", "latam")
 
@@ -138,10 +171,33 @@ def distro():
     return detect_distro()[0]
 
 
-def repository_hints(os_id, unavailable, blockers):
+def _normalize_compositor(compositor):
+    value = (DEFAULT_COMPOSITOR if compositor is None else compositor).strip().lower()
+    if value == "mango":
+        return "mangowc"
+    if value in SUPPORTED_COMPOSITORS or value == "none":
+        return value
+    raise ValueError(f"Compositor inválido: {compositor}")
+
+
+def _gaps_for(os_id, compositor=DEFAULT_COMPOSITOR):
+    target = _normalize_compositor(compositor)
+    base = set(GAPS.get(os_id, ()))
+    if target == "hyprland":
+        return base
+    if target == "none":
+        return base - _HYPRLAND_ONLY
+    return (base - _HYPRLAND_ONLY) | set(COMPOSITOR_GAPS.get(os_id, {}).get(target, ()))
+
+
+def repository_hints(os_id, unavailable, blockers, compositor=DEFAULT_COMPOSITOR):
+    target = _normalize_compositor(compositor)
     hints = []
     if os_id == "fedora" and (unavailable or blockers):
-        hints.append("No Fedora, ative um COPR ou repositório extra para Hyprland e Quickshell (veja ./ananta-hyprland doctor).")
+        if target == "hyprland":
+            hints.append("No Fedora, ative um COPR ou repositório extra para Hyprland e Quickshell (veja ./ananta-hyprland doctor).")
+        else:
+            hints.append("No Fedora, confira os repositórios extras para o compositor e Quickshell (veja ./ananta-hyprland doctor).")
     elif os_id == "ubuntu" and (unavailable or blockers):
         hints.append("No Ubuntu/Debian, instale Quickshell e Matugen por PPA ou compilação local (veja ./ananta-hyprland doctor).")
     elif os_id == "arch" and (unavailable or blockers):
@@ -178,8 +234,8 @@ def installed(platform_id):
     return {line.split()[0] for line in lines if line.strip()}
 
 
-def _extra_candidates(os_id):
-    candidates = GAPS.get(os_id, set())
+def _extra_candidates(os_id, compositor=DEFAULT_COMPOSITOR):
+    candidates = _gaps_for(os_id, compositor)
     if not candidates:
         return set()
     if os_id == "arch":
@@ -192,8 +248,10 @@ def _extra_candidates(os_id):
     return candidates.intersection(output.split())
 
 
-def _programs():
-    report = dependencies.check()
+def _programs(compositor=DEFAULT_COMPOSITOR):
+    target = _normalize_compositor(compositor)
+    backend = DEFAULT_COMPOSITOR if target == "none" else target
+    report = dependencies.check() if backend == DEFAULT_COMPOSITOR else dependencies.check(backend)
     present = {r["id"] for r in report["requirements"] if r["status"] == "ok"}
     return present
 
@@ -207,30 +265,48 @@ class Inventory:
     detection: str = "id"
 
     @classmethod
-    def scan(cls):
+    def scan(cls, compositor=DEFAULT_COMPOSITOR):
+        target = _normalize_compositor(compositor)
         os_id, detection = detect_distro()
         known = os_id in MANAGERS and os_id != "nixos"
         present = installed(os_id) if known else set()
-        programs = _programs()
+        programs = _programs(target)
         present.update(pkg for pkg, exe in PROVIDERS.items() if exe in programs)
-        unavailable = GAPS.get(os_id, set()) - _extra_candidates(os_id) - present
+        unavailable = _gaps_for(os_id, target) - _extra_candidates(os_id, target) - present
         return cls(os_id, frozenset(present), frozenset(unavailable), frozenset(programs), detection)
 
     @property
     def name(self):
         return MANAGERS[self.os_id][0] if self.os_id in MANAGERS else "Linux"
 
-    def packages(self, groups):
+    def packages(self, groups, compositor=DEFAULT_COMPOSITOR):
+        target = _normalize_compositor(compositor)
         rows = BUNDLES.get(self.os_id, ())
-        return tuple(dict.fromkeys(p for name, row in zip(FEATURES, rows) if name in groups for p in row.split()))
+        if not rows:
+            return ()
+        selected = []
+        for name, row in zip(FEATURES, rows):
+            if name not in groups:
+                continue
+            items = row.split()
+            if name == "base" and target != "hyprland":
+                items = [p for p in items if p not in _HYPRLAND_ONLY]
+                if target in COMPOSITOR_PACKAGES:
+                    items.extend(COMPOSITOR_PACKAGES[target][self.os_id].split())
+            elif name == "desktop" and target != "hyprland":
+                items = [p for p in items if p not in _HYPRLAND_ONLY]
+            selected.extend(items)
+        return tuple(dict.fromkeys(selected))
 
     def plan(self, groups, compositor=DEFAULT_COMPOSITOR):
+        target = _normalize_compositor(compositor)
         groups = set(groups) | {"base"}
-        wanted = self.packages(groups)
+        wanted = self.packages(groups, compositor=target)
         unknown = [p for p in wanted if p in self.unavailable]
         needed = [p for p in wanted if p not in self.present and p not in self.unavailable]
         manager = MANAGERS.get(self.os_id, ("", "", ()))[1].split()
-        blockers = [p for p in unknown if p in self.packages({"base"})]
+        base_pkgs = self.packages({"base"}, compositor=target)
+        blockers = [p for p in unknown if p in base_pkgs]
         if not manager:
             needed = []
         command = manager + needed if needed else []
@@ -244,8 +320,8 @@ class Inventory:
             "command": command,
             "os_id": self.os_id,
             "detection": self.detection,
-            "compositor": compositor,
-            "hints": repository_hints(self.os_id, unknown, blockers),
+            "compositor": target,
+            "hints": repository_hints(self.os_id, unknown, blockers, compositor=target),
         }
 
 
@@ -279,10 +355,14 @@ _OPTIONAL_RUNTIME = {
 }
 
 
-def verify_runtime(groups):
+def verify_runtime(groups, compositor=DEFAULT_COMPOSITOR):
+    target = _normalize_compositor(compositor)
     groups = set(groups)
-    report = dependencies.check()
+    backend = DEFAULT_COMPOSITOR if target == "none" else target
+    report = dependencies.check() if backend == DEFAULT_COMPOSITOR else dependencies.check(backend)
     missing = set(report["missingEssential"])
+    if target == 'none':
+        missing.difference_update({'Hyprland', 'hyprlock'})
     if missing:
         raise InstallError(tr("Ainda falta {tools}. Consulte o diagnóstico.").format(tools=", ".join(sorted(missing))))
     statuses = {item["id"]: item["status"] for item in report["requirements"]}

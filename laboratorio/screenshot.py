@@ -325,13 +325,13 @@ def capture(output: str, region=None, *, destination="both", cursor=False, env=N
     run = subprocess.run if run is None else run
     if not env.get("WAYLAND_DISPLAY") or "WAYLAND_SOCKET" in env:
         return result("preview")
-    if env.get("ANANTA_SESSION_BACKEND")=="hyprland":
+    if env.get("ANANTA_SESSION_BACKEND") in ("hyprland", "mangowc", "labwc"):
         if (env.get("JAY_SHELL_SESSION") or env.get("ANANTA_DESKTOP")!="1" or
                 env.get("ANANTA_SESSION_ROLE")!="attached" or "MAFU_NESTED" in env or env.get("ANANTA_PREVIEW_JAY")):
             return result("preview")
         from session_identity import identify
         evidence=identify(env)
-        if not evidence["identityValid"] or evidence["backend"]!="hyprland" or evidence["role"]!="attached":
+        if not evidence["identityValid"] or evidence["backend"]!=env["ANANTA_SESSION_BACKEND"] or evidence["role"]!="attached":
             return result("preview")
     elif env.get("JAY_SHELL_SESSION") != "1" or env.get("ANANTA_SESSION_BACKEND","jay")!="jay":
         return result("preview")

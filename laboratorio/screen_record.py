@@ -193,7 +193,7 @@ def _session_ok(env, runtime) -> bool:
     backend, role = report.get("backend"), report.get("role")
     if backend == "jay" and role == "managed":
         return True
-    return (backend == "hyprland" and role == "attached"
+    return ((backend == "hyprland" or backend in ("mangowc", "labwc") and backend == env.get("ANANTA_SESSION_BACKEND")) and role == "attached"
             and env.get("ANANTA_DESKTOP") == "1")
 
 

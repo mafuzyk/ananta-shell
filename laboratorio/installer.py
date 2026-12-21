@@ -120,8 +120,8 @@ class Canvas:
         self.text(text, "violet", bg="panel", bold=True)
 
 
-def feature_status(inv, key):
-    items = inv.packages({key})
+def feature_status(inv, key, compositor="hyprland"):
+    items = inv.packages({key}, compositor=compositor)
     if not items or inv.os_id == "nixos":
         return ""
     if any(p in inv.unavailable for p in items):
@@ -130,10 +130,16 @@ def feature_status(inv, key):
     return f"+{count}" if count else tr("pronto")
 
 
-def components(c, inv, selected, focus):
+def feature_name(key, compositor):
+    if key == 'base' and compositor != 'hyprland':
+        return 'Ananta' if compositor == 'none' else 'Ananta + ' + packages.COMPOSITORS[compositor]['name']
+    return tr(FEATURES[key][0])
+
+
+def components(c, inv, selected, focus, compositor):
     key = tuple(FEATURES)[focus]
-    package_list = inv.packages({key})
-    plan = inv.plan(selected)
+    package_list = inv.packages({key}, compositor=compositor)
+    plan = inv.plan(selected, compositor=compositor)
     side = c.width >= 80 and c.height >= 19
     spacious = side and c.height >= 25
     left = c.width // 2 if side else c.width
@@ -143,7 +149,7 @@ def components(c, inv, selected, focus):
         count = tr("{n} de {total}").format(n=len(selected), total=len(FEATURES))
         c.line(c.paint("  " + _fit(tr("Escolha os recursos"), left - len(count) - 5), "ink", strong=True),
                c.paint(count + "   ", "muted"),
-               c.paint("  " + tr(FEATURES[key][0]) if side else "", "violet", strong=True))
+               c.paint("  " + feature_name(key, compositor) if side else "", "violet", strong=True))
         c.blank()
     if side:
         width = c.width - left - 5
@@ -169,8 +175,8 @@ def components(c, inv, selected, focus):
         active = index == focus
         fg, bg = ("selected", "violet") if active and c.color else ("ink", "panel")
         state = "◆" if item == "base" else "●" if item in selected else "○"
-        label = (" › " if active else "   ") + state + "  " + tr(name)
-        right = tr("base") if item == "base" else feature_status(inv, item)
+        label = (" › " if active else "   ") + state + "  " + feature_name(item, compositor)
+        right = "C: " + compositor if item == "base" else feature_status(inv, item, compositor)
         for gap in range(2 if spacious and index < len(FEATURES) - 1 else 1):
             width = left - 5
             if gap:
@@ -275,12 +281,18 @@ def _target_rows(target_info):
     return rows
 
 
-def summary(plan, action, *, target_info=None, keyboard=None, enable_session_services=True):
+def summary(plan, action, *, target_info=None, keyboard=None, enable_session_services=True, autostart=True):
     rows = [(tr("Recursos selecionados"), "violet"),
-            ("  ·  ".join(tr(FEATURES[k][0]) for k in plan["features"]), "ink"),
+            ("  ·  ".join(feature_name(k, plan.get('compositor', 'hyprland')) for k in plan["features"]), "ink"),
             ("", "ink"), (tr("Atualizar nesta conta") if action == "Atualizar" else tr("Instalar nesta conta"), "violet"),
             (tr("Comando em ~/.local/bin/ananta-hyprland e dois atalhos no menu de aplicativos."), "muted"),
             (tr("Configura o início automático no Hyprland (use --no-autostart para pular); a sessão atual não muda."), "muted")]
+    name = plan.get("compositor", "hyprland")
+    if name in user_install.PORTABLE:
+        rows[-2] = (tr("Comando: ~/.local/bin/ananta-{name}").format(name=name), "muted")
+        rows[-1] = (tr("Configura atalhos e início automático em {name} sem reiniciar a sessão.").format(name=name), "muted")
+    if not autostart or name == "none":
+        rows[-1] = (tr("O início automático não será alterado."), "muted")
     if keyboard:
         rows.append((tr("Teclado: {keyboard}").format(keyboard=keyboard), "muted"))
     if not enable_session_services:
@@ -315,7 +327,8 @@ def summary(plan, action, *, target_info=None, keyboard=None, enable_session_ser
     return rows
 
 
-def draw(width, height, inv, selected, focus, review, scroll, action, color):
+def draw(width, height, inv, selected, focus, review, scroll, action, color, target=None):
+    compositor = target.compositor if target else "hyprland"
     c = Canvas(width, height, color)
     if width < 42 or height < 13:
         for row in ("Ananta", tr("Amplie para 42 × 13."), tr("Esc para sair."))[:height]:
@@ -324,8 +337,9 @@ def draw(width, height, inv, selected, focus, review, scroll, action, color):
     c.header(inv.name, review, action)
     maximum = 0
     if review:
-        plan = inv.plan(selected)
-        lines = [(line, tone) for value, tone in summary(plan, action)
+        plan = inv.plan(selected, compositor=compositor)
+        lines = [(line, tone) for value, tone in summary(plan, action, autostart=not target or not target.sem_inicio,
+                 keyboard=target.keyboard if target else None, enable_session_services=not target or not target.sem_servicos)
                  for line in textwrap.wrap(value, c.width - 5, break_on_hyphens=False) or [""]]
         room = c.height - len(c.lines) - 2
         maximum = max(0, len(lines) - room)
@@ -341,7 +355,7 @@ def draw(width, height, inv, selected, focus, review, scroll, action, color):
         else:
             c.footer("I  " + tr(action) + "    " + tr("←  Voltar    Esc  Sair"))
     else:
-        components(c, inv, selected, focus)
+        components(c, inv, selected, focus, compositor)
     return c.lines, maximum
 
 
@@ -390,7 +404,7 @@ def _key(fd):
             b"OA": "k", b"OB": "j", b"OC": "right", b"OD": "left"}.get(seq, "")
 
 
-def choose(inv, selected, action, color):
+def choose(inv, selected, action, color, target=None):
     selected = set(selected)
     focus, review, scroll = 1, False, 0
     with terminal() as fd:
@@ -399,7 +413,7 @@ def choose(inv, selected, action, color):
             width, height = os.get_terminal_size(fd)
             state = (width, height, focus, review, scroll, frozenset(selected), i18n.language)
             if state != previous:
-                lines, maximum = draw(width, height, inv, selected, focus, review, scroll, action, color)
+                lines, maximum = draw(width, height, inv, selected, focus, review, scroll, action, color, target)
                 scroll = min(scroll, maximum)
                 x, y = max(1, (width - 108) // 2 + 1), max(1, (height - len(lines)) // 2 + 1)
                 frame = "".join(f"{ESC}{y+i};{x}H{line}" for i, line in enumerate(lines))
@@ -424,8 +438,13 @@ def choose(inv, selected, action, color):
                     scroll = min(maximum, scroll + (1 if key == "j" else 5))
                 elif key == "k":
                     scroll = max(0, scroll - 1)
-                elif key == "i" and scroll == maximum and not inv.plan(selected)["blockers"]:
+                elif key == "i" and scroll == maximum and not inv.plan(selected, compositor=target.compositor if target else "hyprland")["blockers"]:
                     return selected
+            elif key == "c" and target and target.compositor != "none":
+                choices = packages.SUPPORTED_COMPOSITORS
+                target.compositor = choices[(choices.index(target.compositor) + 1) % len(choices)]
+                inv = packages.Inventory.scan(target.compositor)
+                previous = None
             elif key in ("j", "\t", "k"):
                 focus = (focus + (-1 if key == "k" else 1)) % len(FEATURES)
             elif key == " " and focus:
@@ -434,9 +453,9 @@ def choose(inv, selected, action, color):
                 review = True
 
 
-def nix_module(groups):
+def nix_module(groups, compositor="hyprland"):
     inv = packages.Inventory("nixos", frozenset(), frozenset(), frozenset())
-    names = inv.packages(groups)
+    names = inv.packages(groups, compositor=compositor)
     return ("{ pkgs, ... }:\n{\n  environment.systemPackages = with pkgs; [\n    "
             + "\n    ".join(names) + "\n  ];\n}")
 
@@ -472,6 +491,9 @@ def perform(inv, groups, command, source=user_install.ROOT, repair=False, autost
     """The package manager owns its own transaction. Change the local pin only afterwards."""
     if compositor == "none":
         autostart = False
+    if compositor in user_install.PORTABLE and (autostart or repair):
+        import portable_config
+        portable_config.configure(os.environ, compositor, keyboard=keyboard, dry_run=True)
     plan = inv.plan(groups) if compositor == packages.DEFAULT_COMPOSITOR else inv.plan(groups, compositor=compositor)
     steps = 4 if (autostart or repair) else 3
     print(f"  1/{steps}  " + tr("Dependências do sistema"), flush=True)
@@ -481,10 +503,16 @@ def perform(inv, groups, command, source=user_install.ROOT, repair=False, autost
         print("       " + command_text(plan), flush=True)
     packages.run_packages(plan)
     print(f"  2/{steps}  " + tr("Conferindo a instalação"), flush=True)
-    warnings = packages.verify_runtime(groups) or []
+    portable = compositor in user_install.PORTABLE
+    warnings = (packages.verify_runtime(groups, compositor=compositor) if compositor != 'hyprland' else packages.verify_runtime(groups)) or []
     print(f"  3/{steps}  " + tr("Preparando os atalhos e a versão local"), flush=True)
-    print(user_install.install(command, os.environ, source=source))
-    if autostart or repair:
+    print(user_install.install(command, os.environ, source=source, **({"compositor": compositor} if portable else {})))
+    if portable:
+        if autostart or repair:
+            print(f"  4/{steps}  " + tr("Configurando a sessão {name}").format(name=compositor), flush=True)
+            print(user_install.configure_portable(os.environ, compositor, keyboard=keyboard,
+                                                  enable_session_services=enable_session_services))
+    elif autostart or repair:
         print(f"  4/{steps}  " + tr("Configurando a sessão Hyprland"), flush=True)
         if keyboard is None and enable_session_services is True:
             print(user_install.configure_session(os.environ))
@@ -501,6 +529,9 @@ def perform(inv, groups, command, source=user_install.ROOT, repair=False, autost
         print(tr("Recursos selecionados ainda sem ferramenta detectada") + ": " + ", ".join(warnings))
     if plan["unavailable"]:
         print(tr("Recursos sem pacote disponível nesta distribuição") + ": " + ", ".join(plan["unavailable"]))
+    if portable:
+        print(tr("Na sessão {name}, use ~/.local/bin/ananta-{name} start ou doctor.").format(name=compositor))
+        return
     if autostart or repair:
         print(tr("Entre na sessão Hyprland para usar a Ananta, ou rode ~/.local/bin/ananta-hyprland start agora."))
     else:
@@ -520,14 +551,19 @@ def language_option(value):
 
 def compositor_option(value):
     normalized = value.strip().lower()
+    if normalized == "mango":
+        normalized = "mangowc"
     if normalized == "auto":
+        for key in ("XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION"):
+            for part in os.environ.get(key, "").lower().split(":"):
+                name = "mangowc" if part == "mango" else part
+                if name in packages.SUPPORTED_COMPOSITORS:
+                    return name
+        if os.environ.get("NIRI_SOCKET") and not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+            return "niri"
         return packages.DEFAULT_COMPOSITOR
-    if normalized in ("hyprland", "none"):
+    if normalized in (*packages.SUPPORTED_COMPOSITORS, "none"):
         return normalized
-    compositor = packages.COMPOSITORS.get(normalized)
-    if compositor and compositor.get("status") == "planned":
-        raise argparse.ArgumentTypeError(
-            tr("O compositor {name} está planejado para a Fase 9. No momento, os compositores suportados são hyprland (ou none).").format(name=normalized))
     raise argparse.ArgumentTypeError(
         tr("Compositor inválido: {value}. Use auto, hyprland, none, niri, mangowc ou labwc.").format(value=value))
 
@@ -600,10 +636,10 @@ def _parser(argv):
     options.add_argument(*flags("--reparar", "--repair"), dest="reparar", action="store_true",
                          help=tr("atualiza um início automático já configurado para a nova versão"))
     options.add_argument(*flags("--sem-inicio", "--no-autostart"), dest="sem_inicio", action="store_true",
-                         help=tr("não configura o início automático da sessão Hyprland"))
+                         help=tr("não configura o início automático da sessão"))
     options.add_argument("--compositor", type=compositor_option, default="auto",
-                         metavar="{auto,hyprland,none}",
-                         help=tr("escolhe o compositor (auto, hyprland ou none)"))
+                         metavar="{auto,hyprland,niri,mangowc,labwc,none}",
+                         help=tr("escolhe o compositor (C para alternar no instalador)"))
     options.add_argument(*flags("--teclado", "--keyboard"), dest="keyboard", type=keyboard_option,
                          metavar="LAYOUT", default=None,
                          help=tr("define o layout do teclado (ex.: br-abnt2, us, pt)"))
@@ -636,7 +672,7 @@ def _run(argv):
         parser.error(tr("--compositor none não pode ser usado com --repair"))
     groups = {"base"} if args.minimo else set(DEFAULT)
     if args.nix:
-        print(nix_module(groups))
+        print(nix_module(groups, args.compositor))
         return 0
 
     source = Path(args.origem) if args.origem else user_install.ROOT
@@ -651,13 +687,23 @@ def _run(argv):
     if args.local:
         if args.minimo:
             parser.error(tr("--local não altera os pacotes do sistema"))
+        if args.compositor in user_install.PORTABLE:
+            if args.reparar:
+                import portable_config
+                portable_config.configure(os.environ, args.compositor, dry_run=True, keyboard=args.keyboard)
+            print(user_install.install(command, os.environ, source=source, compositor=args.compositor))
+            if args.reparar:
+                print(user_install.configure_portable(os.environ, args.compositor, keyboard=args.keyboard,
+                                                      enable_session_services=not args.sem_servicos))
+            return 0
         local_argv = [command] + (["--origem", str(source)] if args.origem else [])
         status = user_install.main(local_argv)
         if status == 0:
             _post_install_autostart(source, repair_flag=args.reparar, keyboard=args.keyboard,
                                     enable_session_services=not args.sem_servicos)
         return status
-    inv = packages.Inventory.scan()
+    initial = args.compositor
+    inv = packages.Inventory.scan(initial) if initial != 'hyprland' else packages.Inventory.scan()
     if args.plano or args.json:
         plan = inv.plan(groups) if args.compositor == packages.DEFAULT_COMPOSITOR else inv.plan(groups, compositor=args.compositor)
         if args.json:
@@ -665,28 +711,33 @@ def _run(argv):
         else:
             inspect_target = getattr(daily_install, "inspect_compositor_target", None)
             target_info = None
-            if callable(inspect_target):
+            if args.compositor in user_install.PORTABLE:
+                info = packages.COMPOSITORS[args.compositor]
+                target_info = {"compositor": info["name"], "config": ", ".join(info["configs"])}
+            elif callable(inspect_target) and args.compositor != "none":
                 try:
                     target_info = inspect_target(os.environ)
                 except (OSError, ValueError, KeyError, TypeError):
                     target_info = None
             print(f"Ananta {VERSION}  /  {inv.name}\n")
             for key in plan["features"]:
-                print(f"  {tr(FEATURES[key][0]):<25} {feature_status(inv, key)}")
+                print(f"  {feature_name(key, args.compositor):<25} {feature_status(inv, key, args.compositor)}")
             print()
             print("\n".join(text for text, _ in summary(
                 plan, label, target_info=target_info, keyboard=args.keyboard,
-                enable_session_services=not args.sem_servicos)))
+                enable_session_services=not args.sem_servicos, autostart=not args.sem_inicio)))
         return 0
     if os.getuid() == 0:
         raise InstallError(tr("Abra o instalador na sua conta, sem sudo."))
     if not args.sim:
         if not sys.stdin.isatty() or not sys.stdout.isatty() or os.environ.get("TERM") == "dumb":
             raise InstallError(tr("Abra ./install em um terminal ou use --plan para ver os pacotes."))
-        groups = choose(inv, groups, label, not (args.sem_cor or "NO_COLOR" in os.environ))
+        groups = choose(inv, groups, label, not (args.sem_cor or "NO_COLOR" in os.environ), args)
         if groups is None:
             print(tr("Instalação cancelada. Nenhuma alteração."))
             return 0
+    if args.compositor != initial:
+        inv = packages.Inventory.scan(args.compositor)
     perform(inv, groups, command, source=source, repair=args.reparar,
             autostart=not args.sem_inicio, compositor=args.compositor,
             keyboard=args.keyboard, enable_session_services=not args.sem_servicos)

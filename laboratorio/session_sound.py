@@ -160,10 +160,10 @@ def _preflight(env: object) -> tuple[str, str]:
         return "blocked", ""
     if backend == "jay" and role == "managed" and legacy:
         return "", "jay"
-    if (backend == "hyprland" and role == "attached"
+    if ((backend == 'hyprland' or (backend in ('niri', 'mangowc', 'labwc') and env.get('ANANTA_DAILY') == '1')) and role == "attached"
             and env.get("ANANTA_DESKTOP") == "1"
             and not env.get("JAY_SHELL_SESSION")):
-        return "", "hyprland"
+        return "", backend
     return "blocked", ""
 
 

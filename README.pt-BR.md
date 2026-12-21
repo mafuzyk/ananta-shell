@@ -204,46 +204,59 @@ Marcamos cada item quando ele chega a uma versão publicada e incluímos o link 
 
 - [ ] Tornar o foco, a navegação pelo teclado e o fechamento previsíveis em painéis, menus e diálogos.
 - [ ] Manter os controles acessíveis em telas pequenas e em configurações com vários monitores e escalas diferentes.
-- [ ] **Hardening do Hyprland para uso diário:** suporte nativo a `hyprland.lua` no `ananta-hyprland enable` (atalhos gerenciados, layout de teclado/ABNT2, apps padrões/XDG e ativação opcional de serviços de sessão como KWallet e polkit).
+- [ ] **Hardening do Hyprland para uso diário:** estabilidade de sessão, atalhos gerenciados, layout de teclado/ABNT2, apps padrões/XDG e serviços de sessão (KWallet, polkit e portal Wayland).
 - [ ] **Hardening do Jay para uso diário:** estabilidade da sessão dedicada, paridade de atalhos, foco e áreas de trabalho, integração de área de transferência, notificações, bloqueio/polkit e recuperação limpa sem depender apenas da prévia em janela.
 
-### 2. Detalhes dos temas
+### 2. Instalador
+
+- [ ] Tornar a detecção de distribuição e pacotes resiliente (aerynOS, Arch e derivados via `ID_LIKE`, Fedora, Ubuntu/Debian e NixOS), com fallback por gerenciador de pacotes e diagnóstico claro quando faltar repositório ou ferramenta opcional.
+- [ ] Permitir escolher o(s) compositor(es) na instalação (Hyprland, Jay e, conforme suportados, Niri e MangoWC), gravando blocos gerenciados com backup (`hyprland.lua`, `hyprland.conf`, `config.toml`, etc.) sem sobrescrever atalhos existentes sem confirmação.
+- [ ] Guiar a configuração inicial no fluxo de instalação e no `doctor`: layout de teclado (ex.: ABNT2), apps padrões e ativação opcional de serviços de sessão (polkit, KWallet/Secret Service), com `update`, `rollback` e `uninstall` previsíveis.
+- [ ] Validar o instalador (TUI, `--plan`, `--yes`, `--local`, `--nix`) em matriz automatizada de distribuições e versões do Python.
+
+### 3. Detalhes dos temas
 
 - [ ] Levar a disposição e os controles de cada tema ao lançador, aos ajustes rápidos e às notificações.
 - [ ] Revisar espaçamento, contraste e encaixe dos textos nos modos claro e escuro de Material, KDE Plasma, Windows, macOS e Ubuntu, além do tema oficial Windows 8.1 Revamped (Metro + Fluent).
 
-### 3. Animações
+### 4. Animações
 
 - [ ] Abrir cada painel a partir do botão que o acionou e permitir que a animação mude de direção sem saltos.
-- [ ] Animar as mudanças nas notificações e na dock, respeitando a opção de reduzir movimentos.
+- [ ] Animar abertura e fechamento das janelas, diálogos e apps internos da shell (Ajustes, Studio, Notas, Bloco de notas e popups) e as transições entre abas e páginas.
+- [ ] Animar as mudanças nas notificações e na dock (incluindo feedback de abertura de apps e indicador de janela ativa), respeitando a opção de reduzir movimentos.
+- [ ] **Perfil de movimento unificado entre compositores (sem alterar o código dos compositores):**
+  - [ ] **Hyprland:** presets de curvas e molas para abrir, fechar e mover aplicativos, áreas de trabalho e camadas (`windowsIn`, `windowsOut`, `windowsMove`, `workspaces`, `layers`) alinhados ao `Motion.js`.
+  - [ ] **Jay:** máxima paridade de fluidez usando apenas a Ananta Shell e as APIs nativas (toda a camada Quickshell, transições de abas/apps internos, indicadores animados na barra/dock, switcher/OSDs e ajuste de `[transactions]` no `config.toml`).
+  - [ ] **Niri e MangoWC:** replicar o mesmo perfil de movimento via configuração nativa (`animations`/springs/`custom-shader`/`layer-rule` no Niri; curvas `cubic-bezier`, `zoom`/`fade` e durações no MangoWC) para aproximar ao máximo a experiência entre todos os compositores.
 
-### 4. Desempenho e estabilidade
+### 5. Desempenho e estabilidade
 
 - [ ] Medir o uso de CPU em repouso, o consumo de memória em sessões longas e o tempo de abertura do lançador e dos ajustes.
 - [ ] Reduzir o consumo de recursos do papel de parede e recuperar serviços com falha sem reiniciar a área de trabalho.
 
-### 5. Edição visual
+### 6. Edição visual
 
 - [ ] Entrar no modo de edição pelo menu de contexto da área de trabalho. Arrastar e redimensionar widgets com encaixe e guias de alinhamento.
 - [ ] Adicionar, remover e reorganizar itens da barra e da dock diretamente na área de trabalho.
 - [ ] Ver as mudanças de aparência em tempo real, com opções para desfazer, refazer, aplicar e cancelar.
 - [ ] Recriar os cinco estilos originais pelo editor e compartilhar presets completos com suas imagens.
 
-### 6. Tema próprio da Ananta e Windows 8.1 Revamped
+### 7. Tema próprio da Ananta e Windows 8.1 Revamped
 
 - [ ] Usar o editor visual para criar um tema com layout, controles, animações e papéis de parede próprios da Ananta.
 - [ ] Completar o tema oficial **Windows 8.1 Revamped (Metro + Fluent)** — lançador em grade de *Live Tiles* compactos, acabamento Metro na barra, nos controles rápidos e nas notificações, papel de parede próprio e presença na tela de boas-vindas (releitura para Hyprland/Quickshell, não clone do Explorer/Win32).
 
-### 7. Novos compositores (Niri e MangoWC)
+### 8. Novos compositores (Niri e MangoWC)
 
-- [ ] Adicionar suporte ao **Niri** (adaptador de observação de janelas, colunas/áreas de trabalho e monitores, atalhos globais, ciclo de sessão e instalação).
-- [ ] Adicionar suporte ao **MangoWC** (adaptador de sessão e IPC, áreas de trabalho, atalhos e controles compatíveis com a camada da Ananta).
+- [ ] Adicionar suporte ao **Niri** (adaptador de observação de janelas, colunas/áreas de trabalho e monitores, atalhos globais, perfil de animações em `config.kdl`, ciclo de sessão e instalação).
+- [ ] Adicionar suporte ao **MangoWC** (adaptador de sessão e IPC, áreas de trabalho, atalhos, perfil de animações em `config.conf` e controles compatíveis com a camada da Ananta).
+- [ ] Manter a experiência o mais consistente possível entre Hyprland, Jay, Niri e MangoWC usando apenas a shell e as APIs nativas de cada compositor.
 
-### 8. Versão estável
+### 9. Versão estável
 
 - [ ] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador.
-- [ ] Orientar a configuração inicial (teclado, atalhos, apps padrões e serviços de sessão) e ajudar a recuperar uma configuração funcional.
-- [ ] Automatizar testes de regressão em CI (GitHub Actions rodando `contrato --puro` e checagens de script), ampliar o convidado isolado para cobrir `Windows 8.1 Revamped`, atalhos personalizados e apps padrões, e verificar instalação e atualizações em diferentes distribuições no Hyprland, Jay, Niri e MangoWC.
+- [ ] Oferecer recuperação guiada e modo seguro para restaurar uma configuração funcional.
+- [ ] Automatizar testes de regressão em CI (GitHub Actions rodando `contrato --puro` e checagens de script), ampliar o convidado isolado para cobrir `Windows 8.1 Revamped`, atalhos personalizados e apps padrões, e verificar atualizações e estabilidade em Hyprland, Jay, Niri e MangoWC.
 
 ## Créditos e licença
 

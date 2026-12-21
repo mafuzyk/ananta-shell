@@ -204,46 +204,59 @@ We check off each item when it ships and link to the release notes. The phases b
 
 - [ ] Make focus, keyboard navigation and dismissal predictable across panels, menus and dialogs.
 - [ ] Keep controls within reach on small screens, mixed-scale monitors and multi-display setups.
-- [ ] **Hyprland daily-driver hardening:** native `hyprland.lua` support in `ananta-hyprland enable` (managed shortcuts, keyboard layout/ABNT2, default apps/XDG sync and optional session services such as KWallet and polkit).
+- [ ] **Hyprland daily-driver hardening:** session stability, managed shortcuts, keyboard layout/ABNT2, default apps/XDG sync and session services (KWallet, polkit and Wayland portal).
 - [ ] **Jay daily-driver hardening:** dedicated session stability, shortcut, focus and workspace parity, clipboard, notification and lock/polkit integration, and clean recovery beyond the windowed preview.
 
-### 2. Theme details
+### 2. Installer
+
+- [ ] Keep distribution and package detection resilient (aerynOS, Arch and `ID_LIKE` derivatives, Fedora, Ubuntu/Debian and NixOS), with package-manager fallback and clear diagnostics when repositories or optional tools are missing.
+- [ ] Let users pick target compositor(s) during installation (Hyprland, Jay and, as supported, Niri and MangoWC), writing managed blocks with backups (`hyprland.lua`, `hyprland.conf`, `config.toml`, etc.) without overwriting existing shortcuts without confirmation.
+- [ ] Guide initial setup during install and in `doctor`: keyboard layout (e.g. ABNT2), default apps and optional session services (polkit, KWallet/Secret Service), with predictable `update`, `rollback` and `uninstall`.
+- [ ] Validate the installer (TUI, `--plan`, `--yes`, `--local`, `--nix`) across an automated matrix of distributions and Python versions.
+
+### 3. Theme details
 
 - [ ] Carry each theme’s layout and controls through the launcher, quick settings and notifications.
 - [ ] Check spacing, contrast and text fit in Material, KDE Plasma, Windows, macOS and Ubuntu, plus the official Windows 8.1 Revamped (Metro + Fluent) theme, in both light and dark modes.
 
-### 3. Motion
+### 4. Motion
 
 - [ ] Open panels from their triggers and let transitions reverse smoothly when you change direction.
-- [ ] Animate notification and dock changes while respecting reduced motion.
+- [ ] Animate opening and closing of shell windows, dialogs and built-in apps (Settings, Studio, Notes, Notepad and popups) as well as tab and page transitions.
+- [ ] Animate notification and dock changes (including app-launch feedback and active-window indicators) while respecting reduced motion.
+- [ ] **Unified cross-compositor motion profile (without patching compositors):**
+  - [ ] **Hyprland:** curve and spring presets for app window open/close/move, workspaces and layers (`windowsIn`, `windowsOut`, `windowsMove`, `workspaces`, `layers`) aligned with `Motion.js`.
+  - [ ] **Jay:** maximum motion parity using only Ananta Shell and Jay’s native APIs (the entire Quickshell layer, internal app/tab transitions, animated bar/dock indicators, switcher/OSDs and `[transactions]` tuning in `config.toml`).
+  - [ ] **Niri and MangoWC:** mirror the same motion profile through native config APIs (`animations`/springs/`custom-shader`/`layer-rule` on Niri; `cubic-bezier` curves, `zoom`/`fade` and durations on MangoWC) to keep the feel as consistent as possible across compositors.
 
-### 4. Performance and stability
+### 5. Performance and stability
 
 - [ ] Measure idle CPU use, memory over long sessions and launch times for the launcher and settings.
 - [ ] Reduce wallpaper resource use and recover from service failures without restarting the desktop.
 
-### 5. Visual editing
+### 6. Visual editing
 
 - [ ] Enter edit mode from the desktop context menu. Drag and resize widgets with snapping and alignment guides.
 - [ ] Add, remove and reorder bar and dock items directly on the desktop.
 - [ ] Preview appearance changes as you make them, with undo, redo, apply and cancel.
 - [ ] Recreate all five built-in styles in the editor and share complete presets with their artwork.
 
-### 6. Ananta’s own theme and Windows 8.1 Revamped
+### 7. Ananta’s own theme and Windows 8.1 Revamped
 
 - [ ] Build a signature Ananta theme with its own layout, controls, motion and wallpapers using the visual editor.
 - [ ] Complete the official **Windows 8.1 Revamped (Metro + Fluent)** theme — compact *Live Tiles* launcher grid, Metro styling across the bar, quick settings and notifications, dedicated artwork and welcome-screen entry (a Hyprland/Quickshell reinterpretation, not an Explorer/Win32 clone).
 
-### 7. Additional compositors (Niri and MangoWC)
+### 8. Additional compositors (Niri and MangoWC)
 
-- [ ] Add **Niri** support (window, column/workspace and monitor observation adapter, global shortcuts, session lifecycle and installer wiring).
-- [ ] Add **MangoWC** support (session and IPC adapter, workspace management, shortcuts and controls aligned with Ananta’s layer model).
+- [ ] Add **Niri** support (window, column/workspace and monitor observation adapter, global shortcuts, `config.kdl` motion profile, session lifecycle and installer wiring).
+- [ ] Add **MangoWC** support (session and IPC adapter, workspace management, shortcuts, `config.conf` motion profile and controls aligned with Ananta’s layer model).
+- [ ] Keep the desktop experience as consistent as possible across Hyprland, Jay, Niri and MangoWC using only the shell and each compositor’s native APIs.
 
-### 8. Stable release
+### 9. Stable release
 
 - [ ] Offer stable, beta and nightly update channels with release notes in the updater.
-- [ ] Guide first-time setup (keyboard, shortcuts, default apps and session services) and help users recover a working configuration.
-- [ ] Automate regression tests in CI (GitHub Actions running `contrato --puro` and script checks), extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps, and verify installation and updates across distributions on Hyprland, Jay, Niri and MangoWC.
+- [ ] Provide guided recovery and a safe mode to restore a working configuration.
+- [ ] Automate regression tests in CI (GitHub Actions running `contrato --puro` and script checks), extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps, and verify updates and stability across Hyprland, Jay, Niri and MangoWC.
 
 ## Credits and license
 

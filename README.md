@@ -248,6 +248,7 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
 
 ### 6. Performance and stability
 
+- [x] Add a metrics contract, an isolated per-compositor runner, and bounded shell recovery with backoff. *(initial foundation completed in `main`)*
 - [ ] Run the same measurements on Hyprland, Niri, MangoWC and labwc.
 
 - [ ] Measure idle CPU use, memory over long sessions and launch times for the launcher and settings.

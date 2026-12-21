@@ -248,6 +248,7 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
 
 ### 6. Desempenho e estabilidade
 
+- [x] Criar contrato de métricas, executor isolado por compositor e recuperação limitada da shell com backoff. *(base inicial concluída em `main`)*
 - [ ] Repetir as mesmas medições em Hyprland, Niri, MangoWC e labwc.
 
 - [ ] Medir o uso de CPU em repouso, o consumo de memória em sessões longas e o tempo de abertura do lançador e dos ajustes.

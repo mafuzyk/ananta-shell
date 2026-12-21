@@ -106,6 +106,8 @@ test("appearance editor previews changes and restores the base on cancel", () =>
     assert.match(editor, /function cancel\(/)
     assert.match(editor, /prefs\[key\] = value/)
     assert.match(looks, /dialog === "visual"/)
+    assert.match(editor, /presetNames.*material.*apple.*fluent.*breeze.*yaru/)
+    assert.match(editor, /function applyPreset\(/)
 })
 
 test("settings window and body animate presence and directional page changes", () => {

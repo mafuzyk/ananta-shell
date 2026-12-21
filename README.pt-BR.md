@@ -262,7 +262,7 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
 - [x] Entrar no modo de edição pelo menu de contexto da área de trabalho. Arrastar e redimensionar widgets com encaixe e guias de alinhamento.
 - [x] Adicionar, remover e reorganizar itens da barra e da dock diretamente na área de trabalho.
 - [x] Ver as mudanças de aparência em tempo real, com opções para desfazer, refazer, aplicar e cancelar.
-- [ ] Recriar os cinco estilos originais pelo editor e compartilhar presets completos com suas imagens.
+- [x] Recriar os cinco estilos originais pelo editor e compartilhar presets completos com suas imagens via exportação de perfis.
 
 ### 8. Tema próprio da Ananta e Windows 8.1 Revamped
 

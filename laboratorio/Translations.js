@@ -2007,6 +2007,7 @@ const en = {
     "Estilo do Dashboard": "Dashboard style",
     "Estilo do lançador": "Launcher style",
     "Estilo dos ajustes": "Settings style",
+    "Estilo do calendário": "Calendar style",
     "Estilo dos aplicativos": "Application style",
     "Estilo dos avisos": "Notification style",
     "Estilo excluído. O visual foi mantido.": "Style deleted. Your appearance hasn’t changed.",

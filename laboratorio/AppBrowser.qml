@@ -62,9 +62,13 @@ Item {
         const n = Math.max(1, favorites.length)
         return Math.max(54, Math.min(150 * Math.max(1, k), (innerW - favGap * (n - 1)) / n))
     }
-    readonly property real curve: Math.max(10, Math.round(
-        (prefs.panelCurve === "square" ? 12 : prefs.panelCurve === "soft" ? 22 : 30)
-        * Math.max(.85, Math.min(k, 1.6))))
+    readonly property bool squareCurve: prefs.panelCurve === "square"
+    readonly property real curve: squareCurve
+        ? Math.max(4, Math.round(6 * Math.max(.85, Math.min(k, 1.6))))
+        : Math.max(10, Math.round((prefs.panelCurve === "soft" ? 22 : 30)
+            * Math.max(.85, Math.min(k, 1.6))))
+    readonly property real tileRadius: squareCurve ? Math.max(3, Math.round(4 * Math.max(.9, k))) : Math.round(20 * Math.max(.9, k))
+    readonly property real subRadius: squareCurve ? Math.max(3, Math.round(4 * Math.max(.9, k))) : Math.round(16 * Math.max(.9, k))
     // Material surfaces follow the resolved palette surface when the custom
     // panel would hide the ink. Text is then fitted against the real paper.
     readonly property color surface: Qt.alpha(Looks.popupSurface(theme), 1)
@@ -84,7 +88,7 @@ Item {
     readonly property color keycapColor: Qt.tint(paper, Qt.alpha(textColor, materialLight ? .07 : .10))
     readonly property color keycapInk: Looks.fitAccent(Qt.tint(keycapColor, theme.faint), keycapColor, 5.5)
     readonly property color hairline: Qt.alpha(textColor, materialLight ? .14 : .12)
-    readonly property color dangerColor: Looks.fitAccent(materialLight ? "#ba1a1a" : (theme.error || "#ffb4ab"), paper, 5)
+    readonly property color dangerColor: Looks.fitAccent(materialLight ? "#ba1a1a" : (theme.error || "#ffa2a4"), paper, 5)
     readonly property color errorBg: Qt.tint(paper, Qt.alpha(dangerColor, .12))
     readonly property color errorInk: Looks.fitAccent(dangerColor, errorBg, 5.5)
 
@@ -123,6 +127,7 @@ Item {
         hoveredFavorite = -1
         zone = 1
         wheelAccum = 0
+        if (resultsGrid) resultsGrid.resetScroll()
     }
     function openApps(): void {
         reset()
@@ -295,6 +300,7 @@ Item {
         if (visible) reset()
         else wheelAccum = 0
     }
+    onQueryChanged: if (resultsGrid) resultsGrid.resetScroll()
     onMatchesChanged: {
         if (selected >= matches.length) selected = matches.length ? matches.length - 1 : -1
         else if (selected < 0 && matches.length && zone === 1) selected = 0
@@ -381,7 +387,7 @@ Item {
             anchors.fill: parent
             anchors.topMargin: Math.round(2 * browser.k)
             anchors.bottomMargin: Math.round(2 * browser.k)
-            radius: Math.round(16 * Math.max(.9, browser.k))
+            radius: browser.subRadius
             color: (row.active ? browser.accentFill
                 : row.hovered ? browser.hoverColor : "transparent")
             border.width: (row.activeFocus || row.visualFocus) && !row.active ? 2 : 0
@@ -458,7 +464,7 @@ Item {
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         activeFocusOnTab: false
         background: Rectangle {
-            radius: Math.round(15 * Math.max(.9, browser.k))
+            radius: browser.subRadius
             color: (key.active ? browser.accentFill
                 : key.hovered ? browser.hoverColor : browser.chipColor)
             border.width: key.active ? 0 : key.activeFocus || key.visualFocus ? 2 : 1
@@ -496,7 +502,7 @@ Item {
         Controls.ToolTip.text: modelData.name
         background: Rectangle {
             anchors.fill: parent
-            radius: Math.round(18 * Math.max(.9, browser.k))
+            radius: browser.tileRadius
             color: (tile.active ? browser.accentFill
                 : tile.hovered ? browser.hoverColor : browser.chipColor)
             border.width: tile.active ? 0 : tile.activeFocus || tile.visualFocus ? 2 : 1
@@ -544,7 +550,7 @@ Item {
         Controls.ToolTip.text: modelData.name
         background: Rectangle {
             anchors.fill: parent
-            radius: Math.round(20 * Math.max(.9, browser.k))
+            radius: browser.tileRadius
             color: (tile.active ? browser.accentFill
                 : tile.hovered ? browser.hoverColor : browser.chipColor)
             border.width: tile.active ? 0 : tile.activeFocus || tile.visualFocus ? 2 : 1
@@ -673,7 +679,7 @@ Item {
                     id: field
                     width: Math.max(120, parent.width - toolsRow.width - browser.gap)
                     height: parent.height
-                    radius: Math.round(18 * Math.max(.9, browser.k))
+                    radius: browser.subRadius
                     color: browser.fieldColor
                     border.width: 1
                     border.color: (browser.query.length
@@ -964,6 +970,7 @@ Item {
             }
 
             LauncherGrid {
+                id: resultsGrid
                 x: browser.pad
                 y: browser.listY
                 width: browser.innerW + gap
@@ -1051,16 +1058,33 @@ Item {
         }
     }
 
-    // A roda move a seleção, inclusive na faixa de favoritos.
+    // A roda rola a grade/lista; nos favoritos gira a faixa sem perder o foco.
     WheelHandler {
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onWheel: event => {
-            const dy = event.angleDelta.y || event.pixelDelta.y
-            if (!dy) return
-            browser.wheelAccum += dy
-            if (Math.abs(browser.wheelAccum) < 60) return
-            const direction = browser.wheelAccum < 0 ? 1 : -1
-            browser.wheelAccum = 0
-            browser.turn(direction)
+            if (resultsGrid && resultsGrid.contains(resultsGrid.mapFromItem(browser, event.x, event.y))) {
+                event.accepted = true
+                return
+            }
+            if (favoritesBlock.visible && browser.favorites.length > 1
+                    && favoritesBlock.contains(favoritesBlock.mapFromItem(browser, event.x, event.y))) {
+                const dy = event.angleDelta.y || event.pixelDelta.y || event.angleDelta.x || event.pixelDelta.x
+                if (!dy) { event.accepted = true; return }
+                if ((dy > 0 && browser.wheelAccum < 0) || (dy < 0 && browser.wheelAccum > 0))
+                    browser.wheelAccum = 0
+                browser.wheelAccum += dy
+                if (Math.abs(browser.wheelAccum) >= 60) {
+                    const direction = browser.wheelAccum < 0 ? 1 : -1
+                    browser.wheelAccum = 0
+                    browser.stepFavorite(direction)
+                }
+                event.accepted = true
+                return
+            }
+            const px = event.pixelDelta.y !== 0 ? -event.pixelDelta.y
+                : (-event.angleDelta.y / 120) * Math.max(48, browser.gridMode ? browser.cellH * 0.75 : browser.rowH * 2)
+            if (px && resultsGrid) resultsGrid.scrollBy(px)
+            event.accepted = true
         }
     }
 }

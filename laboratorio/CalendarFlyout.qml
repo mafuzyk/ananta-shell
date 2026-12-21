@@ -33,7 +33,7 @@ Item {
     DesktopSurface {id:style;theme:pop.tools.theme;name:pop.skin}
     readonly property color surface: Qt.alpha(style.bg,mac?.94:.99)
     readonly property color stroke: style.border
-    readonly property int curve: ubuntu?19:kde?7:mac?22:9
+    readonly property int curve: style.metro ? 4 : ubuntu ? 19 : kde ? 7 : mac ? 22 : 9
     readonly property int gap: split ? 0 : 10
     readonly property int monthWidth: ubuntu?348:kde?334:win?362:350
     readonly property int monthHeight: ubuntu?367:kde?338:win?374:334
@@ -95,7 +95,7 @@ Item {
         hoverEnabled:true
         focusPolicy:Qt.TabFocus
         background:Rectangle {
-            radius:pop.kde?4:pop.win?6:16
+            radius:style.metro?2:pop.kde?4:pop.win?6:16
             color:link.hovered?Qt.alpha(colorsForDate.ink,.13):link.flat?"transparent":
                 pop.win?style.button:colorsForDate.chip
             border.width:link.visualFocus?2:pop.kde || pop.win?1:0

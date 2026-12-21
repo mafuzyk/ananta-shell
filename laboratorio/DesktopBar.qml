@@ -185,7 +185,16 @@ Item {
                     onHoveredChanged: spot.hovered ? bar.showTip(spot, spot.Accessible.name, 420) : bar.hideTip(spot)
                 }
             }
-            WheelHandler {enabled:bar.canStep;onWheel:e=>bar.step(e.angleDelta.y<0?1:-1)}
+            WheelHandler {
+                enabled:bar.canStep
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel:e=>{
+                    const dy = e.angleDelta.y || e.pixelDelta.y
+                    if (!dy) return
+                    bar.step(dy < 0 ? 1 : -1)
+                    e.accepted=true
+                }
+            }
         }
     }
     Component {
@@ -457,10 +466,13 @@ Item {
         onTapped:bar.open(bar.setup.barRight || "bar-editor")
     }
     WheelHandler {
+        orientation: Qt.Vertical
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         enabled:!bar.hoveringAction?.bindsWheel && !!bar.setup.barWheel && bar.setup.barWheel!=="off"
         onWheel:e=>{
-            if (!e.angleDelta.y) return
-            const delta=e.angleDelta.y>0?-1:1
+            const dy = e.angleDelta.y || e.pixelDelta.y
+            if (!dy) return
+            const delta = dy > 0 ? -1 : 1
             if (bar.setup.barWheel==="spaces" && bar.canStep) bar.step(delta)
             else if (bar.setup.barWheel==="volume") bar.tools.services.stepVolume(false,-delta)
             else if (bar.setup.barWheel==="wallpaper") bar.prefs.cycleWallpaper(delta,false)

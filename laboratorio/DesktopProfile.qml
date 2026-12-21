@@ -421,6 +421,8 @@ Scope {
         if (key==="dockEdge" && ["left","right"].includes(value) && dockStyle==="cards") dockStyle="rail"
         if (key==="widgetLayout") positions={}
         if (key==="dynamicColors" && value) host.follow = true
+        if (key==="settingsTone" && lookId==="system:windows81" && !host.follow)
+            host.holdPalette(Looks.palette("metro", darkFor("fluent") ? "dark" : "light"))
         save()
     }
     function appearance(): var { return Looks.snapshot(prefs) }

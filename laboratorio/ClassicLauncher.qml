@@ -217,6 +217,7 @@ Item {
         showAll = favorites.length === 0
         selected = items.length ? 0 : -1
         wheelAccum = 0
+        if (resultsGrid) resultsGrid.resetScroll()
     }
     function openApps(): void {
         query = ""
@@ -224,6 +225,7 @@ Item {
         if (kickoff) category = 1
         else showAll = true
         selected = items.length ? 0 : -1
+        if (resultsGrid) resultsGrid.resetScroll()
     }
     function clearQuery(): void {
         query = ""
@@ -231,6 +233,7 @@ Item {
         else showAll = favorites.length === 0
         selected = items.length ? 0 : -1
         wheelAccum = 0
+        if (resultsGrid) resultsGrid.resetScroll()
     }
     function selectCategory(index: int): void {
         query = ""
@@ -238,6 +241,7 @@ Item {
         showAll = false
         selected = items.length ? 0 : -1
         wheelAccum = 0
+        if (resultsGrid) resultsGrid.resetScroll()
     }
     function toggleView(): void {
         if (searching) { clearQuery(); return }
@@ -245,6 +249,7 @@ Item {
         showAll = !showAll
         selected = items.length ? 0 : -1
         wheelAccum = 0
+        if (resultsGrid) resultsGrid.resetScroll()
     }
     function choose(index: int): void {
         const item = items[index]
@@ -357,7 +362,7 @@ Item {
         }
     }
     function wheelStep(direction: int): void {
-        step(direction)
+        moveGrid(0, direction)
     }
 
     onVisibleChanged: {
@@ -616,7 +621,7 @@ Item {
         required property int index
         readonly property bool active: launcher.category === index && !launcher.searching
         width: launcher.railW
-        height: Math.max(24, Math.min(Math.round(36 * launcher.k),Math.floor(launcher.contentH/launcher.categories.length)-2))
+        height: Math.max(28, Math.min(Math.round(36 * launcher.k), Math.max(28, Math.floor(launcher.contentH / Math.max(1, launcher.categories.length)) - 2)))
         padding: 0
         hoverEnabled: true
         Accessible.name: modelData?.label || ""
@@ -987,14 +992,24 @@ Item {
         }
 
         // Categorias do Kickoff, à esquerda.
-        Item {
+        Flickable {
             id: kickRail
             visible: launcher.kickoff && !launcher.searching
             x: launcher.pad
             y: launcher.contentTop
             width: launcher.railW
             height: launcher.contentH
+            clip: true
+            interactive: true
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+            contentWidth: width
+            contentHeight: kickCategories.implicitHeight
+            Controls.ScrollBar.vertical: Controls.ScrollBar {
+                policy: Controls.ScrollBar.AsNeeded
+            }
             Column {
+                id: kickCategories
                 width: parent.width
                 spacing: 2
                 Repeater {
@@ -1019,6 +1034,7 @@ Item {
         }
 
         LauncherGrid {
+            id: resultsGrid
             x: launcher.kickoff ? launcher.kickoffGridX : launcher.startPad
             y: launcher.kickoff ? launcher.kickoffGridY : launcher.startGridY
             width: (launcher.kickoff ? launcher.kickoffGridW : launcher.startInnerW) + gap
@@ -1193,16 +1209,19 @@ Item {
         }
     }
 
-    // A roda do mouse caminha pela grade, como no AppBrowser.
+    // A roda do mouse ou touchpad rola a grade e as categorias; fora delas, rola a grade.
     WheelHandler {
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onWheel: event => {
-            const dy = event.angleDelta.y || event.pixelDelta.y
-            if (!dy) return
-            launcher.wheelAccum += dy
-            if (Math.abs(launcher.wheelAccum) < 60) return
-            const direction = launcher.wheelAccum < 0 ? 1 : -1
-            launcher.wheelAccum = 0
-            launcher.wheelStep(direction)
+            if ((resultsGrid && resultsGrid.contains(resultsGrid.mapFromItem(launcher, event.x, event.y)))
+                    || (kickRail.visible && kickRail.contains(kickRail.mapFromItem(launcher, event.x, event.y)))) {
+                event.accepted = true
+                return
+            }
+            const px = event.pixelDelta.y !== 0 ? -event.pixelDelta.y
+                : (-event.angleDelta.y / 120) * Math.max(48, (launcher.kickoff ? launcher.kickoffCellH : launcher.startCellH) * 0.75)
+            if (px && resultsGrid) resultsGrid.scrollBy(px)
+            event.accepted = true
         }
     }
 }

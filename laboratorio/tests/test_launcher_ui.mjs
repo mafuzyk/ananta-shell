@@ -552,3 +552,300 @@ test("Launcher literals stay translated in the existing PT/EN catalog", () => {
         }
     }
 })
+
+test("Launchers, bars and docks support mouse/touchpad scrolling and bound-safe wheel routing", () => {
+    // Shared LauncherGrid enables native vertical flicking with ScrollBar and no range locking.
+    assert.match(files.LauncherGrid, /import QtQuick\.Controls as Controls/)
+    assert.match(files.LauncherGrid, /interactive:\s*true/)
+    assert.match(files.LauncherGrid, /flickableDirection:\s*Flickable\.VerticalFlick/)
+    assert.match(files.LauncherGrid, /boundsBehavior:\s*Flickable\.StopAtBounds/)
+    assert.match(files.LauncherGrid, /highlightRangeMode:\s*GridView\.NoHighlightRange/)
+    assert.doesNotMatch(files.LauncherGrid, /preferredHighlightBegin|preferredHighlightEnd/)
+    assert.match(files.LauncherGrid, /Controls\.ScrollBar\.vertical:\s*Controls\.ScrollBar/)
+    assert.match(files.LauncherGrid, /function scrollBy\(deltaPx:\s*real\):\s*bool/)
+    assert.match(files.LauncherGrid, /function resetScroll\(\):\s*void/)
+    assert.match(files.LauncherGrid, /positionViewAtIndex\(currentIndex,\s*GridView\.Contain\)/)
+
+    // AppBrowser routes native scroll inside resultsGrid and guards bound bounce.
+    assert.match(files.AppBrowser, /LauncherGrid \{\s*\n\s*id: resultsGrid/)
+    assert.match(files.AppBrowser, /onQueryChanged:\s*if \(resultsGrid\) resultsGrid\.resetScroll\(\)/)
+    assert.match(files.AppBrowser, /acceptedDevices:\s*PointerDevice\.Mouse \| PointerDevice\.TouchPad/)
+    assert.match(files.AppBrowser, /resultsGrid\.contains\(resultsGrid\.mapFromItem\(browser,\s*event\.x,\s*event\.y\)\)/)
+    assert.match(files.AppBrowser, /browser\.stepFavorite\(direction\)/)
+    assert.match(files.AppBrowser, /resultsGrid\.scrollBy\(px\)/)
+
+    // ClassicLauncher scrolls resultsGrid and Kickoff category rail, stepping rows on wheelStep.
+    assert.match(files.ClassicLauncher, /LauncherGrid \{\s*\n\s*id: resultsGrid/)
+    assert.match(files.ClassicLauncher, /function wheelStep\(direction:\s*int\):\s*void \{\s*\n\s*moveGrid\(0,\s*direction\)/)
+    assert.match(files.ClassicLauncher, /Flickable \{\s*\n\s*id: kickRail/)
+    assert.match(files.ClassicLauncher, /contentHeight:\s*kickCategories\.implicitHeight/)
+    assert.match(files.ClassicLauncher, /acceptedDevices:\s*PointerDevice\.Mouse \| PointerDevice\.TouchPad/)
+    assert.match(files.ClassicLauncher, /resultsGrid\.contains\(resultsGrid\.mapFromItem\(launcher,\s*event\.x,\s*event\.y\)\)/)
+    assert.match(files.ClassicLauncher, /kickRail\.contains\(kickRail\.mapFromItem\(launcher,\s*event\.x,\s*event\.y\)\)/)
+    assert.match(files.ClassicLauncher, /resultsGrid\.scrollBy\(px\)/)
+
+    // Overview handles vertical and horizontal touchpad/mouse wheels separately.
+    assert.match(files.Overview, /function handleWheel\(delta:real\):void/)
+    assert.match(files.Overview, /orientation:\s*Qt\.Vertical\s*\n\s*acceptedDevices:\s*PointerDevice\.Mouse \| PointerDevice\.TouchPad/)
+    assert.match(files.Overview, /orientation:\s*Qt\.Horizontal\s*\n\s*acceptedDevices:\s*PointerDevice\.Mouse \| PointerDevice\.TouchPad/)
+    assert.match(files.Overview, /preferredHighlightBegin:0/)
+
+    // Launcher and SpaceLauncher accept touchpad wheels and reset accumulators.
+    assert.match(files.Launcher, /function handleWheel\(delta:\s*real\):\s*void/)
+    assert.match(files.Launcher, /acceptedDevices:\s*PointerDevice\.Mouse \| PointerDevice\.TouchPad/)
+    assert.match(files.SpaceLauncher, /function handleBoardWheel\(delta:real\):void/)
+    assert.match(files.SpaceLauncher, /orientation:\s*Qt\.Vertical\s*\n\s*acceptedDevices:\s*PointerDevice\.Mouse \| PointerDevice\.TouchPad/)
+    assert.match(files.SpaceLauncher, /orientation:\s*Qt\.Horizontal\s*\n\s*acceptedDevices:\s*PointerDevice\.Mouse \| PointerDevice\.TouchPad/)
+    assert.match(files.SpaceLauncher, /onCurrentIndexChanged:\s*if \(currentIndex >= 0\) positionViewAtIndex\(currentIndex,\s*ListView\.Contain\)/)
+
+    // Docks and bars accept touchpad wheels (and horizontal wheels on AppDock).
+    const appDock = read("AppDock.qml")
+    assert.equal((appDock.match(/orientation:\s*Qt\.Vertical/g) || []).length, 2)
+    assert.equal((appDock.match(/orientation:\s*Qt\.Horizontal/g) || []).length, 2)
+    assert.equal((appDock.match(/acceptedDevices:\s*PointerDevice\.Mouse \| PointerDevice\.TouchPad/g) || []).length, 4)
+
+    const systemBar = read("SystemBar.qml")
+    assert.equal((systemBar.match(/acceptedDevices:\s*PointerDevice\.Mouse \| PointerDevice\.TouchPad/g) || []).length, 2)
+    assert.equal((read("DesktopBar.qml").match(/acceptedDevices:\s*PointerDevice\.Mouse \| PointerDevice\.TouchPad/g) || []).length, 2)
+    assert.match(read("BarAccessory.qml"), /acceptedDevices:\s*PointerDevice\.Mouse \| PointerDevice\.TouchPad/)
+})
+
+test("Built-in themes keep Metro geometry, light-mode legibility and live tone sync", () => {
+    // AppBrowser uses tighter Metro radii when panelCurve === "square".
+    assert.match(files.AppBrowser, /readonly property bool squareCurve:\s*prefs\.panelCurve === "square"/)
+    assert.match(files.AppBrowser, /readonly property real tileRadius:/)
+    assert.match(files.AppBrowser, /readonly property real subRadius:/)
+    assert.match(files.AppBrowser, /radius:\s*browser\.tileRadius/)
+    assert.match(files.AppBrowser, /radius:\s*browser\.subRadius/)
+
+    // SystemBar avoids hardcoded white Control Center icon and gray slim button.
+    const systemBar = read("SystemBar.qml")
+    assert.doesNotMatch(systemBar, /width:16;height:6;radius:4;color:"white"/)
+    assert.match(systemBar, /width:16;height:6;radius:4;color:strip\.ink/)
+    assert.match(systemBar, /color:strip\.dark\?"#3a424e":Qt\.alpha\(strip\.surface,1\)/)
+    assert.doesNotMatch(systemBar, /"#506e86a2"|"#99c3c9cf"|"#70717e8a"|"#737c86"/)
+
+    // DesktopSurface, NoticeStyle, SystemControls and CalendarFlyout honor Metro.
+    const desktopSurface = read("DesktopSurface.qml")
+    assert.match(desktopSurface, /readonly property int curve:\s*metro \? 4 :/)
+    assert.match(desktopSurface, /readonly property int buttonRadius:\s*material \? 24 : metro \? 2 :/)
+
+    const noticeStyle = read("NoticeStyle.qml")
+    assert.match(noticeStyle, /metro \? bg :/)
+    assert.match(noticeStyle, /panelRadius:\s*material \? theme\.curve : metro \? 4 :/)
+    assert.match(noticeStyle, /cardRadius:\s*material \? Math\.min\(theme\.curve,21\) : metro \? 2 :/)
+
+    const systemControls = read("SystemControls.qml")
+    assert.match(systemControls, /chromePalette\.metro\?2:center\.win\?5:4/)
+    assert.match(systemControls, /chromePalette\.metro\?4:center\.win\?9:8/)
+    assert.doesNotMatch(systemControls, /Qt\.lighter\(center\.plate,1\.08\)/)
+    assert.equal((systemControls.match(/Qt\.tint\(center\.plate,center\.tileHover\)/g) || []).length, 3)
+
+    const calendarFlyout = read("CalendarFlyout.qml")
+    assert.match(calendarFlyout, /readonly property int curve:\s*style\.metro \? 4 :/)
+    assert.match(calendarFlyout, /radius:style\.metro\?2:pop\.kde\?4:pop\.win\?6:16/)
+
+    // DesktopProfile updates Metro palette immediately when toggling light/dark tone.
+    const desktopProfile = read("DesktopProfile.qml")
+    assert.match(desktopProfile, /key==="settingsTone" && lookId==="system:windows81" && !host\.follow/)
+    assert.match(desktopProfile, /host\.holdPalette\(Looks\.palette\("metro",\s*darkFor\("fluent"\) \? "dark" : "light"\)\)/)
+    assert.doesNotMatch(files.AppBrowser, /#ffb4ab/i)
+    assert.match(files.AppBrowser, /theme\.error \|\| "#ffa2a4"/)
+})
+
+test("LauncherGrid, Overview and wheel handlers honor pixelDelta, clamping and propagation", () => {
+    const extractOnWheel = (source, from = 0) => {
+        const idx = source.indexOf("WheelHandler {", from)
+        assert.notEqual(idx, -1, "missing WheelHandler")
+        const open = source.indexOf("{", idx)
+        const block = source.slice(open, matchingBrace(source, open) + 1)
+        const onWheelAt = block.indexOf("onWheel:")
+        assert.notEqual(onWheelAt, -1, "missing onWheel")
+        const rest = block.slice(onWheelAt + "onWheel:".length).trimStart()
+        const arrowOpen = rest.indexOf("{", rest.indexOf("=>"))
+        return rest.slice(0, matchingBrace(rest, arrowOpen) + 1)
+    }
+
+    // 1. LauncherGrid.scrollBy clamps at [0, contentHeight - height] and resetScroll zeroes contentY.
+    const gridCtx = {contentHeight: 500, height: 200, contentY: 0}
+    runInNewContext(qmlFunction(files.LauncherGrid, "scrollBy") + "\n" + qmlFunction(files.LauncherGrid, "resetScroll"), gridCtx)
+    assert.equal(gridCtx.scrollBy(0), false)
+    assert.equal(gridCtx.scrollBy(120), true)
+    assert.equal(gridCtx.contentY, 120)
+    assert.equal(gridCtx.scrollBy(500), true)
+    assert.equal(gridCtx.contentY, 300)
+    assert.equal(gridCtx.scrollBy(10), false)
+    assert.equal(gridCtx.scrollBy(-500), true)
+    assert.equal(gridCtx.contentY, 0)
+    assert.equal(gridCtx.scrollBy(-10), false)
+    gridCtx.contentY = 180
+    gridCtx.resetScroll()
+    assert.equal(gridCtx.contentY, 0)
+    const smallGrid = {contentHeight: 150, height: 200, contentY: 0}
+    runInNewContext(qmlFunction(files.LauncherGrid, "scrollBy"), smallGrid)
+    assert.equal(smallGrid.scrollBy(40), false)
+
+    // 2. Overview.handleWheel accumulates small pixel deltas and resets on direction reversal.
+    const flips = []
+    const overviewCtx = {wheel: 0, flip: dir => flips.push(dir)}
+    runInNewContext(qmlFunction(files.Overview, "handleWheel"), overviewCtx)
+    overviewCtx.handleWheel(-40)
+    overviewCtx.handleWheel(-30)
+    assert.deepEqual(flips, [1])
+    assert.equal(overviewCtx.wheel, 0)
+    overviewCtx.handleWheel(-50)
+    overviewCtx.handleWheel(40)
+    assert.deepEqual(flips, [1])
+    assert.equal(overviewCtx.wheel, 40)
+    overviewCtx.handleWheel(30)
+    assert.deepEqual(flips, [1, -1])
+    assert.equal(overviewCtx.wheel, 0)
+    overviewCtx.handleWheel(0)
+    assert.deepEqual(flips, [1, -1])
+
+    // 3. AppBrowser wheel propagates inside resultsGrid (no bound-bounce hijacking), steps favorites, scrolls outside.
+    const browserWheelSrc = extractOnWheel(files.AppBrowser)
+    const scrolled = []
+    const favSteps = []
+    let inGrid = true
+    let inFav = false
+    const browserState = {
+        wheelAccum: 0, favorites: [{id: "a"}, {id: "b"}], gridMode: true, cellH: 100, rowH: 50,
+        stepFavorite: dir => favSteps.push(dir),
+    }
+    const browserWheel = new Function("browser", "resultsGrid", "favoritesBlock", `return (${browserWheelSrc})`)(
+        browserState,
+        {mapFromItem: (_, x, y) => ({x, y}), contains: () => inGrid, scrollBy: px => scrolled.push(px)},
+        {visible: true, mapFromItem: (_, x, y) => ({x, y}), contains: () => inFav},
+    )
+    let evt = {x: 10, y: 10, angleDelta: {y: -120, x: 0}, pixelDelta: {y: 0, x: 0}, accepted: false}
+    browserWheel(evt)
+    assert.equal(evt.accepted, true)
+    assert.deepEqual(scrolled, [])
+    assert.deepEqual(favSteps, [])
+
+    inGrid = false
+    evt = {x: 10, y: 10, angleDelta: {y: 0, x: 0}, pixelDelta: {y: -40, x: 0}, accepted: false}
+    browserWheel(evt)
+    assert.equal(evt.accepted, true)
+    assert.deepEqual(scrolled, [40])
+    evt = {x: 10, y: 10, angleDelta: {y: -120, x: 0}, pixelDelta: {y: 0, x: 0}, accepted: false}
+    browserWheel(evt)
+    assert.equal(evt.accepted, true)
+    assert.equal(scrolled[1], 75)
+
+    inFav = true
+    browserWheel({x: 10, y: 10, angleDelta: {y: 0, x: 0}, pixelDelta: {y: -40, x: 0}, accepted: false})
+    browserWheel({x: 10, y: 10, angleDelta: {y: 0, x: 0}, pixelDelta: {y: 40, x: 0}, accepted: false})
+    assert.deepEqual(favSteps, [])
+    browserWheel({x: 10, y: 10, angleDelta: {y: 0, x: 0}, pixelDelta: {y: 25, x: 0}, accepted: false})
+    assert.deepEqual(favSteps, [-1])
+    browserWheel({x: 10, y: 10, angleDelta: {y: -120, x: 0}, pixelDelta: {y: 0, x: 0}, accepted: false})
+    assert.deepEqual(favSteps, [-1, 1])
+
+    // 4. ClassicLauncher guards both resultsGrid and visible kickRail, and scrolls outside them.
+    const classicWheelSrc = extractOnWheel(files.ClassicLauncher)
+    const classicScrolled = []
+    let classicInGrid = true
+    let classicInRail = false
+    const classicWheel = new Function("launcher", "resultsGrid", "kickRail", `return (${classicWheelSrc})`)(
+        {kickoff: true, kickoffCellH: 80, startCellH: 90},
+        {mapFromItem: (_, x, y) => ({x, y}), contains: () => classicInGrid, scrollBy: px => classicScrolled.push(px)},
+        {visible: true, mapFromItem: (_, x, y) => ({x, y}), contains: () => classicInRail},
+    )
+    evt = {x: 5, y: 5, angleDelta: {y: -120}, pixelDelta: {y: 0}, accepted: false}
+    classicWheel(evt)
+    assert.equal(evt.accepted, true)
+    assert.deepEqual(classicScrolled, [])
+    classicInGrid = false
+    classicInRail = true
+    evt = {x: 5, y: 5, angleDelta: {y: 0}, pixelDelta: {y: -30}, accepted: false}
+    classicWheel(evt)
+    assert.equal(evt.accepted, true)
+    assert.deepEqual(classicScrolled, [])
+    classicInRail = false
+    evt = {x: 5, y: 5, angleDelta: {y: 0}, pixelDelta: {y: -30}, accepted: false}
+    classicWheel(evt)
+    assert.equal(evt.accepted, true)
+    assert.deepEqual(classicScrolled, [30])
+    evt = {x: 5, y: 5, angleDelta: {y: -120}, pixelDelta: {y: 0}, accepted: false}
+    classicWheel(evt)
+    assert.equal(evt.accepted, true)
+    assert.equal(classicScrolled[1], 60)
+
+    // 5. BarAccessory, SystemBar and DesktopBar honor pixelDelta and ignore zero delta.
+    const barAccCalls = []
+    const barAccWheel = new Function("holder", `return (${extractOnWheel(read("BarAccessory.qml"))})`)(
+        {mic: true, services: {stepVolume: (mic, dy) => barAccCalls.push([mic, dy])}}
+    )
+    for (const [ev, expected] of [
+        [{angleDelta: {y: 0}, pixelDelta: {y: 25}, accepted: false}, [true, 25]],
+        [{angleDelta: {y: 0}, pixelDelta: {y: -25}, accepted: false}, [true, -25]],
+        [{angleDelta: {y: 0}, pixelDelta: {y: 0}, accepted: false}, null],
+    ]) {
+        barAccWheel(ev)
+        assert.equal(ev.accepted, expected !== null)
+    }
+    assert.deepEqual(barAccCalls, [[true, 25], [true, -25]])
+
+    const systemBarSrc = read("SystemBar.qml")
+    const sysSteps = []
+    const sysVols = []
+    const sysSpaceWheel = new Function("strip", `return (${extractOnWheel(systemBarSrc, 0)})`)(
+        {sourceBar: {step: dir => sysSteps.push(dir)}}
+    )
+    const secondWheelAt = systemBarSrc.indexOf("WheelHandler {", systemBarSrc.indexOf("WheelHandler {") + 1)
+    const sysVolWheel = new Function("strip", `return (${extractOnWheel(systemBarSrc, secondWheelAt)})`)(
+        {tools: {services: {stepVolume: (mic, dy) => sysVols.push([mic, dy])}}}
+    )
+    for (const ev of [
+        {angleDelta: {y: 0}, pixelDelta: {y: 25}, accepted: false},
+        {angleDelta: {y: 0}, pixelDelta: {y: -25}, accepted: false},
+        {angleDelta: {y: 0}, pixelDelta: {y: 0}, accepted: false},
+    ]) {
+        sysSpaceWheel(ev)
+        sysVolWheel(ev)
+    }
+    assert.deepEqual(sysSteps, [-1, 1])
+    assert.deepEqual(sysVols, [[false, 25], [false, -25]])
+
+    const deskSteps = []
+    const deskWheel = new Function("bar", `return (${extractOnWheel(read("DesktopBar.qml"))})`)(
+        {step: dir => deskSteps.push(dir)}
+    )
+    for (const ev of [
+        {angleDelta: {y: 0}, pixelDelta: {y: 25}, accepted: false},
+        {angleDelta: {y: 0}, pixelDelta: {y: -25}, accepted: false},
+        {angleDelta: {y: 0}, pixelDelta: {y: 0}, accepted: false},
+    ]) {
+        deskWheel(ev)
+    }
+    assert.deepEqual(deskSteps, [-1, 1])
+
+    const deskBarSrc = read("DesktopBar.qml")
+    const secondDeskWheelAt = deskBarSrc.indexOf("WheelHandler {", deskBarSrc.indexOf("WheelHandler {") + 1)
+    const barWheelActions = {spaces: [], volume: [], wallpaper: []}
+    const barWheelBar = {
+        setup: {barWheel: "spaces"},
+        canStep: true,
+        step: delta => barWheelActions.spaces.push(delta),
+        tools: {services: {stepVolume: (mic, delta) => barWheelActions.volume.push([mic, delta])}},
+        prefs: {cycleWallpaper: (delta, notify) => barWheelActions.wallpaper.push([delta, notify])},
+    }
+    const barWheel = new Function("bar", `return (${extractOnWheel(deskBarSrc, secondDeskWheelAt)})`)(barWheelBar)
+    for (const mode of ["spaces", "volume", "wallpaper"]) {
+        barWheelBar.setup.barWheel = mode
+        for (const ev of [
+            {angleDelta: {y: 0}, pixelDelta: {y: 25}, accepted: false},
+            {angleDelta: {y: 0}, pixelDelta: {y: -25}, accepted: false},
+            {angleDelta: {y: 0}, pixelDelta: {y: 0}, accepted: false},
+        ]) {
+            barWheel(ev)
+        }
+    }
+    assert.deepEqual(barWheelActions, {
+        spaces: [-1, 1],
+        volume: [[false, 1], [false, -1]],
+        wallpaper: [[-1, false], [1, false]],
+    })
+})

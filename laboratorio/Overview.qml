@@ -151,6 +151,15 @@ Item {
         const newPage=page+delta
         if (newPage>=0 && newPage<count) jump(newPage*pageSize)
     }
+    function handleWheel(delta:real):void {
+        if (!delta) return
+        if ((delta > 0 && wheel < 0) || (delta < 0 && wheel > 0)) wheel = 0
+        wheel += delta
+        if (Math.abs(wheel) >= 70) {
+            flip(wheel < 0 ? 1 : -1)
+            wheel = 0
+        }
+    }
     function press(e:var):void {
         const k=e.key
         if (k===Qt.Key_Escape) {if(query) query=""; else tools.dismiss();return}
@@ -206,14 +215,19 @@ Item {
         onClicked:event=>event.button===Qt.RightButton ? view.tools.action("customize",true) : view.tools.dismiss()
     }
     WheelHandler {
-        onWheel:e=>{
-            const amount=e.angleDelta.y||e.angleDelta.x||e.pixelDelta.y||e.pixelDelta.x
-            view.wheel+=amount
-            if (Math.abs(view.wheel)>=70) {
-                view.flip(view.wheel<0?1:-1)
-                view.wheel=0
-            }
-            e.accepted=true
+        orientation: Qt.Vertical
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onWheel: e => {
+            view.handleWheel(e.angleDelta.y || e.pixelDelta.y)
+            e.accepted = true
+        }
+    }
+    WheelHandler {
+        orientation: Qt.Horizontal
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onWheel: e => {
+            view.handleWheel(e.angleDelta.x || e.pixelDelta.x)
+            e.accepted = true
         }
     }
     Item {
@@ -398,6 +412,7 @@ Item {
                 cacheBuffer:0
                 currentIndex:view.page
                 highlightRangeMode:ListView.StrictlyEnforceRange
+                preferredHighlightBegin:0
                 preferredHighlightEnd:width
                 highlightMoveVelocity:-1
                 highlightMoveDuration:view.prefs.millis(210)

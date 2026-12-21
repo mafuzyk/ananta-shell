@@ -171,8 +171,11 @@ Loader {
             }
             WheelHandler {
                 enabled:holder.volume
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 onWheel:e=>{
-                    if (e.angleDelta.y) holder.services.stepVolume(holder.mic,e.angleDelta.y)
+                    const dy = e.angleDelta.y || e.pixelDelta.y
+                    if (!dy) return
+                    holder.services.stepVolume(holder.mic, dy)
                     e.accepted=true
                 }
             }

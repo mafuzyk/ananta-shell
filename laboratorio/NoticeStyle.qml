@@ -12,7 +12,7 @@ SettingsStyle {
     readonly property bool materialDark: Looks.luminance(materialSurface) < 0.5
     readonly property string uiFont: material ? theme.family : family
     readonly property color backing: material ? Qt.alpha(materialSurface,.984) : mac ? Qt.alpha(side,.94) :
-        win ? (dark?"#f726282e":"#f8eef3fc") : bg
+        metro ? bg : win ? (dark?"#f726282e":"#f8eef3fc") : bg
     readonly property color opaqueSurface: Qt.alpha(materialSurface, 1)
     readonly property color materialCard: Qt.tint(opaqueSurface, theme.cardColor)
     function glyphOn(inkColor:color, tintColor:color, surfaceColor:color):color {
@@ -29,8 +29,8 @@ SettingsStyle {
     readonly property color tint: Looks.fitAccent(material ? theme.accent : accent, paper)
     readonly property color danger: Looks.fitAccent(material ? (materialDark ? theme.error || error : "#ba1a1a") : error, paper)
     readonly property color lineColor: Qt.alpha(text, material ? .14 : mac ? .09 : kde ? .20 : .10)
-    readonly property int panelRadius: material ? theme.curve : mac ? 23 : ubuntu ? 20 : win ? 10 : 6
-    readonly property int cardRadius: material ? Math.min(theme.curve,21) : mac ? 17 : ubuntu ? 13 : win ? 7 : 4
+    readonly property int panelRadius: material ? theme.curve : metro ? 4 : mac ? 23 : ubuntu ? 20 : win ? 10 : 6
+    readonly property int cardRadius: material ? Math.min(theme.curve,21) : metro ? 2 : mac ? 17 : ubuntu ? 13 : win ? 7 : 4
     readonly property int panelWidth: material ? 426 : mac ? 362 : win ? 386 : kde ? 430 : 410
     readonly property int gutter: material ? 14 : kde ? 9 : mac ? 9 : 12
     readonly property int padX: material ? 15 : mac ? 13 : 12

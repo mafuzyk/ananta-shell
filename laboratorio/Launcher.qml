@@ -30,6 +30,7 @@ Item {
     property bool pointer: false
     property real pressX: 0
     property real pressY: 0
+    property real wheelAccum: 0
     readonly property real diameter: Math.min(width-24,height-137,515*prefs.size/100)
     readonly property var matches:!visible?[]:query.trim()?tools.finder.search(query):prefs.apps
     readonly property var choices: {
@@ -108,10 +109,23 @@ Item {
             tools.error = ""
         }
     }
-    function reset(): void {
-        browsing = false; offset = 0; selected = -1; query = ""; pointer = false
+    function handleWheel(delta: real): void {
+        if (!delta) return
+        if ((delta > 0 && wheelAccum < 0) || (delta < 0 && wheelAccum > 0)) wheelAccum = 0
+        wheelAccum += delta
+        if (Math.abs(wheelAccum) >= 60) {
+            const direction = wheelAccum < 0 ? 1 : -1
+            wheelAccum = 0
+            movePage(direction)
+        }
     }
-    onVisibleChanged: if (visible) reset()
+    function reset(): void {
+        browsing = false; offset = 0; selected = -1; query = ""; pointer = false; wheelAccum = 0
+    }
+    onVisibleChanged: {
+        if (visible) reset()
+        else wheelAccum = 0
+    }
     component Label: Text {
         font.family: launcher.theme.family
         font.variableAxes: ({"wght":550})
@@ -171,7 +185,7 @@ Item {
             if (!startedInside) { launcher.tools.dismiss(); return }
             launcher.choose(petals.hit(dx,dy))
         }
-        onWheel: e => launcher.movePage(e.angleDelta.y < 0 ? 1:-1)
+        onWheel: e => launcher.handleWheel(e.angleDelta.y || e.pixelDelta.y)
     }
     MouseArea {
         visible: launcher.searchMode
@@ -312,7 +326,11 @@ Item {
     // Na busca, a roda pagina os resultados; no anel, track.onWheel mantém os gestos.
     WheelHandler {
         enabled: launcher.searchMode
-        onWheel: e => { const dy = e.angleDelta.y; if (dy) launcher.movePage(dy < 0 ? 1 : -1) }
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onWheel: e => {
+            launcher.handleWheel(e.angleDelta.y || e.pixelDelta.y)
+            e.accepted = true
+        }
     }
     Rectangle {
         objectName: "radial-hint"

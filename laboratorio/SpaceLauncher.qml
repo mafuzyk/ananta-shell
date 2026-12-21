@@ -113,6 +113,7 @@ Item {
     property int cursorIndex: 0
     property bool showApps: false
     property bool moved: false
+    property real wheelAccum: 0
     readonly property var matches: {
         if (!opened || !listing) return []
         // Preserve the original workspace launcher's > application prefix.
@@ -123,10 +124,21 @@ Item {
         return pins.concat(prefs.apps.filter(a=>!pins.some(p=>p.entry?.id===a.entry?.id)))
     }
     function enter():void { if (opened) edit.forceActiveFocus() }
+    function handleBoardWheel(delta:real):void {
+        if (!delta) return
+        if ((delta > 0 && wheelAccum < 0) || (delta < 0 && wheelAccum > 0)) wheelAccum = 0
+        wheelAccum += delta
+        if (Math.abs(wheelAccum) >= 60) {
+            const direction = wheelAccum < 0 ? 1 : -1
+            wheelAccum = 0
+            go(slot + direction)
+        }
+    }
     function reset():void {
         moved=false
         slot=Math.max(0,layout.currentIndex)
         cursorIndex=0
+        wheelAccum=0
         edit.clear()
         showApps=false
         if (opened) Qt.callLater(view.enter)
@@ -194,6 +206,7 @@ Item {
     property bool initialized:false
     Component.onCompleted:{ initialized=true; reset() }
     onOpenedChanged:if (initialized) reset()
+    onVisibleChanged: if (!visible) wheelAccum = 0
     onWorkspaceChanged: if (initialized && opened && !moved && names) slot=Math.max(0,layout.currentIndex)
     onNamesChanged: if (initialized && slot>=names.length) slot=0
     onQueryChanged:{
@@ -310,10 +323,21 @@ Item {
         color:view.shell;radius:Math.min(view.roundness*view.k,view.cellH*.25+view.pad)
         MouseArea {anchors.fill:parent;onClicked:view.enter()}
         WheelHandler {
-            enabled: !layout.fromSnapshot || view.names.length>1
-            onWheel:e=>{
-                const delta=e.angleDelta.y || e.angleDelta.x
-                if (delta) view.go(view.slot+(delta<0?1:-1))
+            orientation: Qt.Vertical
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            enabled: !layout.fromSnapshot || view.names.length > 1
+            onWheel: e => {
+                view.handleBoardWheel(e.angleDelta.y || e.pixelDelta.y)
+                e.accepted = true
+            }
+        }
+        WheelHandler {
+            orientation: Qt.Horizontal
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            enabled: !layout.fromSnapshot || view.names.length > 1
+            onWheel: e => {
+                view.handleBoardWheel(e.angleDelta.x || e.pixelDelta.x)
+                e.accepted = true
             }
         }
         Grid {
@@ -562,6 +586,7 @@ Item {
             boundsBehavior:Flickable.StopAtBounds
             model:view.matches
             currentIndex:view.cursorIndex
+            onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
             Controls.ScrollBar.vertical:Controls.ScrollBar {}
             delegate:Button {
                 id:result

@@ -183,7 +183,13 @@ Item {
         }
         WheelHandler {
             enabled:strip.sourceBar.canStep
-            onWheel:e=>{strip.sourceBar.step(e.angleDelta.y>0?-1:1);e.accepted=true}
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel:e=>{
+                const dy = e.angleDelta.y || e.pixelDelta.y
+                if (!dy) return
+                strip.sourceBar.step(dy > 0 ? -1 : 1)
+                e.accepted=true
+            }
         }
     }
     component Status: Tool {
@@ -208,10 +214,10 @@ Item {
                         model:2
                         Rectangle {
                             required property int index
-                            width:16;height:6;radius:4;color:"white"
+                            width:16;height:6;radius:4;color:strip.ink
                             Rectangle {
                                 width:4;height:4;radius:3;x:parent.index?11:1;y:1
-                                color:"#3a424e"
+                                color:strip.dark?"#3a424e":Qt.alpha(strip.surface,1)
                             }
                         }
                     }
@@ -220,8 +226,11 @@ Item {
         }
         onClicked:strip.sourceBar.open("controls")
         WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel:e=>{
-                strip.tools.services?.stepVolume(false,e.angleDelta.y)
+                const dy = e.angleDelta.y || e.pixelDelta.y
+                if (!dy) return
+                strip.tools.services?.stepVolume(false, dy)
                 e.accepted=true
             }
         }
@@ -274,11 +283,11 @@ Item {
                 visible:cell.slim
                 width:strip.win?1:16;height:strip.win?22:14;radius:strip.win?0:2
                 anchors.centerIn:parent
-                color:strip.win?"#506e86a2":"#99c3c9cf"
-                border.width:strip.win?0:1;border.color:"#70717e8a"
+                color:strip.win?Qt.alpha(strip.ink,.34):Qt.alpha(strip.ink,.22)
+                border.width:strip.win?0:1;border.color:Qt.alpha(strip.ink,.44)
                 Rectangle {
                     visible:strip.kde
-                    width:parent.width;height:4;radius:1;color:"#737c86"
+                    width:parent.width;height:4;radius:1;color:Qt.alpha(strip.ink,.55)
                 }
             }
             Row {

@@ -215,9 +215,23 @@ Item {
             onTapped:dock.tools.fromScreen("customize",dock.output)
         }
         WheelHandler {
-            onWheel:event=>{
-                const delta = event.angleDelta.y!==0 ? event.angleDelta.y : event.angleDelta.x
+            orientation: Qt.Vertical
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: event => {
+                const delta = event.angleDelta.y || event.pixelDelta.y
+                if (!delta) return
                 dock.wheel(delta)
+                event.accepted = true
+            }
+        }
+        WheelHandler {
+            orientation: Qt.Horizontal
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: event => {
+                const delta = event.angleDelta.x || event.pixelDelta.x
+                if (!delta) return
+                dock.wheel(delta)
+                event.accepted = true
             }
         }
     }
@@ -459,9 +473,23 @@ Item {
             MotionNumber { prefs: dock.prefs; base: 130; curveName: "standardDecel" }
         }
         WheelHandler {
-            onWheel:event=>{
-                const delta = event.angleDelta.y!==0 ? event.angleDelta.y : event.angleDelta.x
+            orientation: Qt.Vertical
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: event => {
+                const delta = event.angleDelta.y || event.pixelDelta.y
+                if (!delta) return
                 dock.wheel(delta)
+                event.accepted = true
+            }
+        }
+        WheelHandler {
+            orientation: Qt.Horizontal
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: event => {
+                const delta = event.angleDelta.x || event.pixelDelta.x
+                if (!delta) return
+                dock.wheel(delta)
+                event.accepted = true
             }
         }
         MouseArea {anchors.fill:parent}

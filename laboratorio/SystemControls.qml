@@ -97,7 +97,7 @@ Item {
         readonly property bool round:center.mac
         readonly property color tileBg:button.round?(button.hovered?Qt.tint(center.plate,center.tileHover):center.plate):
             button.on?(center.kde?Qt.tint(center.plate,Qt.alpha(center.primary,.24)):center.primary):
-            button.hovered?Qt.lighter(center.plate,1.08):center.plate
+            button.hovered?Qt.tint(center.plate,center.tileHover):center.plate
         readonly property color textColor:on && center.ubuntu?Looks.fitAccent(chromePalette.accentText,center.primary,4.5):
             !button.enabled?Looks.fitAccent(center.soft,center.win?center.panel:tileBg,4.5):center.ink
         readonly property color noteColor:Looks.fitAccent(Qt.tint(tileBg,Qt.alpha(textColor,.83)),tileBg,4.5)
@@ -115,10 +115,10 @@ Item {
             Rectangle {
                 width:parent.width
                 height:center.win?47:parent.height
-                radius:center.ubuntu?height/2:center.mac?11:center.win?5:4
+                radius:center.ubuntu?height/2:center.mac?11:chromePalette.metro?2:center.win?5:4
                 color:button.round ? (button.hovered?center.tileHover:"transparent") :
                     button.on ? (center.kde?Qt.alpha(center.primary,.24):center.primary) :
-                    button.hovered?Qt.lighter(center.plate,1.08):center.plate
+                    button.hovered?Qt.tint(center.plate,center.tileHover):center.plate
                 border.width:button.visualFocus?2:(center.win || center.kde)?1:0
                 border.color:button.visualFocus?center.focusColor:button.on && center.kde?Qt.alpha(center.primary,.7):Qt.alpha(center.ink,.14)
                 Behavior on color {ColorAnimation {duration:center.prefs.millis(135)}}
@@ -232,7 +232,7 @@ Item {
         transformOrigin:Item.TopLeft
         x:center.controls.panelX(width*scale)
         y:center.controls.panelY(height*scale)
-        radius:center.ubuntu?28:center.mac?19:center.win?9:8
+        radius:center.ubuntu?28:center.mac?19:chromePalette.metro?4:center.win?9:8
         color:center.panel
         border.width:1;border.color:chromePalette.border
         MouseArea {anchors.fill:parent}

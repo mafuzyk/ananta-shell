@@ -106,7 +106,7 @@ function readOnWheel(body) {
     return (end < 0 ? rest : rest.slice(0, end)).trim()
 }
 
-const FUNCTIONS = ["openApps", "back", "choose", "turn", "movePage", "press", "reset"]
+const FUNCTIONS = ["openApps", "back", "choose", "turn", "movePage", "handleWheel", "press", "reset"]
 const declarations = FUNCTIONS.map(toFunctionExpression).join("\n")
 const handlerText = readHandler("onMatchesChanged")
 const handler = handlerText.startsWith("{")
@@ -169,7 +169,7 @@ function makeLauncher({results: resultCount = 18, apps: appCount = 12, menu: men
         sector: -1,
         hit() { return typeof petals.sector === "function" ? petals.sector() : petals.sector }
     }
-    let query = "", browsing = false, selected = -1, offset = 0, pointer = false
+    let query = "", browsing = false, selected = -1, offset = 0, pointer = false, wheelAccum = 0
     let isVisible = visible, matches = null, api = null
 
     function rawMatches() {
@@ -200,6 +200,8 @@ function makeLauncher({results: resultCount = 18, apps: appCount = 12, menu: men
         set offset(value) { offset = value },
         get pointer() { return pointer },
         set pointer(value) { pointer = value },
+        get wheelAccum() { return wheelAccum },
+        set wheelAccum(value) { wheelAccum = value },
         get visible() { return isVisible },
         set visible(value) {
             if (value === isVisible) return
@@ -539,7 +541,7 @@ test("roda do mouse pagina a busca, só nela, e não interfere em Ctrl+,", () =>
     assert.equal(h.launcher.offset, 8)
     assert.equal(h.launcher.selected, 0)
     assert.equal(h.launcher.choices[0].id, "result:8")
-    searchWheel({angleDelta: {y: 0}})
+    searchWheel({angleDelta: {y: 0}, pixelDelta: {y: 0}})
     assert.equal(h.launcher.offset, 8)
     assert.equal(h.launcher.selected, 0)
     searchWheel({angleDelta: {y: -120}})

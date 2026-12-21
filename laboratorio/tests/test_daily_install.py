@@ -592,6 +592,27 @@ class StandaloneTargetsTests(unittest.TestCase):
         ):
             self.assertIn(f'hl.dsp.global("quickshell:{name}")',text)
 
+    def test_repair_keeps_legacy_workspace_keys_and_respects_user_binds(self):
+        lua=self.root/'.config/hypr/hyprland.lua'
+        lua.parent.mkdir(parents=True,mode=0o700)
+        user=b'hl.bind("SUPER + 3", hl.dsp.focus({workspace=8}))\n'
+        target=deploy.hyprland_lua_target(self.env)
+        for original in (user + deploy.HYPRLAND_LUA_BLOCK_START + b'\n' +
+                         b'anantaManaged("shell_space_" .. i, "SUPER + " .. key, hl.dsp.focus({ workspace = i }))\n' +
+                         deploy.HYPRLAND_LUA_BLOCK_END+b'\n',
+                         user+'-- Fechar janela, foco com setas e espaços são gerenciados pelo bloco da Ananta no fim do arquivo.\n'.encode()):
+            lua.write_bytes(original)
+            for _ in range(2):
+                target.enable(self.source,self.version)
+                text=lua.read_text()
+                self.assertEqual(text.count('"SUPER + 3"'),1)
+                for i in range(1,11):
+                    if i!=3:
+                        self.assertIn(f'__ananta_bind("shell_space_{i}", "SUPER + {i%10}", hl.dsp.focus({{ workspace = {i} }}))',text)
+                    self.assertIn(f'__ananta_bind("shell_send_{i}", "SUPER + SHIFT + {i%10}", hl.dsp.window.move({{ workspace = {i} }}))',text)
+                for name in ('shell_terminal','shell_files','focus_left','focus_right','focus_up','focus_down','close'):
+                    self.assertEqual(text.count(f'__ananta_bind("{name}"'),1)
+
     def test_extract_existing_lua_binds_skips_user_binds_and_ignores_comments(self):
         source=(
             b'local mainMod = "SUPER"\n'

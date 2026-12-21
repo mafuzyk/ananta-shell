@@ -915,6 +915,25 @@ def _lua_call_first_arg(text: str, start: int) -> str | None:
     return "".join(buf).strip() or None
 
 
+def _legacy_lua_shortcuts(data, span):
+    # Older installations delegated these keys to Ananta, removing the
+    # equivalent template binds. A previous repair may only have left the comment.
+    block = data[slice(*span)] if span else b''
+    if not (b'anantaManaged("shell_space_"' in block or b'__ananta_bind("shell_space_' in block or
+            b'-- ananta:legacy-workspaces' in block or
+            '-- Fechar janela, foco com setas e espaços são gerenciados pelo bloco da Ananta'.encode() in data):
+        return []
+    keys = [('shell_terminal','SUPER','Q','hl.dsp.global("ananta:shell_terminal")'),
+            ('shell_files','SUPER','E','hl.dsp.global("ananta:shell_files")'),
+            ('close','SUPER','C','hl.dsp.window.close()')]
+    for direction in ('left','right','up','down'):
+        keys.append(('focus_'+direction,'SUPER',direction,f'hl.dsp.focus({{ direction = "{direction}" }})'))
+    for i in range(1,11):
+        keys.append((f'shell_space_{i}','SUPER',str(i%10),f'hl.dsp.focus({{ workspace = {i} }})'))
+        keys.append((f'shell_send_{i}','SUPER SHIFT',str(i%10),f'hl.dsp.window.move({{ workspace = {i} }})'))
+    return keys
+
+
 def _extract_existing_lua_binds(data: bytes) -> set[tuple[tuple[str, ...], str]]:
     """Extract normalized bind combos from Lua bind calls outside our block."""
     text = _strip_lua_comments(data.decode("utf-8", errors="replace"))
@@ -1163,6 +1182,7 @@ class HyprlandLuaTarget:
         keybinds: bool = True,
         use_systemd: bool = True,
         existing_binds: set[tuple[tuple[str, ...], str]] | None = None,
+        legacy_shortcuts=(),
         existing_env: set[str] | None = None,
         theme_env: dict[str, str] | None = None,
         trim_leading_newline: bool = False,
@@ -1227,7 +1247,9 @@ class HyprlandLuaTarget:
                 if norm is not None and norm in taken:
                     continue
                 globals_to_emit.append((combo, name))
-            if managed_to_emit:
+            if legacy_shortcuts:
+                lines.append('-- ananta:legacy-workspaces')
+            if managed_to_emit or legacy_shortcuts:
                 lines.extend([
                     "__ananta_keybinds_v1 = __ananta_keybinds_v1 or {}",
                     "local function __ananta_bind(name, chord, dispatcher, extra)",
@@ -1248,6 +1270,10 @@ class HyprlandLuaTarget:
                         lines.append(
                             f'__ananta_bind("{name}", "{chord}", hl.dsp.global("ananta:{name}"))'
                         )
+                for name, mods, key, dispatcher in legacy_shortcuts:
+                    if _normalize_bind_combo(mods,key) not in taken:
+                        chord = _conf_combo_to_lua(f'{mods}, {key}')
+                        lines.append(f'__ananta_bind("{name}", "{chord}", {dispatcher})')
             for combo, name in globals_to_emit:
                 lines.append(
                     f'hl.bind("{_conf_combo_to_lua(combo)}", hl.dsp.global("quickshell:{name}"))'
@@ -1303,6 +1329,7 @@ class HyprlandLuaTarget:
         existing_env = _extract_existing_lua_env_vars(original)
         block = self.render_block(
             release,
+            legacy_shortcuts=_legacy_lua_shortcuts(data,span),
             hardware=hardware,
             keybinds=keybinds,
             use_systemd=use_systemd,
@@ -1740,6 +1767,11 @@ def _lua_shortcut_counts(data: bytes) -> tuple[int, int]:
     taken = _extract_existing_lua_binds(original)
     preserved = 0
     managed = 0
+    for _, mods, key, _ in _legacy_lua_shortcuts(data,span):
+        if _normalize_bind_combo(mods,key) in taken:
+            preserved += 1
+        else:
+            managed += 1
     for name, mods, key, _is_release in LUA_MANAGED_KEYBINDS:
         if name == "shell_launcher":
             collision = any(combo in taken for combo in _SUPER_L_COMBOS)

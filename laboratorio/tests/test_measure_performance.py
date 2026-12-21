@@ -27,6 +27,7 @@ class MeasurePerformanceTests(unittest.TestCase):
         self.assertEqual(report['backend'], 'niri')
         self.assertEqual(report['scenario'], 'idle')
         self.assertGreaterEqual(report['samples'], 1)
+        self.assertIn('cpu', report['usage'][0])
 
 
 if __name__ == '__main__':

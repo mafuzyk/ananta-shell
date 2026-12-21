@@ -10,6 +10,11 @@ import signal
 import subprocess
 import time
 
+try:
+    from laboratorio.performance_metrics import cpu_percent
+except ModuleNotFoundError:  # direct `python laboratorio/measure_performance.py`
+    from performance_metrics import cpu_percent
+
 
 def _stat(path: Path):
     try:
@@ -73,11 +78,18 @@ def measure_command(backend, scenario, command, *, duration=5, interval=.5, env=
     process = subprocess.Popen(command, env=env, cwd=cwd, stdout=subprocess.DEVNULL,
                                stderr=subprocess.DEVNULL, start_new_session=True)
     samples = []
+    previous = None
+    ticks_per_second = os.sysconf('SC_CLK_TCK')
     deadline = time.monotonic() + duration
     try:
         while time.monotonic() < deadline:
             usage = process_tree_usage(process.pid)
-            samples.append({'at': time.monotonic(), **usage})
+            now = time.monotonic()
+            sample = {'at': now, **usage}
+            sample['cpu'] = (-1.0 if previous is None else cpu_percent(
+                previous['ticks'], usage['ticks'], ticks_per_second, now - previous['at']))
+            previous = {'ticks': usage['ticks'], 'at': now}
+            samples.append(sample)
             if process.poll() is not None:
                 break
             time.sleep(interval)

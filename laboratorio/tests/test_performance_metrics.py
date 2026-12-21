@@ -7,6 +7,11 @@ from laboratorio import performance_metrics as metrics
 
 
 class PerformanceMetricsTests(unittest.TestCase):
+    def test_cpu_percent_uses_process_and_wall_clock_deltas(self):
+        self.assertEqual(metrics.cpu_percent(10, 14, 4, 2), 50.0)
+        self.assertEqual(metrics.cpu_percent(10, 10, 4, 2), 0.0)
+        self.assertEqual(metrics.cpu_percent(10, 20, 0, 2), -1.0)
+
     def test_summarize_reports_median_and_p95_for_each_metric(self):
         samples = [
             metrics.Sample(cpu=10, memory=20, launcher_ms=100, settings_ms=200),

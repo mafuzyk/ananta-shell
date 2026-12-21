@@ -51,7 +51,7 @@ def commands(mode, *, pure=False):
                "test_session","test_readme_contract","test_utilities","test_capture_edit","test_clipboard","test_clip_session","test_calendar_events","test_screen_record","test_launcher_files","test_session_sound","test_power_actions","test_screenshot_formats","test_palette_export","test_share_code","test_updates","test_shell_update","test_icon_themes","test_forge_activity","test_local_video",
                "test_screenshot_freeze","test_daily_session","test_daily_install","test_display_light","test_binaries","test_hypr_guest_binaries","test_portable_fixture",
                "test_portable_config","test_portable_identity","test_portable_packages","test_portable_session","test_wayland_settings",
-               "test_niri_settings","test_mangowc_settings","test_labwc_settings","test_performance_metrics","test_measure_performance",
+               "test_niri_settings","test_mangowc_settings","test_labwc_settings","test_performance_metrics","test_measure_performance","test_service_recovery",
                "test_end4_presets","test_gallery","test_dependencies","test_user_install","test_session_services","test_installer","test_installer_terminal","test_installer_matrix","test_export_preview","test_ananta_state","test_kde_theme_sync","test_default_apps"]
         yield [node,"--jitless","--max-old-space-size=48","--test","--test-concurrency=1",
                *map(str,sorted((LAB/"tests").glob("test_*.mjs")))]

@@ -28,6 +28,15 @@ class Sample:
                 raise ValueError(f'{name} must be a finite non-negative duration')
 
 
+def cpu_percent(previous_ticks: int, current_ticks: int, ticks_per_second: int,
+                wall_seconds: float) -> float:
+    """Convert process CPU ticks over a wall interval to one CPU percentage."""
+    if (wall_seconds <= 0 or ticks_per_second <= 0 or current_ticks < previous_ticks):
+        return -1.0
+    value = 100.0 * (current_ticks - previous_ticks) / ticks_per_second / wall_seconds
+    return round(max(0.0, value), 1)
+
+
 def _percentile(values: list[float], percentile: float) -> float:
     ordered = sorted(values)
     rank = max(1, math.ceil(percentile * len(ordered))) - 1

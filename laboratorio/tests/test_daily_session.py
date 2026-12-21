@@ -469,6 +469,7 @@ class StandaloneAndFallbackTests(unittest.TestCase):
         self.assertEqual(sess.env["ANANTA_DAILY"], "1")
         self.assertEqual(sess.env["ANANTA_DAILY_STANDALONE"], "1")
         self.assertEqual(sess.env["ANANTA_HYPRLAND_PROVIDER"], "standard")
+        self.assertEqual(sess.recovery.status(0)["state"], "healthy")
         self.assertNotIn("qsConfig", sess.env)
         # Verify fails cleanly if foreign D-Bus daemon owns Notifications/SNW.
         with patch.object(daily, "owners", return_value=(777, None)):

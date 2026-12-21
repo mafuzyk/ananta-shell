@@ -36,6 +36,7 @@ import session_tools
 import daily_install
 from adapters.hyprland.settings import Connection, exclusive, restore_trial, trial_path
 from daily_lock import SessionLock
+from service_recovery import RecoveryState
 
 OLD = "end4-pC"
 NAME = "ananta-daily"
@@ -713,6 +714,7 @@ class StandaloneSession:
         self.lock = SessionLock(self.env)
         self.child = None
         self.stopping = False
+        self.recovery = RecoveryState()
 
     def rows(self):
         result = invoke(self.env, _qs_bin(self.env), "list", "--all", "--json")
@@ -837,6 +839,7 @@ class StandaloneSession:
         try:
             data = json.loads(self.call("status"))
             if isinstance(data, dict) and data.get("pid") == self.child.pid:
+                data["recovery"] = self.recovery.status(time.monotonic())
                 return data
         except ERRORS:
             pass
@@ -860,7 +863,9 @@ class StandaloneSession:
                     return False
             return status
 
-        return wait_for(ready, 12, "A Ananta não confirmou o desktop, os atalhos, a bandeja ou as notificações.")
+        result = wait_for(ready, 12, "A Ananta não confirmou o desktop, os atalhos, a bandeja ou as notificações.")
+        self.recovery.success()
+        return result
 
     def stop_ui(self):
         if self.child and self.child.poll() is None:
@@ -877,7 +882,14 @@ class StandaloneSession:
         while not self.stopping:
             self.lock.tick(self.call)
             if self.child.poll() is not None:
-                raise Refused("A interface encerrou inesperadamente.")
+                if self.lock.running:
+                    raise Refused("A interface encerrou durante o bloqueio.")
+                retry = self.recovery.failure(time.monotonic())
+                if retry is None:
+                    raise Refused("A interface falhou três vezes; recuperação interrompida.")
+                time.sleep(retry["delay"])
+                self.start_ui()
+                continue
             if time.monotonic() >= next_check:
                 next_check = time.monotonic() + 4
                 report = self.status()

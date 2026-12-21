@@ -19,14 +19,12 @@ Scope {
     readonly property string role: identity.role
     readonly property bool identityValid: identity.identityValid
     readonly property var adapterRegistry: ({
-        hyprland: "adapters/hyprland/Adapter.qml",
-        jay: "adapters/jay/Adapter.qml"
+        hyprland: "adapters/hyprland/Adapter.qml"
     })
     readonly property bool hasCompositor: identityValid && backend !== "none"
     readonly property int generation: epoch
-    readonly property bool canUseJay: backend==="jay" && hasCompositor
-    readonly property bool requested: Quickshell.env("JAY_SHELL_SESSION")==="1" ||
-        !!Quickshell.env("ANANTA_SESSION_BACKEND")
+    readonly property bool canUseJay: false
+    readonly property bool requested: !!Quickshell.env("ANANTA_SESSION_BACKEND")
     // A data-only observer must never turn an editor into a layer-shell desktop.
     // Privileged services still belong exclusively to their original lifecycle.
     readonly property bool desktopRequested: Quickshell.env("ANANTA_DESKTOP")==="1" &&

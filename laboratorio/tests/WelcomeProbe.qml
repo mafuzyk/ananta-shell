@@ -6,8 +6,8 @@ import Quickshell
 ShellRoot {
     id:fixture
     property int stage:0
-    property string backend:"jay"
-    readonly property var compositor:({canUseJay:backend==="jay",hyprlandDesktop:backend==="hyprland"})
+    property string backend:"hyprland"
+    readonly property var compositor:({canUseJay:false,hyprlandDesktop:backend==="hyprland"})
     readonly property var profiles:({writing:false})
     readonly property var profile:({launcherIcon:"auto",launcherIconTint:true,launcherIconPath:"",barTheme:"material"})
     readonly property var locale:I18n.locale
@@ -55,16 +55,16 @@ ShellRoot {
     }
     QtObject {
         id:editor
-        property bool hyprland:false
+        property bool hyprland:true
         property bool loading:false
         property bool failure:false
         property bool backendAvailable:true
         readonly property bool ready:backendAvailable && !loading
-        readonly property var fields:hyprland?__HYPR_FIELDS__:__JAY_FIELDS__
+        readonly property var fields:hyprland?__HYPR_FIELDS__:[]
         readonly property var values:({shell_launcher:"unsaved"})
         readonly property var original:hyprland ?
             ({shell_launcher:"",shell_wallpaper:"logo-c",shell_dashboard:"",shell_next:I18n.code==="en"?"alt-Tab":""}):
-            ({shell_launcher:"",shell_wallpaper:"",shell_dashboard:"",shell_next:"alt-Tab"})
+            ({shell_launcher:"",shell_wallpaper:"",shell_dashboard:"",shell_next:""})
         function keyLabel(value:string):string {
             return value==="logo-c"?"Super + C":value==="alt-Tab"?"Alt + Tab":"unexpected"
         }
@@ -106,13 +106,12 @@ ShellRoot {
                 scene.item.step=2
                 break
             case 1:
-                if (!fixture.check([none,none,none,"Alt + Tab"])) return Qt.exit(2)
+                if (!fixture.check([none,none,"Super + C",en?"Alt + Tab":none])) return Qt.exit(2)
                 scene.item.leave(false,false)
                 if (!options.welcomeSeen || fixture.saves!==1) return Qt.exit(3)
                 scene.active=false
                 break
             case 2:
-                fixture.backend="hyprland"
                 controller.page="welcome"
                 editor.loading=true
                 editor.hyprland=true
@@ -145,7 +144,8 @@ ShellRoot {
                     return Qt.quit()
                 }
                 I18n.language="en"
-                fixture.backend="jay"
+                fixture.backend="hyprland"
+                editor.hyprland=true
                 scene.active=false
                 scene.active=true
                 break

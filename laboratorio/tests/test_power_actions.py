@@ -31,10 +31,6 @@ HYPR_ENV = {
     "XDG_RUNTIME_DIR": "/nonexistent",
     "WAYLAND_DISPLAY": "wayland-9",
 }
-JAY_REPORT = {
-    "version": 1, "identityValid": True, "backend": "jay",
-    "role": "managed", "reason": "",
-}
 HYPR_REPORT = {
     "version": 1, "identityValid": True, "backend": "hyprland",
     "role": "attached", "reason": "",
@@ -106,25 +102,25 @@ class ContractAndUsage(unittest.TestCase):
             ]
             for argv in usage:
                 with self.subTest(argv=argv):
-                    result = app.execute(argv, env=JAY_ENV, runner=runner)
+                    result = app.execute(argv, env=HYPR_ENV, runner=runner)
                     self.assertEqual(result, app._failure("usage"))
             for action in app.ACTIONS:
                 with self.subTest(action=action):
                     self.assertEqual(
-                        app.execute(["run", action], env=JAY_ENV, runner=runner),
+                        app.execute(["run", action], env=HYPR_ENV, runner=runner),
                         app._failure("confirmation-required"))
                     self.assertEqual(
-                        app.run(action, JAY_ENV, runner=runner),
+                        app.run(action, HYPR_ENV, runner=runner),
                         app._failure("confirmation-required"))
             for false_value in (False, 0, 1, "true", "yes", None, [True]):
                 with self.subTest(confirmed=false_value):
                     self.assertEqual(
-                        app.run("suspend", JAY_ENV, confirmed=false_value,
+                        app.run("suspend", HYPR_ENV, confirmed=false_value,
                                 runner=runner),
                         app._failure("confirmation-required"))
-            self.assertEqual(app.run("halt", JAY_ENV, confirmed=True, runner=runner),
+            self.assertEqual(app.run("halt", HYPR_ENV, confirmed=True, runner=runner),
                              app._failure("usage"))
-            self.assertEqual(app.run(["suspend"], JAY_ENV, confirmed=True,
+            self.assertEqual(app.run(["suspend"], HYPR_ENV, confirmed=True,
                                      runner=runner), app._failure("usage"))
         identify.assert_not_called()
         self.assertEqual(runner.calls, [])
@@ -185,46 +181,55 @@ class ContractAndUsage(unittest.TestCase):
 
 
 class IdentityGate(unittest.TestCase):
-    def test_allowed_contexts_probe_identity_once_and_query_only_after(self):
-        for env, report in ((JAY_ENV, JAY_REPORT), (HYPR_ENV, HYPR_REPORT)):
+    def test_allowed_hyprland_context_probes_identity_once_and_queries_only_after(self):
+        runner = FakeRunner([reply("yes")] * 4)
+        with synthetic_binaries(app.binaries, ("busctl",)), \
+                patch.object(app.session_identity, "identify",
+                             return_value=HYPR_REPORT) as identify:
+            result = app.capabilities(HYPR_ENV, runner=runner)
+        identify.assert_called_once_with(HYPR_ENV)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["reason"], "")
+        self.assertEqual(result["available"],
+                         {action: "yes" for action in app.ACTIONS})
+        self.assertEqual(len(runner.calls), 4)
+
+    def test_legacy_jay_and_backend_jay_fail_closed_without_service(self):
+        legacy = {"JAY_SHELL_SESSION": "1", "ANANTA_SESSION_ROLE": "managed",
+                  "ANANTA_SESSION_PID": "4242", "HOME": "/nonexistent",
+                  "XDG_RUNTIME_DIR": "/nonexistent", "WAYLAND_DISPLAY": "wayland-9"}
+        for env in (JAY_ENV, legacy):
             with self.subTest(env=env):
-                runner = FakeRunner([reply("yes")] * 4)
-                with synthetic_binaries(app.binaries, ("busctl",)), \
-                        patch.object(app.session_identity, "identify",
-                                     return_value=report) as identify:
-                    result = app.capabilities(env, runner=runner)
-                identify.assert_called_once_with(env)
-                self.assertTrue(result["ok"])
-                self.assertEqual(result["reason"], "")
-                self.assertEqual(result["available"],
-                                 {action: "yes" for action in app.ACTIONS})
-                self.assertEqual(len(runner.calls), 4)
+                runner = FakeRunner()
+                self.assertEqual(app.capabilities(env, runner=runner),
+                                 app._failure("unverified"))
+                for action in app.ACTIONS:
+                    self.assertEqual(
+                        app.run(action, env, confirmed=True, runner=runner),
+                        app._failure("unverified"))
+                self.assertEqual(runner.calls, [])
 
     def test_identify_mismatch_or_error_is_unverified_without_service(self):
         bad_reports = [
             None, {}, [], "ok",
-            dict(JAY_REPORT, identityValid=False),
-            dict(JAY_REPORT, identityValid=1),
-            dict(JAY_REPORT, backend="hyprland"),
-            dict(JAY_REPORT, role="editor"),
-            dict(JAY_REPORT, role="lab"),
-            dict(JAY_REPORT, role="attached"),
-            dict(HYPR_REPORT, backend="jay"),
-            dict(HYPR_REPORT, role="managed"),
             dict(HYPR_REPORT, identityValid=False),
+            dict(HYPR_REPORT, identityValid=1),
+            dict(HYPR_REPORT, backend="jay"),
+            dict(HYPR_REPORT, role="editor"),
+            dict(HYPR_REPORT, role="lab"),
+            dict(HYPR_REPORT, role="managed"),
         ]
         for report in bad_reports:
             with self.subTest(report=report):
                 runner = FakeRunner()
-                env = HYPR_ENV if isinstance(report, dict) and report.get("role") == "managed" else JAY_ENV
                 with patch.object(app.session_identity, "identify",
                                   return_value=report) as identify:
-                    self.assertEqual(app.capabilities(env, runner=runner),
+                    self.assertEqual(app.capabilities(HYPR_ENV, runner=runner),
                                      app._failure("unverified"))
                     self.assertEqual(
-                        app.run("suspend", env, confirmed=True, runner=runner),
+                        app.run("suspend", HYPR_ENV, confirmed=True, runner=runner),
                         app._failure("unverified"))
-                identify.assert_called_with(env)
+                identify.assert_called_with(HYPR_ENV)
                 self.assertEqual(runner.calls, [])
         errors = [OSError("no peer"), RuntimeError("bad"), ValueError("bad"),
                   TypeError("bad"), KeyError("bad")]
@@ -233,7 +238,7 @@ class IdentityGate(unittest.TestCase):
                 runner = FakeRunner()
                 with patch.object(app.session_identity, "identify",
                                   side_effect=error) as identify:
-                    self.assertEqual(app.capabilities(JAY_ENV, runner=runner),
+                    self.assertEqual(app.capabilities(HYPR_ENV, runner=runner),
                                      app._failure("unverified"))
                     self.assertEqual(
                         app.run("poweroff", HYPR_ENV, confirmed=True,
@@ -253,8 +258,8 @@ class CapabilitiesBackend(unittest.TestCase):
         runner = FakeRunner([reply("yes"), reply("no"),
                              reply("challenge"), reply("na")])
         with patch.object(app.session_identity, "identify",
-                          return_value=JAY_REPORT):
-            result = app.capabilities(JAY_ENV, runner=runner)
+                          return_value=HYPR_REPORT):
+            result = app.capabilities(HYPR_ENV, runner=runner)
         self.assertEqual(result, {
             "ok": True, "reason": "",
             "available": {"suspend": "yes", "hibernate": "no",
@@ -285,8 +290,8 @@ class CapabilitiesBackend(unittest.TestCase):
             with self.subTest(raw=raw):
                 runner = FakeRunner([reply(raw)] + [reply("yes")] * 3)
                 with patch.object(app.session_identity, "identify",
-                                  return_value=JAY_REPORT):
-                    result = app.capabilities(JAY_ENV, runner=runner)
+                                  return_value=HYPR_REPORT):
+                    result = app.capabilities(HYPR_ENV, runner=runner)
                 self.assertTrue(result["ok"])
                 self.assertEqual(result["reason"], "")
                 self.assertEqual(result["available"], {
@@ -303,8 +308,8 @@ class CapabilitiesBackend(unittest.TestCase):
             with self.subTest(payload=payload):
                 runner = FakeRunner([proc(0, payload)] + [reply("na")] * 3)
                 with patch.object(app.session_identity, "identify",
-                                  return_value=JAY_REPORT):
-                    result = app.capabilities(JAY_ENV, runner=runner)
+                                  return_value=HYPR_REPORT):
+                    result = app.capabilities(HYPR_ENV, runner=runner)
                 self.assertTrue(result["ok"])
                 self.assertEqual(result["available"]["suspend"], expected)
                 self.assertEqual(result["available"]["hibernate"], "na")
@@ -332,8 +337,8 @@ class CapabilitiesBackend(unittest.TestCase):
                 runner = FakeRunner([proc(0, payload), reply("yes"),
                                      reply("challenge"), reply("no")])
                 with patch.object(app.session_identity, "identify",
-                                  return_value=JAY_REPORT):
-                    result = app.capabilities(JAY_ENV, runner=runner)
+                                  return_value=HYPR_REPORT):
+                    result = app.capabilities(HYPR_ENV, runner=runner)
                 self.assertFalse(result["ok"])
                 self.assertEqual(result["reason"], "protocol")
                 self.assertEqual(result["available"], {
@@ -367,8 +372,8 @@ class CapabilitiesBackend(unittest.TestCase):
             with self.subTest(reason=reason, first=outcomes[0]):
                 runner = FakeRunner(outcomes)
                 with patch.object(app.session_identity, "identify",
-                                  return_value=JAY_REPORT):
-                    result = app.capabilities(JAY_ENV, runner=runner)
+                                  return_value=HYPR_REPORT):
+                    result = app.capabilities(HYPR_ENV, runner=runner)
                 self.assertFalse(result["ok"])
                 self.assertEqual(result["reason"], reason)
                 self.assertEqual(result["available"], available)
@@ -378,10 +383,10 @@ class CapabilitiesBackend(unittest.TestCase):
     def test_untrusted_busctl_fails_closed_without_running_raw_path(self):
         runner = FakeRunner()
         with patch.object(app.session_identity, "identify",
-                          return_value=JAY_REPORT), \
+                          return_value=HYPR_REPORT), \
                 patch.object(app.binaries, "resolve", return_value=None):
-            caps = app.capabilities(JAY_ENV, runner=runner)
-            action = app.run("suspend", JAY_ENV, confirmed=True, runner=runner)
+            caps = app.capabilities(HYPR_ENV, runner=runner)
+            action = app.run("suspend", HYPR_ENV, confirmed=True, runner=runner)
         self.assertEqual(caps, app._failure("unavailable"))
         self.assertEqual(action, app._failure("unavailable"))
         self.assertEqual(runner.calls, [])
@@ -390,11 +395,11 @@ class CapabilitiesBackend(unittest.TestCase):
         runner = FakeRunner([reply("yes"), reply("no"),
                              reply("challenge"), reply("na")])
         with patch.object(app.session_identity, "identify",
-                          return_value=JAY_REPORT), \
+                          return_value=HYPR_REPORT), \
                 patch.object(app, "BUSCTL", "/opt/trusted/busctl"), \
                 patch.object(app.binaries, "resolve",
                              side_effect=AssertionError("trusted lookup")):
-            result = app.capabilities(JAY_ENV, runner=runner)
+            result = app.capabilities(HYPR_ENV, runner=runner)
         self.assertTrue(result["ok"], result)
         self.assertEqual([call[0][0] for call in runner.calls],
                          ["/opt/trusted/busctl"] * 4)
@@ -403,15 +408,15 @@ class CapabilitiesBackend(unittest.TestCase):
         runner = FakeRunner([proc(1, "failure"), reply("yes"),
                              proc(0, "bad payload"), reply("yes")])
         with patch.object(app.session_identity, "identify",
-                          return_value=JAY_REPORT):
-            result = app.capabilities(JAY_ENV, runner=runner)
+                          return_value=HYPR_REPORT):
+            result = app.capabilities(HYPR_ENV, runner=runner)
         self.assertEqual(result["reason"], "unavailable")
         runner = FakeRunner([subprocess.TimeoutExpired("busctl", 1.5),
                              proc(1, "failure"), proc(0, "bad payload"),
                              reply("yes")])
         with patch.object(app.session_identity, "identify",
-                          return_value=JAY_REPORT):
-            result = app.capabilities(JAY_ENV, runner=runner)
+                          return_value=HYPR_REPORT):
+            result = app.capabilities(HYPR_ENV, runner=runner)
         self.assertEqual(result["reason"], "timeout")
 
 
@@ -421,7 +426,7 @@ class RunActionBackend(unittest.TestCase):
         context.__enter__()
         self.addCleanup(context.__exit__, None, None, None)
 
-    def run_action(self, action, outcomes, env=JAY_ENV, report=JAY_REPORT):
+    def run_action(self, action, outcomes, env=HYPR_ENV, report=HYPR_REPORT):
         runner = FakeRunner(outcomes)
         with patch.object(app.session_identity, "identify",
                           return_value=report) as identify:
@@ -568,7 +573,7 @@ class DefaultRunnerAndMain(unittest.TestCase):
         self.addCleanup(context.__exit__, None, None, None)
 
     def test_default_runner_isolates_subprocess_and_environment(self):
-        parent = dict(JAY_ENV, SECRET_TOKEN="top-secret",
+        parent = dict(HYPR_ENV, SECRET_TOKEN="top-secret",
                       DBUS_SYSTEM_BUS_ADDRESS="unix:path=/tmp/foreign-bus",
                       XDG_RUNTIME_DIR="/run/user/9999", LANG="fr_FR",
                       LC_ALL="pt_BR", ANANTA_DESKTOP="1")
@@ -583,7 +588,7 @@ class DefaultRunnerAndMain(unittest.TestCase):
             return subprocess.CompletedProcess(cmd, 0, '{"type":"","data":[]}\n', None)
 
         with patch.object(app.session_identity, "identify",
-                          return_value=JAY_REPORT), \
+                          return_value=HYPR_REPORT), \
                 patch.object(app.subprocess, "run",
                              side_effect=fake_subprocess_run) as run:
             caps = app.capabilities(parent)
@@ -622,8 +627,8 @@ class DefaultRunnerAndMain(unittest.TestCase):
         runner = FakeRunner([reply("yes"), reply("no"),
                              reply("challenge"), reply("na")])
         with patch.object(app.session_identity, "identify",
-                          return_value=JAY_REPORT):
-            code = app.main(["capabilities"], JAY_ENV, runner=runner,
+                          return_value=HYPR_REPORT):
+            code = app.main(["capabilities"], HYPR_ENV, runner=runner,
                             stream=out)
         self.assertEqual(code, 0)
         text = out.getvalue()
@@ -641,7 +646,7 @@ class DefaultRunnerAndMain(unittest.TestCase):
         runner = FakeRunner()
         with patch.object(app.session_identity, "identify",
                           side_effect=AssertionError("identify")):
-            code = app.main(["run", "suspend"], JAY_ENV, runner=runner,
+            code = app.main(["run", "suspend"], HYPR_ENV, runner=runner,
                             stream=out)
         self.assertEqual(code, 1)
         self.assertEqual(json.loads(out.getvalue()), {
@@ -651,7 +656,7 @@ class DefaultRunnerAndMain(unittest.TestCase):
         self.assertEqual(runner.calls, [])
 
         out = io.StringIO()
-        code = app.main(["run"], JAY_ENV, runner=FakeRunner(), stream=out)
+        code = app.main(["run"], HYPR_ENV, runner=FakeRunner(), stream=out)
         self.assertEqual(code, 1)
         self.assertEqual(json.loads(out.getvalue())["reason"], "usage")
 
@@ -673,7 +678,7 @@ class DefaultRunnerAndMain(unittest.TestCase):
     def test_main_recovers_with_json_on_internal_error_and_broken_pipe(self):
         out = io.StringIO()
         with patch.object(app, "execute", side_effect=RuntimeError("secret")):
-            code = app.main(["capabilities"], JAY_ENV, stream=out)
+            code = app.main(["capabilities"], HYPR_ENV, stream=out)
         self.assertEqual(code, 1)
         self.assertEqual(json.loads(out.getvalue()), {
             "ok": False, "reason": "error", "available": EMPTY_AVAILABLE})
@@ -690,8 +695,8 @@ class DefaultRunnerAndMain(unittest.TestCase):
         runner = FakeRunner([reply("yes"), reply("yes"),
                              reply("yes"), reply("yes")])
         with patch.object(app.session_identity, "identify",
-                          return_value=JAY_REPORT):
-            code = app.main(["capabilities"], JAY_ENV, runner=runner,
+                          return_value=HYPR_REPORT):
+            code = app.main(["capabilities"], HYPR_ENV, runner=runner,
                             stream=Broken())
         self.assertEqual(code, 0)
 

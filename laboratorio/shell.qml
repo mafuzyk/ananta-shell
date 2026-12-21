@@ -40,10 +40,8 @@ ShellRoot {
     property string imageError: ""
     // Existing Jay services use this flag. A request to draw panels must never
     // enable login controls, notification ownership, capture or hardware access.
-    readonly property bool session: Quickshell.env("JAY_SHELL_SESSION") === "1" &&
-        !Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") &&
-        (!Quickshell.env("ANANTA_SESSION_BACKEND") || Quickshell.env("ANANTA_SESSION_BACKEND")==="jay")
-    readonly property bool jayServices: session && observation.canUseJay && observation.role!=="attached"
+    readonly property bool session: false
+    readonly property bool jayServices: false
     // Only the supervised handoff opts in to desktop service ownership. A
     // regular --hyprland process can coexist with the user's other services.
     readonly property bool dailyRequested: observation.desktopRequested &&

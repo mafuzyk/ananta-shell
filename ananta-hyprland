@@ -161,7 +161,6 @@ Ananta Shell para Hyprland
   uninstall                Remove a instalação local e mantém o perfil
   version                  Mostra a versão e o identificador dos arquivos
   settings                 Abre os ajustes da Ananta
-  preview                  [legado] Prévia descartável com Jay (em remoção)
   start [--brightness]     Inicia a Ananta no Hyprland
   status | stop            Mostra o estado ou encerra a Ananta
   enable | disable         Configura ou remove o início automático
@@ -174,7 +173,7 @@ Ananta Shell para Hyprland
   Opções em português: --idioma, --plano, --origem, --minimo,
   --sem-cor, --sim, --reparar, --sem-inicio (os nomes em inglês também funcionam)
   Aliases em português: ajuda, diagnostico, instalar, atualizar, reverter,
-  remover, versao, reparar, personalizar, previa, servir [--brilho], verificar,
+  remover, versao, reparar, personalizar, servir [--brilho], verificar,
   testar [--brilho], estado, voltar, fixar, desfazer
 HELP
         else
@@ -189,7 +188,6 @@ Ananta Shell for Hyprland
   uninstall                Remove the local installation and keep your profile
   version                  Show the version and the file identifier
   settings                 Open Ananta Settings
-  preview                  [legacy] Disposable Jay preview window (deprecated)
   start [--brightness]     Start Ananta on Hyprland
   status | stop            Show status or stop Ananta
   enable | disable         Set up or remove automatic startup
@@ -200,7 +198,7 @@ Ananta Shell for Hyprland
   ./install --lang en      Open the installer in English (F2 switches languages)
   ./instalar is an alias for ./install.
   Portuguese aliases: ajuda, diagnostico, instalar, atualizar, reverter,
-  remover, versao, reparar, personalizar, previa, servir [--brilho], verificar,
+  remover, versao, reparar, personalizar, servir [--brilho], verificar,
   testar [--brilho], estado, voltar, fixar, desfazer
 HELP
         fi
@@ -234,10 +232,9 @@ case "${1:-}" in
         esac
         shift
         exec "$python_bin" -ISB "$base/laboratorio/user_install.py" "$_pt" "$@" ;;
-    personalizar|settings|previa|preview)
+    personalizar|settings)
         [[ $# == 1 ]] || exit 2
-        if [[ $1 == previa || $1 == preview ]]; then set -- --janela; else set --; fi
-        exec "$python_bin" -ISB "$base/laboratorio/session.py" "$@" ;;
+        exec "$python_bin" -ISB "$base/laboratorio/session.py" ;;
     start|servir|try|testar|check|verificar|status|estado|stop|voltar|enable|fixar|disable|desfazer)
         case "$1" in
             start|servir) _pt=servir; _brightness=true ;;

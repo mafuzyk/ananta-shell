@@ -6,7 +6,7 @@ binários (binaries.py). Não executa programas, não acessa D-Bus, sockets,
 rede, sessões ou configurações pessoais.
 
 CLI:
-    python3 -ISB laboratorio/dependencies.py [--backend hyprland|jay] [--json]
+    python3 -ISB laboratorio/dependencies.py [--backend hyprland] [--json]
 
 Códigos de saída:
     0  todos os requisitos essenciais do backend estão presentes
@@ -20,7 +20,6 @@ import dataclasses
 import json
 import os
 from pathlib import Path
-import shutil
 import stat
 import sys
 
@@ -30,21 +29,19 @@ if str(HERE) not in sys.path:
 import binaries
 
 VERSION = 1
-BACKENDS = ("hyprland", "jay")
+BACKENDS = ("hyprland",)
 MIN_PYTHON = (3, 11)
 DEFAULT_DATA_DIRS = "/usr/local/share:/usr/share"
 NATIVE_SOURCES = (
     "display_gamma.c",
     "clipboard_agent.c",
-    "workspace.c",
-    "window_preview.c",
     "protocols/wlr-gamma-control-unstable-v1.xml",
 )
 UPDATE_MANAGERS = ("pacman", "apt", "dnf", "dnf5", "moss", "zypper", "apk", "xbps-install")
 
 FEATURE_ORDER = (
     "interface", "captura", "gravacao", "video", "audio", "ajudantes",
-    "miniaturas", "telas", "apps", "cores", "clima", "relogio", "energia",
+    "telas", "apps", "cores", "clima", "relogio",
     "bloqueio", "compartilhamento", "atualizacoes", "supervisor",
 )
 FEATURE_LABELS = {
@@ -54,13 +51,11 @@ FEATURE_LABELS = {
     "video": "Papel de parede em vídeo",
     "audio": "Som e mixer",
     "ajudantes": "Ajudantes nativos (compilação)",
-    "miniaturas": "Miniaturas de janelas (Jay)",
     "telas": "Brilho, gamma e luz noturna",
     "apps": "Aplicativos e ícones",
     "cores": "Cores dinâmicas",
     "clima": "Previsão do tempo",
     "relogio": "Relógio e fuso horário",
-    "energia": "Energia e bloqueio (Jay)",
     "bloqueio": "Autenticação da tela de bloqueio",
     "compartilhamento": "QR code",
     "atualizacoes": "Atualizações",
@@ -126,31 +121,6 @@ def _sources(project_dir: Path) -> _Found:
     return _ok(str(project_dir))
 
 
-def _jay(env, system_jay) -> _Found:
-    explicit = env.get("MAFU_JAY")
-    if isinstance(explicit, str) and explicit:
-        target, origin = explicit, "MAFU_JAY"
-    elif system_jay:
-        target, origin = system_jay, "instalação do sistema"
-    else:
-        target, origin = "jay", "PATH"
-    raw_search = env.get("PATH")
-    search_path = os.defpath if raw_search is None else str(raw_search)
-    found = shutil.which(target, path=search_path)
-    if not found:
-        return _missing("origem: " + origin)
-    if not Path(found).is_absolute():
-        return _missing("caminho relativo no PATH não é aceito")
-    try:
-        real = Path(found).resolve(strict=True)
-        info = real.stat()
-    except OSError:
-        return _missing("origem: " + origin)
-    if not stat.S_ISREG(info.st_mode) or not os.access(real, os.X_OK):
-        return _missing("origem: " + origin)
-    return _ok(str(real), "origem: " + origin)
-
-
 def _directory(candidates) -> _Found:
     for path in candidates:
         if _is_dir(path):
@@ -212,36 +182,27 @@ def check(backend="hyprland", *, env=None, roots=None, trusted_uid=0,
     add(_entry("qs", "base", True, "executable", "Quickshell (qs)", binary("qs"),
                "A interface da Ananta não inicia."))
 
-    if backend == "hyprland":
-        path = binaries.resolve("Hyprland", roots=roots, trusted_uid=trusted_uid)
-        if not path:
-            candidate = env.get("ANANTA_COMPOSITOR_EXE", "")
-            if isinstance(candidate, str) and candidate and binaries.is_trusted(
-                    candidate, "Hyprland", roots=roots, trusted_uid=trusted_uid):
-                path = candidate
-        found = _ok(path) if path else _missing()
-        base = (
-            ("Hyprland", "Hyprland", "A sessão diária no backend Hyprland não inicia.", found),
-            ("busctl", "busctl", "A conferência dos serviços, da sessão, do bloqueio e das ações de energia falha.", binary("busctl")),
-            ("systemctl", "systemctl", "A troca a partir do end4 e o serviço de usuário do Hyprland não podem ser conferidos.", binary("systemctl")),
-            ("loginctl", "loginctl", "O bloqueio não confirma a sessão local; a sessão diária recusa iniciar.", binary("loginctl")),
-            ("hyprlock", "hyprlock", "O bloqueador externo fica indisponível; a sessão diária recusa iniciar.", binary("hyprlock")),
-            ("systemd-inhibit", "systemd-inhibit",
-             "Sem PyGObject, o monitor do logind não inibe a suspensão; o bloqueio da sessão diária não inicia.",
-             binary("systemd-inhibit")),
-        )
-        for rid, name, effect, found_item in base:
-            detail = ("Alternativa opcional: PyGObject (gi.repository.Gio/GLib), não verificada sem importar."
-                      if rid == "systemd-inhibit" else "")
-            add(_entry(rid, "base", True, "executable", name, found_item, effect, detail))
-    else:
-        jay = (binaries.resolve_jay() if roots == binaries.DEFAULT_ROOTS and trusted_uid == 0
-               else binaries.resolve("jay", roots=roots, trusted_uid=trusted_uid))
-        add(_entry("jay", "base", True, "executable", "Jay", _jay(env, jay),
-                   "A prévia e a sessão dedicada Jay não iniciam."))
-        add(_entry("dbus-run-session", "base", True, "executable", "dbus-run-session",
-                   binary("dbus-run-session"),
-                   "A sessão Jay e a prévia não criam o barramento D-Bus próprio."))
+    path = binaries.resolve("Hyprland", roots=roots, trusted_uid=trusted_uid)
+    if not path:
+        candidate = env.get("ANANTA_COMPOSITOR_EXE", "")
+        if isinstance(candidate, str) and candidate and binaries.is_trusted(
+                candidate, "Hyprland", roots=roots, trusted_uid=trusted_uid):
+            path = candidate
+    found = _ok(path) if path else _missing()
+    base = (
+        ("Hyprland", "Hyprland", "A sessão diária no backend Hyprland não inicia.", found),
+        ("busctl", "busctl", "A conferência dos serviços, da sessão, do bloqueio e das ações de energia falha.", binary("busctl")),
+        ("systemctl", "systemctl", "A troca a partir do end4 e o serviço de usuário do Hyprland não podem ser conferidos.", binary("systemctl")),
+        ("loginctl", "loginctl", "O bloqueio não confirma a sessão local; a sessão diária recusa iniciar.", binary("loginctl")),
+        ("hyprlock", "hyprlock", "O bloqueador externo fica indisponível; a sessão diária recusa iniciar.", binary("hyprlock")),
+        ("systemd-inhibit", "systemd-inhibit",
+         "Sem PyGObject, o monitor do logind não inibe a suspensão; o bloqueio da sessão diária não inicia.",
+         binary("systemd-inhibit")),
+    )
+    for rid, name, effect, found_item in base:
+        detail = ("Alternativa opcional: PyGObject (gi.repository.Gio/GLib), não verificada sem importar."
+                  if rid == "systemd-inhibit" else "")
+        add(_entry(rid, "base", True, "executable", name, found_item, effect, detail))
 
     add(_entry("qt-quick", "interface", False, "module", "QtQuick e módulos Qt QML",
                _unknown("QtQuick, Controls, Layouts, Shapes, Effects e QtQml; exige executar a interface, "
@@ -250,14 +211,13 @@ def check(backend="hyprland", *, env=None, roots=None, trusted_uid=0,
     add(_entry("quickshell-core", "interface", False, "module", "Módulos Quickshell da interface",
                _unknown("Quickshell, Io, Wayland, Notifications, SystemTray e Mpris; exige teste em sessão."),
                "A interface e os serviços da shell não carregam."))
-    if backend == "hyprland":
-        add(_entry("quickshell-hyprland", "interface", False, "module", "Quickshell.Hyprland / WindowManager",
-                   _unknown("Módulo QML do Quickshell; disponibilidade não presumida por existir o binário qs "
-                            "nem descartada por ser plugin embutido."),
-                   "A integração de janelas e espaços do Hyprland na interface falha."))
+    add(_entry("quickshell-hyprland", "interface", False, "module", "Quickshell.Hyprland / WindowManager",
+               _unknown("Módulo QML do Quickshell; disponibilidade não presumida por existir o binário qs "
+                        "nem descartada por ser plugin embutido."),
+               "A integração de janelas e espaços do Hyprland na interface falha."))
 
     add(_entry("grim", "captura", False, "executable", "Grim", binary("grim"),
-               "Capturas no Hyprland e no Jay dedicado ficam indisponíveis; na prévia Jay aninhada, a captura usa o próprio Jay."))
+               "Capturas no Hyprland ficam indisponíveis."))
     add(_entry("wl-copy", "captura", False, "executable", "wl-copy", binary("wl-copy"),
                "Copiar imagens para a área de transferência e o histórico de imagens ficam indisponíveis; salvar arquivos continua."))
     magick_path = (binaries.resolve("magick", roots=roots, trusted_uid=trusted_uid)
@@ -276,7 +236,7 @@ def check(backend="hyprland", *, env=None, roots=None, trusted_uid=0,
                "A gravação de tela pelo painel e pelo atalho fica indisponível."))
 
     add(_entry("ffmpeg", "video", False, "executable", "FFmpeg (ffmpeg)", binary("ffmpeg"),
-               "O recorte da prévia Jay, o preparo de vídeos incompatíveis e a conversão de imagens ficam indisponíveis; "
+               "O preparo de vídeos incompatíveis e a conversão de imagens ficam indisponíveis; "
                "MP4/M4V compatíveis ainda podem tocar direto."))
     add(_entry("ffprobe", "video", False, "executable", "FFprobe (ffprobe)", binary("ffprobe"),
                "A leitura de duração e faixas de vídeo e o histórico de imagens ficam indisponíveis; "
@@ -296,7 +256,7 @@ def check(backend="hyprland", *, env=None, roots=None, trusted_uid=0,
                "O mixer, as rotas e os volumes do PipeWire ficam indisponíveis."))
 
     add(_entry("cc", "ajudantes", False, "executable", "Compilador C (cc)", binary("cc"),
-               "Os auxiliares nativos (gamma, área de transferência, espaços e miniaturas) não podem ser compilados; "
+               "Os auxiliares nativos (gamma e área de transferência) não podem ser compilados; "
                "os recursos correspondentes ficam indisponíveis."))
     add(_entry("pkg-config", "ajudantes", False, "executable", "pkg-config", binary("pkg-config"),
                "Os auxiliares nativos não podem ser compilados; os recursos correspondentes ficam indisponíveis."))
@@ -307,15 +267,10 @@ def check(backend="hyprland", *, env=None, roots=None, trusted_uid=0,
                "Sem os cabeçalhos e a biblioteca wayland-client, os auxiliares nativos não compilam."))
     add(_entry("wayland-protocols", "ajudantes", False, "protocol", "wayland-protocols (XMLs staging)",
                _unknown("Resolvido por pkg-config wayland-protocols na compilação; não verificado sem executar programas."),
-               "Sem os XMLs de ext-data-control, ext-workspace e captura por janela, área de transferência, espaços e miniaturas não compilam."))
+               "Sem os XMLs de ext-data-control, a captura e a área de transferência não compilam."))
     add(_entry("native-sources", "ajudantes", False, "bundled", "Fontes e protocolo dos auxiliares nativos",
                _sources(project_dir),
                "O pacote está incompleto: faltam fontes C ou o protocolo incluído de um auxiliar nativo."))
-
-    if backend == "jay":
-        add(_entry("libpng", "miniaturas", False, "library", "libpng (pkg-config)",
-                   _unknown("Resolvido por pkg-config libpng em window_preview.py; não verificado sem executar pkg-config."),
-                   "Sem libpng e seus cabeçalhos, as miniaturas de janela da prévia Jay não compilam."))
 
     add(_entry("ddcutil", "telas", False, "executable", "ddcutil", binary("ddcutil"),
                "O brilho DDC/CI de monitores externos fica indisponível; gamma e brilho interno continuam."))
@@ -347,12 +302,6 @@ def check(backend="hyprland", *, env=None, roots=None, trusted_uid=0,
     add(_entry("timedatectl", "relogio", False, "executable", "timedatectl", binary("timedatectl"),
                "Ajustar fuso horário, NTP e hora do sistema fica indisponível; o relógio local continua."))
 
-    if backend == "jay":
-        add(_entry("busctl", "energia", False, "executable", "busctl", binary("busctl"),
-                   "O menu de energia não consulta nem executa suspender, hibernar, reiniciar ou desligar."))
-        add(_entry("loginctl", "energia", False, "executable", "loginctl", binary("loginctl"),
-                   "O bloqueio da sessão local pelo sistema fica indisponível."))
-
     add(_entry("quickshell-pam", "bloqueio", False, "module", "Quickshell.Services.Pam",
                _unknown("Módulo QML do Quickshell e configuração PAM do sistema; não presumido por existir qs; exige teste em sessão."),
                "A autenticação PAM da tela de bloqueio própria fica indisponível."))
@@ -374,10 +323,9 @@ def check(backend="hyprland", *, env=None, roots=None, trusted_uid=0,
                "Gerenciador de pacotes local (pacman, apt, dnf, dnf5, moss, zypper, apk ou xbps-install)",
                update, "A lista local de atualizações fica vazia; a shell continua."))
 
-    if backend == "hyprland":
-        add(_entry("systemd-run", "supervisor", False, "executable", "systemd-run", binary("systemd-run"),
-                   "O supervisor roda fora de um escopo systemd próprio, sem o isolamento padrão em .scope.",
-                   "Opcional: usado quando o socket do systemd do usuário está disponível."))
+    add(_entry("systemd-run", "supervisor", False, "executable", "systemd-run", binary("systemd-run"),
+               "O supervisor roda fora de um escopo systemd próprio, sem o isolamento padrão em .scope.",
+               "Opcional: usado quando o socket do systemd do usuário está disponível."))
 
     essential_missing = [item["id"] for item in records
                          if item["essential"] and item["status"] != "ok"]

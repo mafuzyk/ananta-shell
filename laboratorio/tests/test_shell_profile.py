@@ -20,7 +20,6 @@ SCRIPT = LAB / "shell_profile.py"
 if str(LAB) not in sys.path:
     sys.path.insert(0, str(LAB))
 
-import jay_config  # noqa: E402
 import shell_profile as sp  # noqa: E402
 
 
@@ -219,13 +218,7 @@ class ShellProfileTests(unittest.TestCase):
 
     def test_export_inspect_apply_undo_preserves_personal_data(self) -> None:
         self._seed_shell()
-        # Cria config.toml do Jay com uma borda personalizada
-        st = jay_config.read_state("VO-Lab")
-        vals = dict(st["values"])
-        vals["theme_border_width"] = 6
-        jay_config.save_state("VO-Lab", st["revision"], vals)
-
-        exported = sp.export_profile("Meu Windows", include_assets=True, include_jay=True, connector="VO-Lab", include_personal_assets=True)
+        exported = sp.export_profile("Meu Windows", include_assets=True, include_personal_assets=True)
         self.assertTrue(exported["ok"])
         prof_path = Path(exported["path"])
         self.assertTrue(prof_path.is_file())
@@ -233,7 +226,7 @@ class ShellProfileTests(unittest.TestCase):
         self.assertEqual(parsed_toml["format"], sp.PROFILE_FORMAT)
         self.assertEqual(parsed_toml["version"], 1)
         self.assertEqual(parsed_toml["shell"]["barTheme"], "fluent")
-        self.assertEqual(parsed_toml["jay"]["theme_border_width"], 6)
+        self.assertNotIn("jay", parsed_toml)
         # Dados pessoais ausentes do arquivo exportado
         raw_text = prof_path.read_text(encoding="utf-8")
         for secret in ("Minha nota secreta", "Comprar café", "Recife", "doNotDisturb"):
@@ -243,7 +236,7 @@ class ShellProfileTests(unittest.TestCase):
         self.assertTrue((prof_path.parent / "assets" / "wallpaper.png").is_file())
         self.assertTrue((prof_path.parent / "assets" / "avatar.png").is_file())
 
-        # Simula outra instalacao (Ubuntu + tarefas diferentes + borda 2)
+        # Simula outra instalacao (Ubuntu + tarefas diferentes)
         self._seed_shell({
             "barTheme": "yaru",
             "barEdge": "top",
@@ -253,21 +246,17 @@ class ShellProfileTests(unittest.TestCase):
             "todos": [{"date": "2026-12-14", "name": "Tarefa preservada", "done": False, "uid": 9}],
             "doNotDisturb": False,
         })
-        st2 = jay_config.read_state("VO-Lab")
-        v2 = dict(st2["values"])
-        v2["theme_border_width"] = 2
-        jay_config.save_state("VO-Lab", st2["revision"], v2)
 
         inspected = sp.inspect_profile(str(prof_path))
         self.assertTrue(inspected["ok"])
         self.assertEqual(inspected["name"], "Meu Windows")
         self.assertTrue(inspected["hasBackdrop"])
-        self.assertTrue(inspected["hasJay"])
+        self.assertFalse(inspected["hasJay"])
         self.assertTrue(any("Barra" in c for c in inspected["changes"]))
 
-        applied = sp.apply_profile(str(prof_path), include_backdrop=True, include_jay=True, connector="VO-Lab")
+        applied = sp.apply_profile(str(prof_path), include_backdrop=True)
         self.assertTrue(applied["ok"])
-        self.assertTrue(applied["appliedJay"])
+        self.assertFalse(applied["appliedJay"])
         self.assertTrue(applied["canUndo"])
 
         after = json.loads(sp.shell_json_path().read_text(encoding="utf-8"))
@@ -280,19 +269,16 @@ class ShellProfileTests(unittest.TestCase):
         self.assertEqual(after["notes"], ["Nota do outro PC"])
         self.assertEqual(after["todos"][0]["name"], "Tarefa preservada")
         self.assertIs(after["doNotDisturb"], False)
-        # Jay atualizado!
-        self.assertEqual(jay_config.read_state("VO-Lab")["values"]["theme_border_width"], 6)
 
         # Desfazer restaura tudo!
         undone = sp.undo_profile()
         self.assertTrue(undone["ok"])
-        self.assertTrue(undone["jayRestored"])
+        self.assertFalse(undone["jayRestored"])
         self.assertFalse(undone["canUndo"])
         restored = json.loads(sp.shell_json_path().read_text(encoding="utf-8"))
         self.assertEqual(restored["barTheme"], "yaru")
         self.assertEqual(restored["launcherMode"], "overview")
         self.assertEqual(restored["notes"], ["Nota do outro PC"])
-        self.assertEqual(jay_config.read_state("VO-Lab")["values"]["theme_border_width"], 2)
 
     def test_rejects_path_traversal_and_invalid_profiles(self) -> None:
         self._seed_shell()
@@ -408,9 +394,11 @@ class ShellProfileTests(unittest.TestCase):
             "jay": {"theme_border_width": 6},
         }
         profile.write_text(json.dumps(doc))
-        preview = sp.inspect_profile(str(profile), include_backdrop=False, include_jay=False)
+        preview = sp.inspect_profile(str(profile), include_backdrop=False)
         self.assertTrue(preview["hasBackdrop"])
-        self.assertTrue(preview["hasJay"])
+        self.assertFalse(preview["hasJay"])
+        self.assertTrue(any("Ajustes do Jay" in w and "ignorados" in w
+                            for w in preview["warnings"]))
         self.assertEqual(
             [(v["section"], v["key"], v["before"], v["after"]) for v in preview["diff"]],
             [("shell", "barHeight", 48, 55)],
@@ -419,7 +407,7 @@ class ShellProfileTests(unittest.TestCase):
         doc["shell"]["barHeight"] = 56
         profile.write_text(json.dumps(doc))
         with self.assertRaises(sp.ProfileError):
-            sp.apply_profile(str(profile), include_backdrop=False, include_jay=False, plan_token=token)
+            sp.apply_profile(str(profile), include_backdrop=False, plan_token=token)
         self.assertFalse(sp.undo_path().exists())
 
     def test_skip_backdrop_leaves_dynamic_colors_and_follow_untouched(self):
@@ -590,25 +578,26 @@ class ShellProfileTests(unittest.TestCase):
         self.assertEqual(state["portraitPath"], str(self.avatar1))
         self.assertEqual(state["wallpaper"], str(self.wall1))
 
-    def test_undo_preserves_later_personal_shell_and_jay_changes(self) -> None:
+    def test_undo_preserves_later_personal_shell_changes_and_ignores_legacy_jay(self) -> None:
         before = self._seed_shell()
-        st = jay_config.read_state("VO-Lab")
-        values = dict(st["values"], theme_border_width=6)
-        jay_config.save_state("VO-Lab", st["revision"], values)
         profile = self.root / "profile.json"
         profile.write_text(json.dumps({
             "format": sp.PROFILE_FORMAT, "version": 1,
             "shell": {"barHeight": 55, "barEdge": "left"},
             "jay": {"theme_border_width": 9},
         }))
-        sp.apply_profile(str(profile), connector="VO-Lab")
+        applied = sp.apply_profile(str(profile), connector="VO-Lab")
+        self.assertTrue(applied["ok"])
+        self.assertFalse(applied["appliedJay"])
+        self.assertTrue(any("Ajustes do Jay" in w and "ignorados" in w
+                            for w in applied["warnings"]))
         self.assertNotIn("Minha nota secreta", sp.undo_path().read_text())
+        self.assertEqual(json.loads(sp.undo_path().read_text())["jay"], {})
+        self.assertNotIn("theme_border_width", sp.undo_path().read_text())
         current = json.loads(sp.shell_json_path().read_text())
         updated = dict(current, notes=["Nota nova"], slots=["app:nova"],
                        todos=[{"name": "Tarefa nova"}], barHeight=57)
         sp.shell_json_path().write_text(json.dumps(updated))
-        jay = jay_config.read_state("VO-Lab")
-        jay_config.save_state("VO-Lab", jay["revision"], dict(jay["values"], theme_title_height=34))
         sp.undo_profile()
         restored = json.loads(sp.shell_json_path().read_text())
         self.assertEqual(restored["notes"], ["Nota nova"])
@@ -616,9 +605,6 @@ class ShellProfileTests(unittest.TestCase):
         self.assertEqual(restored["todos"], [{"name": "Tarefa nova"}])
         self.assertEqual(restored["barEdge"], before["barEdge"])
         self.assertEqual(restored["barHeight"], 57)
-        jay_after = jay_config.read_state("VO-Lab")["values"]
-        self.assertEqual(jay_after["theme_title_height"], 34)
-        self.assertEqual(jay_after["theme_border_width"], 6)
 
     def test_welcome_is_local_only_even_if_first_launch_uses_a_profile(self):
         profile = self.root / "appearance.json"
@@ -855,19 +841,34 @@ class ShellProfileTests(unittest.TestCase):
         self.assertEqual(restored["barHeight"], 42)
         self.assertNotIn("notes", restored)
 
-    def test_failed_jay_apply_is_explicit_and_cannot_be_undone(self) -> None:
+    def test_legacy_jay_toml_is_ignored_with_warning_and_undo_restores_shell(self) -> None:
         self._seed_shell()
-        profile = self.root / "profile.json"
-        profile.write_text(json.dumps({
-            "format": sp.PROFILE_FORMAT, "version": 1,
-            "shell": {"barHeight": 55}, "jay": {"theme_border_width": 9},
-        }))
-        with patch.object(jay_config, "save_state", side_effect=jay_config.JayError("falha simulada")):
-            result = sp.apply_profile(str(profile), connector="VO-Lab")
+        profile = self.root / "legacy-jay.toml"
+        profile.write_text(
+            'format = "mafu-shell-profile"\n'
+            'version = 1\n'
+            '[meta]\n'
+            'name = "Legado"\n'
+            '[shell]\n'
+            'barHeight = 55\n'
+            '[jay]\n'
+            'theme_border_width = 9\n',
+            encoding="utf-8",
+        )
+        inspected = sp.inspect_profile(str(profile))
+        self.assertTrue(inspected["ok"])
+        self.assertFalse(inspected["hasJay"])
+        self.assertTrue(any("Ajustes do Jay" in w and "ignorados" in w
+                            for w in inspected["warnings"]))
+        result = sp.apply_profile(str(profile))
         self.assertTrue(result["ok"])
         self.assertFalse(result["appliedJay"])
-        self.assertTrue(any("falha simulada" in warning for warning in result["warnings"]))
-        self.assertEqual(json.loads(sp.undo_path().read_text())["jay"], {})
+        self.assertTrue(any("Ajustes do Jay" in w and "ignorados" in w
+                            for w in result["warnings"]))
+        journal = json.loads(sp.undo_path().read_text())
+        self.assertEqual(journal["jay"], {})
+        self.assertNotIn("theme_border_width", sp.undo_path().read_text())
+        self.assertEqual(json.loads(sp.shell_json_path().read_text())["barHeight"], 55)
         sp.undo_profile()
         self.assertEqual(json.loads(sp.shell_json_path().read_text())["barHeight"], 48)
 

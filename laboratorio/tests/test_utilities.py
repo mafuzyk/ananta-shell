@@ -17,10 +17,7 @@ import zlib
 LAB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(LAB))
 import app_icons
-import jay_config as cfg
-import bindings
 import screenshot
-import session_tools
 
 
 def image(width=12, height=7):
@@ -188,160 +185,11 @@ class CaptureTests(unittest.TestCase):
         self.assertFalse(self.commands)
 
 
-class ProfileTests(unittest.TestCase):
+class DistributionTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        state = patch.dict(os.environ, {"XDG_STATE_HOME": str(self.root),
-                                       "JAY_CONFIG_SCHEMA": str(LAB / "jay.json")})
-        state.start()
-        self.addCleanup(state.stop)
-        # The initial Jay profile also needs the fixture's Quickshell path.
-        finder = patch.object(session_tools.binaries, "resolve",
-                              side_effect=lambda name, **opts: None if name == "wf-recorder" else str(self.root / name))
-        finder.start()
-        self.addCleanup(finder.stop)
-        self.file = cfg.config_path()
-        cfg.save_state("", cfg.NEW_REVISION, {})
-        self.doc = cfg.tomlkit.parse(self.file.read_text())
-        compiler = patch.object(session_tools, "build",
-                                side_effect=lambda name, directory: self.root / ("ananta-" + name))
-        compiler.start()
-        self.addCleanup(compiler.stop)
-
-    def test_fresh_shortcuts_and_only_one_explicit_capability_per_helper(self):
-        self.assertEqual(self.doc["keymap"].unwrap(), {"rmlvo": {}})
-        for chord, action in (("Print", "capture"), ("logo-shift-s", "region"),
-                              ("logo-v", "clipboard"), ("logo-shift-v", "notices"),
-                              ("XF86MonBrightnessUp", "brighter"), ("XF86MonBrightnessDown", "darker")):
-            self.assertEqual(self.doc["shortcuts"][chord], "$mafu-" + action)
-        original = self.doc["clients"][0].unwrap()
-        session_tools.enable(self.doc, self.root, hardware=True)
-        self.assertEqual(self.doc["clients"][0].unwrap(), original)
-        self.assertEqual(len(self.doc["clients"]), 6)
-        env = self.doc["on-graphics-initialized"]["exec"]["env"]
-        for rule in self.doc["clients"][1:]:
-            self.assertEqual(rule["match"]["tag"], bindings.TAG)
-            self.assertIn(rule["match"]["exe"], env.values())
-            self.assertEqual(len(rule["capabilities"]), 1)
-        self.assertEqual(sorted(x["capabilities"][0] for x in self.doc["clients"][1:]),
-                         ["data-control", "data-control", "gamma-control-manager", "screencopy", "workspace-manager"])
-        workspace = next(r for r in self.doc["clients"] if r["match"]["exe"] == env["ANANTA_WORKSPACE_HELPER"])
-        self.assertEqual(workspace["capabilities"].unwrap(), ["workspace-manager"])
-
-    def test_optional_recorder_only_gets_screencopy_once(self):
-        with patch.object(session_tools.binaries,"resolve",side_effect=lambda name, **opts: str(self.root / name)):
-            for _ in range(2):
-                session_tools.enable(self.doc,self.root,hardware=True)
-        env = self.doc["on-graphics-initialized"]["exec"]["env"]
-        matches=[r for r in self.doc["clients"] if r["match"].get("exe")==env["ANANTA_RECORDER"]]
-        self.assertEqual(len(matches),1)
-        self.assertEqual(matches[0]["capabilities"].unwrap(),["screencopy"])
-        with patch.object(session_tools.binaries,"resolve",side_effect=lambda name, **opts: str(self.root / name)):
-            session_tools.enable(self.doc,self.root,nested_jay=self.root/"jay")
-        self.assertNotIn("ANANTA_RECORDER",self.doc["on-graphics-initialized"]["exec"]["env"])
-
-    def test_first_upgrade_preserves_existing_shortcuts_commands_comments_and_undo(self):
-        doc = self.doc
-        doc.pop("keymap")
-        for name in list(bindings.UTILITY_ACTIONS):
-            doc["actions"].pop("mafu-" + name)
-        for key in ("Print", "logo-shift-s", "logo-v", "XF86MonBrightnessUp", "XF86MonBrightnessDown"):
-            doc["shortcuts"].pop(key)
-        doc["actions"]["mafu-terminal"] = "focus-right"
-        doc["shortcuts"]["Print"] = "focus-left"
-        doc["shortcuts"]["logo-F11"] = "$mafu-region"
-        doc["complex-shortcuts"]["mod4-v"] = bindings.inline({"action": "focus-down"})
-        raw = ("# minhas opções\n" + cfg.tomlkit.dumps(doc)).encode()
-        self.file.write_bytes(raw)
-        cfg.backup_path().write_bytes(b"normal undo")
-        session_tools.prepare_session(self.file.parent)
-        updated = self.file.read_bytes()
-        parsed = cfg.tomlkit.parse(updated.decode()).unwrap()
-        self.assertIn(b"# minhas", updated)
-        self.assertEqual(parsed["keymap"], {"rmlvo": {}})
-        self.assertEqual(parsed["actions"]["mafu-terminal"], "focus-right")
-        self.assertEqual(parsed["shortcuts"]["Print"], "focus-left")
-        self.assertEqual(parsed["shortcuts"]["logo-F11"], "$mafu-region")
-        self.assertNotIn("logo-shift-s", parsed["shortcuts"])
-        self.assertNotIn("logo-v", parsed["shortcuts"])
-        self.assertEqual(parsed["shortcuts"]["XF86MonBrightnessUp"], "$mafu-brighter")
-        self.assertEqual(parsed["actions"]["mafu-capture"]["exec"]["args"][-2:], ["acao", "capture"])
-        session_tools.prepare_session(self.file.parent)
-        self.assertEqual(updated, self.file.read_bytes())
-        self.assertEqual(self.file.with_name("config.pre-tools.toml").read_bytes(), raw)
-        self.assertEqual(cfg.backup_path().read_bytes(), b"normal undo")
-
-    def old_shortcuts(self):
-        self.doc["on-graphics-initialized"]["exec"]["env"].pop("ANANTA_KEYS_REV")
-        self.doc["shortcuts"]["logo-v"] = "$mafu-notices"
-        self.doc["shortcuts"]["logo-shift-v"] = "$mafu-clipboard"
-        return self.doc["shortcuts"]
-
-    def test_migrate_default_pair_only_once(self):
-        shortcuts = self.old_shortcuts()
-        session_tools._upgrade_keys(self.doc)
-        self.assertEqual(shortcuts["logo-v"], "$mafu-clipboard")
-        self.assertEqual(shortcuts["logo-shift-v"], "$mafu-notices")
-        shortcuts["logo-v"], shortcuts["logo-shift-v"] = "$mafu-notices", "$mafu-clipboard"
-        session_tools._upgrade_keys(self.doc)
-        self.assertEqual(shortcuts["logo-v"], "$mafu-notices")
-        self.assertEqual(shortcuts["logo-shift-v"], "$mafu-clipboard")
-
-    def test_preserve_custom_pair_actions_aliases_and_disabled_keys(self):
-        self.old_shortcuts()
-        for change in ("disabled", "remapped", "command", "alias", "duplicate"):
-            with self.subTest(change=change):
-                doc = cfg.tomlkit.parse(cfg.tomlkit.dumps(self.doc))
-                keys = doc["shortcuts"]
-                if change == "disabled":
-                    keys.pop("logo-v")
-                elif change == "remapped":
-                    keys["logo-F12"] = keys.pop("logo-v")
-                elif change == "command":
-                    doc["actions"]["mafu-notices"] = "focus-up"
-                elif change == "alias":
-                    doc["complex-shortcuts"]["shift-mod4-v"] = bindings.inline({"action":"focus-down"})
-                else:
-                    keys["logo-F12"] = "$mafu-clipboard"
-                before = keys.unwrap()
-                session_tools._upgrade_keys(doc)
-                self.assertEqual(before, keys.unwrap())
-
-    def test_disabled_shortcut_and_personal_layout_stay_disabled_and_personal(self):
-        self.doc["keymap"] = bindings.inline({"rmlvo": {"layout": "br", "model": "abnt2"}})
-        self.doc["shortcuts"].pop("Print")
-        self.file.write_text(cfg.tomlkit.dumps(self.doc))
-        session_tools.prepare_session(self.file.parent)
-        saved = cfg.tomlkit.parse(self.file.read_text()).unwrap()
-        self.assertEqual(saved["keymap"]["rmlvo"], {"layout": "br", "model": "abnt2"})
-        self.assertNotIn("Print", saved["shortcuts"])
-
-    def test_nested_window_has_no_direct_output_or_physical_controls(self):
-        session_tools.enable(self.doc, self.root, nested_jay=self.root / "jay")
-        env = self.doc["on-graphics-initialized"]["exec"]["env"]
-        self.assertEqual(env["ANANTA_PREVIEW_JAY"], str(self.root / "jay"))
-        self.assertNotIn("ANANTA_GRIM", env)
-        self.assertNotIn("ANANTA_GAMMA_HELPER", env)
-        self.assertNotIn("ANANTA_HARDWARE", env)
-        for rule in self.doc["clients"]:
-            self.assertFalse({"screencopy", "gamma-control-manager"} & set(rule["capabilities"]))
-
-    def test_existing_rule_and_custom_launcher_are_not_replaced(self):
-        rule = cfg.tomlkit.table()
-        rule["match"] = bindings.inline({"exe": str(self.root / "grim")})
-        rule["capabilities"] = []
-        self.doc["clients"].append(rule)
-        session_tools.enable(self.doc, self.root)
-        self.assertNotIn("ANANTA_GRIM", self.doc["on-graphics-initialized"]["exec"]["env"])
-        self.doc["on-graphics-initialized"]["exec"]["prog"] = "other-shell"
-        original = cfg.tomlkit.dumps(self.doc)
-        self.file.write_text(original)
-        with patch.object(session_tools, "enable") as attach:
-            session_tools.prepare_session(self.file.parent)
-        attach.assert_not_called()
-        self.assertEqual(self.file.read_text(), original)
 
     def test_distribution_icon_and_wallpaper_directory(self):
         path = self.root / "aurora.svg"

@@ -33,7 +33,7 @@ class HyprlandLab(unittest.TestCase):
                      ["hyprland","--render-node","/dev/dri/renderD128"],
                      ["icons","--render-node","/dev/dri/renderD128"],
                      ["updates","--render-node","/dev/dri/renderD128"],
-                     ["editor","--capturas","shots"]):
+                     ["jay"], ["editor","--capturas","shots"]):
             with self.subTest(args=args), patch.object(sys,"argv",["test",*args]), \
                     patch.object(entry.subprocess,"run") as start, contextlib.redirect_stderr(io.StringIO()):
                 with self.assertRaises(SystemExit) as ex:
@@ -72,11 +72,11 @@ class HyprlandLab(unittest.TestCase):
                 patch.object(entry,"check_host_usr") as verify_host, \
                 patch.object(entry,"safety"), patch.object(entry.time,"sleep"), \
                 patch.object(entry.subprocess,"run",return_value=SimpleNamespace(returncode=0)) as run, \
-                patch.object(sys,"argv",["test","todos","--jay","/usr/bin/true"]):
+                patch.object(sys,"argv",["test","todos"]):
             entry.main()
         modes=[call.args[0][call.args[0].index("--isolado")-1] for call in run.call_args_list]
-        self.assertEqual(modes,["contrato","interface","editor","jay","hyprland"])
-        self.assertEqual([call.args[0] for call in verify_host.call_args_list], [("qrencode",),("qs",),("busctl",)])
+        self.assertEqual(modes,["contrato","interface","hyprland"])
+        self.assertEqual([call.args[0] for call in verify_host.call_args_list], [("qrencode",),("busctl",)])
         for call in run.call_args_list:
             self.assertNotIn("--render-node",call.args[0])
             self.assertIn("PrivateDevices=yes",call.args[0])
@@ -101,24 +101,23 @@ class HyprlandLab(unittest.TestCase):
         self.assertFalse(any(item.startswith("BindPaths=") for item in cmd))
         self.assertNotIn("--render-node",cmd)
 
-    def test_jay_render_only_uses_the_private_device_tree(self):
-        args=["test","jay","--jay","/usr/bin/true","--render-node","/dev/dri/renderD128"]
-        with tempfile.NamedTemporaryFile() as lock, patch.object(entry,"HERE",Path(lock.name)), \
-                patch.object(entry,"check_host_usr") as verify_host, \
-                patch.object(entry,"safety"), patch.object(entry.time,"sleep"), \
-                patch.object(entry.subprocess,"run",return_value=SimpleNamespace(returncode=0)) as run, \
-                patch.object(sys,"argv",args):
-            entry.main()
-        verify_host.assert_called_once_with(("qs",))
-        command=run.call_args.args[0]
-        for option in ("PrivateDevices=yes","BindPaths=/dev/dri/renderD128","MemoryMax=960M","MemorySwapMax=0","CPUQuota=100%","TasksMax=128"):
-            self.assertIn(option,command)
-        self.assertNotIn("/dev/dri/card0",command)
-        with patch.object(sys,"argv",args[:-1]+["/dev/dri/card0"]), \
-                patch.object(entry.subprocess,"run") as start,contextlib.redirect_stderr(io.StringIO()):
-            with self.assertRaises(SystemExit):
-                entry.main()
-            start.assert_not_called()
+    def test_removed_jay_and_editor_modes_and_flag_are_rejected(self):
+        self.assertNotIn("jay", entry.MODES)
+        self.assertNotIn("editor", entry.MODES)
+        self.assertNotIn("editor", entry.UI)
+        self.assertNotIn("editor", entry.STOCK)
+        for command in entry.commands("contrato"):
+            self.assertFalse({"jay", "editor"} & set(command), command)
+        for args in (["test","jay"], ["test","editor"],
+                     ["test","todos","--jay","/usr/bin/true"],
+                     ["test","hyprland-delta","--render-node","/dev/dri/renderD128","--jay","/usr/bin/true"]):
+            with self.subTest(args=args), patch.object(sys,"argv",args), \
+                    patch.object(entry.subprocess,"run") as start, \
+                    contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as result:
+                    entry.main()
+                self.assertEqual(result.exception.code,2)
+                start.assert_not_called()
 
     def test_opt_in_delta_is_one_limited_guest(self):
         args=["test","hyprland-delta","--render-node","/dev/dri/renderD128"]

@@ -6,7 +6,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.WindowManager
 
-// Included only in the throwaway copy created by validar_jay.py.
+// Included only in the throwaway copy of the private UI harness.
 Item {
     id: probe
     required property var host

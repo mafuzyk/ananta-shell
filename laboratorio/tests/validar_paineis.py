@@ -14,8 +14,8 @@ LAB = Path(__file__).resolve().parents[1]
 def stage(root):
     app = root / "controls"
     app.mkdir(mode=0o700)
-    for pattern in ("*.qml", "*.js", "icons/*.svg", "icons/ananta.png", "tuning.json", "jay.json", "adapters/*/*.qml", "adapters/*/*.js",
-                    "binaries.py", "local_video.py", "wallpaper_video.py", "launcher_files.py", "share_code.py", "palette_export.py", "calendar_events.py", "shell_profile.py", "jay_config.py", "screenshot.py", "capture_ink.py", "fontes/*.woff2", "vendor/tomlkit/**/*.py"):
+    for pattern in ("*.qml", "*.js", "icons/*.svg", "icons/ananta.png", "tuning.json", "adapters/*/*.qml", "adapters/*/*.js",
+                    "binaries.py", "local_video.py", "wallpaper_video.py", "launcher_files.py", "share_code.py", "palette_export.py", "calendar_events.py", "shell_profile.py", "screenshot.py", "capture_ink.py", "fontes/*.woff2", "vendor/tomlkit/**/*.py"):
         for source in LAB.glob(pattern):
             if source.name == "shell.qml":
                 continue

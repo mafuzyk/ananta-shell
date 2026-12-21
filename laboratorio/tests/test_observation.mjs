@@ -9,20 +9,34 @@ function load(file) {
     return scope
 }
 const obs=load("Observation.js")
-const jay=load("adapters/jay/ReadModel.js")
+const snapshot=load("adapters/hyprland/Snapshot.js")
 const left={name:"left",x:-1920,y:0,width:1920,height:1080,devicePixelRatio:1}
 const right={name:"right",x:0,y:0,width:1280,height:720,devicePixelRatio:1.5}
 const outputs=obs.normalizeOutputs([left,right])
-const ctx={backend:"jay",role:"lab",generation:1,identityValid:true,outputs}
-const win=()=>({title:"<tag> & $literal",appId:"fixture",screens:[left],handle:"internal",activate(){throw Error("unexpected action")}})
-const desk=(name,screen)=>({name,active:true,shouldDisplay:true,projection:{screens:[screen]}})
-const accept=(reader,c)=>reader.accepts(obs.eligible(c,"jay"),c.generation)
+const ctx={backend:"hyprland",role:"lab",generation:1,identityValid:true,outputs}
+const plain=value=>JSON.parse(JSON.stringify(value))
+const monitors=()=>[{name:"left"},{name:"right"}]
+const space=(name,monitor,extra={})=>({name,monitor,active:true,...extra})
+function win(title,appId,workspace,monitor,extra={}) {
+    return {title,workspace,monitor,wayland:{appId},...extra}
+}
+function native() {
+    const [leftMonitor,rightMonitor]=monitors()
+    const one=space("1",leftMonitor)
+    const two=space("Named",rightMonitor)
+    const a=win("<tag> & $literal","fixture",one,leftMonitor)
+    const b=win("second","other",two,rightMonitor)
+    return {monitors:[leftMonitor,rightMonitor],workspaces:[one,two],toplevels:[a,b],
+        activeToplevel:null,focusedWorkspace:null,one,two,a,b,
+        leftMonitor,rightMonitor}
+}
+const accept=(reader,c)=>reader.accepts(c)
 const fresh=(context=ctx)=>{
-    const reader=jay.createReader()
+    const reader=snapshot.createSession()
     assert.ok(accept(reader,context))
     return reader
 }
-const make=()=>fresh().read(ctx,[desk("1",left)],[win()],null)
+const make=()=>plain(fresh().project(ctx,native()))
 
 test("outputs normalize placeholders, scale, duplicate names and unknown geometry",()=>{
     assert.equal(outputs.length,2)
@@ -37,37 +51,46 @@ test("outputs normalize placeholders, scale, duplicate names and unknown geometr
 })
 
 test("two active displays do not imply focus or window membership",()=>{
-    const windows=[win(),win()]
-    const reader=fresh()
-    const a=reader.read(ctx,[desk("1",left),desk("Named",right)],windows,null)
+    const reader=fresh(), source=native()
+    const a=reader.project(ctx,source)
     const s=obs.checked(ctx,a)
     assert.equal(s.phase,"ready")
     assert.ok(s.spaces.every(x=>x.active && !x.focused))
     assert.notEqual(s.spaces[0].id,s.spaces[1].id)
     assert.deepEqual(Array.from(s.spaces,x=>x.outputIds[0]),["left","right"])
-    assert.ok(s.windows.every(x=>!x.active && x.spaceId===null && !x.handle))
+    assert.ok(s.windows.every(x=>!x.active && x.spaceId!==null && !x.handle))
     assert.notEqual(s.windows[0].id,s.windows[1].id)
     assert.equal(s.windows[0].title,"<tag> & $literal")
-    windows[0].title="Updated"
-    windows[0].screens=[{name:"unverified"}]
-    const next=obs.checked(ctx,reader.read(ctx,[],[windows[1],windows[0]],windows[0]))
+    source.a.title="Updated"
+    source.a.monitor={name:"unverified"}
+    source.a.workspace=source.two
+    source.toplevels=[source.b,source.a]
+    source.activeToplevel=source.b
+    source.focusedWorkspace=source.two
+    const next=obs.checked(ctx,reader.project(ctx,source))
     assert.equal(next.windows[1].id,s.windows[0].id)
     assert.equal(next.windows[1].outputIds.length,0)
-    assert.ok(next.windows[1].active)
+    assert.ok(next.windows[0].active)
+    assert.equal(next.windows[1].active,false)
     assert.equal(next.windows[0].id,s.windows[1].id)
+    assert.equal(next.spaces.filter(x=>x.focused).length,1)
+    assert.ok(next.spaces[1].focused)
 })
 
 test("empty initial model is pending, closed last window is known-empty",()=>{
     const r=fresh()
-    const state=w=>obs.checked(ctx,r.read(ctx,[],w,null)).capabilities.observeWindows.state
-    assert.equal(state([]),"pending")
-    assert.equal(state([win()]),"available")
-    assert.equal(state([]),"available")
+    const state=source=>obs.checked(ctx,r.project(ctx,source)).capabilities.observeWindows.state
+    const empty={monitors:monitors(),workspaces:[],toplevels:[],activeToplevel:null,focusedWorkspace:null}
+    assert.equal(state(empty),"pending")
+    const source=native()
+    assert.equal(state(source),"available")
+    source.toplevels=[]
+    assert.equal(state(source),"available")
 })
 
 test("context loss retires a generation; replacement reader hydrates from a full snapshot",()=>{
-    const first=fresh(), w=win()
-    const before=first.read(ctx,[],[w],w)
+    const first=fresh(), source=native(), w=source.a
+    const before=obs.checked(ctx,first.project(ctx,source))
     const missing={...ctx,identityValid:false}
     assert.ok(!accept(first,missing))
     assert.ok(!accept(first,ctx))
@@ -75,7 +98,10 @@ test("context loss retires a generation; replacement reader hydrates from a full
     const next={...ctx,generation:2}
     assert.ok(!accept(first,next))
     assert.ok(!obs.checked(next,before).windows.length)
-    const after=obs.checked(next,fresh(next).read(next,[desk("Home",left)],[w],null))
+    const nextSource=native()
+    nextSource.toplevels=[nextSource.a]
+    nextSource.workspaces=[nextSource.one]
+    const after=obs.checked(next,fresh(next).project(next,nextSource))
     assert.equal(after.spaces.length,1)
     assert.equal(after.windows.length,1)
     assert.notEqual(before.windows[0].id,after.windows[0].id)
@@ -85,7 +111,7 @@ test("context loss retires a generation; replacement reader hydrates from a full
 })
 
 test("reject unknown backend, editor, stale generations, duplicate rows and malformed associations",()=>{
-    for (const changes of [{generation:0},{role:"editor"},{backend:"none"},{backend:"hyprland"},{identityValid:false}])
+    for (const changes of [{generation:0},{role:"editor"},{backend:"none"},{backend:"jay"},{identityValid:false}])
         assert.equal(obs.checked({...ctx,...changes},make()).phase,"detached")
     for (const bad of [
         s=>s.windows.push(s.windows[0]),s=>s.windows[0].spaceId="missing",
@@ -115,11 +141,19 @@ test("never leak handles, commands, links or unready windows",()=>{
     assert.equal(starting.spaces.length+starting.windows.length,0)
     assert.equal(starting.capabilities.observeWindows.state,"pending")
 })
-test("Jay drops removed handles and keeps IDs of other live items",()=>{
-    const reader=fresh(), a=win(), b=win(), one=desk("1",left), two=desk("2",left)
-    const before=reader.read(ctx,[one,two],[a,b],a)
-    reader.read(ctx,[two],[b],b)
-    const after=reader.read(ctx,[two,one],[a,b],a)
+test("Snapshot drops removed handles and keeps IDs of other live items",()=>{
+    const reader=fresh(), source=native()
+    const before=reader.project(ctx,source)
+    source.workspaces=[source.two]
+    source.toplevels=[source.b]
+    source.activeToplevel=source.b
+    source.focusedWorkspace=source.two
+    reader.project(ctx,source)
+    source.workspaces=[source.two,source.one]
+    source.toplevels=[source.a,source.b]
+    source.activeToplevel=source.a
+    source.focusedWorkspace=source.one
+    const after=reader.project(ctx,source)
     assert.notEqual(before.windows[0].id,after.windows[0].id)
     assert.equal(before.windows[1].id,after.windows[1].id)
     assert.notEqual(before.spaces[0].id,after.spaces[1].id)

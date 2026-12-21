@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarize unfiltered MEDIDAS lines produced by validar_jay.py --medir."""
+"""Summarize unfiltered MEDIDAS lines produced by the private harness."""
 import argparse
 import json
 import math

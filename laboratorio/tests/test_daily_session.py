@@ -10,8 +10,8 @@ import unittest
 from unittest.mock import Mock, patch, call
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import ananta_state
 import daily_session as daily
-import jay_config
 
 
 SYNTHETIC_BIN = "/synthetic/bin"
@@ -66,9 +66,9 @@ class HandoffTests(unittest.TestCase):
         for k in ("ANANTA_HARDWARE", "ANANTA_GAMMA_HELPER", "ANANTA_CLIPBOARD_HELPER"):
             self.assertNotIn(k,desktop)
         with patch.dict(os.environ, desktop,clear=True):
-            self.assertEqual(jay_config.config_path().parent, Path(state)/"ananta/daily")
+            self.assertEqual(ananta_state.state_dir(), Path(state)/"ananta/daily")
         with patch.dict(os.environ,env,clear=True):
-            self.assertEqual(jay_config.config_path().parent, Path(state)/"jay-preview")
+            self.assertEqual(ananta_state.state_dir(), Path(state)/"ananta/editor")
         with patch.object(daily.identity, "hyprland_desktop", side_effect=attach), \
              patch.object(daily, "gamma_helper", return_value="/tmp/ananta-gamma") as gh:
             hw_env = daily.desktop_env(env, hardware=True)

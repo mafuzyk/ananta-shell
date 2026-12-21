@@ -3,8 +3,7 @@
 
 Cada perfil e um arquivo TOML (ou JSON) legivel e reproduzivel que captura a
 aparencia completa da shell (barra, dock, lancador, widgets, bloqueio,
-notificacoes, ajustes, paleta e fundos opcionais) e, opcionalmente, os ajustes
-visuais/comportamentais do Jay.
+notificacoes, ajustes, paleta e fundos opcionais).
 
 Dados pessoais (notas, tarefas, cidade/clima, fusos, historico de arquivos,
 pastas locais e lista de estilos pessoais) nunca sao exportados e sao sempre
@@ -37,7 +36,6 @@ for _extra in (_HERE / "vendor", _HERE):
 
 import tomlkit  # noqa: E402
 import ananta_state  # noqa: E402
-import jay_config  # noqa: E402
 
 PROFILE_FORMAT = "mafu-shell-profile"
 PROFILE_VERSION = 1
@@ -211,14 +209,6 @@ PERSONAL_KEYS = (
     "notes", "wellnessLog", "trailBest", "todos", "city", "forecast", "worldZones", "recent", "folder",
     "customLooks", "slots", "deviceOptions", "doNotDisturb", "includeBackdrop", "includeZones",
 )
-
-# Do not import shortcuts (including the modifier that regenerates bindings),
-# or export machine-specific monitor values into a portable profile.
-def _profile_jay_fields() -> dict:
-    return {
-        f["id"]: f for f in jay_config.load_schema()
-        if f["kind"] != "key" and f["id"] != "window_management_key"
-    }
 
 THEME_NAMES = {
     "auto": "Automático",
@@ -514,23 +504,6 @@ def _clean_colors(raw) -> dict | None:
     return out
 
 
-def _clean_jay_section(raw) -> dict:
-    """Aceita somente campos declarativos nao-atalho presentes no jay.json."""
-    if not isinstance(raw, dict):
-        return {}
-    by_id = _profile_jay_fields()
-    out = {}
-    for fid, value in raw.items():
-        field = by_id.get(fid)
-        if not field:
-            continue
-        try:
-            out[fid] = jay_config._validate_value(field, value)
-        except jay_config.JayError:
-            continue
-    return out
-
-
 def _read_bounded(path: Path, limit: int) -> bytes:
     # Nonblocking so a malformed reference to a FIFO never stalls the worker.
     fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
@@ -681,7 +654,7 @@ def _install_asset_to_cache(asset: dict, prefix: str) -> None:
 
 def _format_toml(doc_data: dict) -> str:
     doc = tomlkit.document()
-    doc.add(tomlkit.comment("Perfil declarativo da shell Jay · Quickshell"))
+    doc.add(tomlkit.comment("Perfil declarativo da Ananta Shell · Quickshell"))
     doc.add(tomlkit.comment("Apply in Settings or run ./open.sh --apply <file>"))
     doc["format"] = PROFILE_FORMAT
     doc["version"] = PROFILE_VERSION
@@ -720,13 +693,6 @@ def _format_toml(doc_data: dict) -> str:
             bd_tbl["colors"] = c_tbl
         doc["backdrop"] = bd_tbl
 
-    jay_data = doc_data.get("jay")
-    if jay_data:
-        j_tbl = tomlkit.table()
-        for key in sorted(jay_data.keys()):
-            j_tbl[key] = jay_data[key]
-        doc["jay"] = j_tbl
-
     text = tomlkit.dumps(doc)
     # Garante releitura limpa antes de gravar.
     tomllib.loads(text)
@@ -735,7 +701,7 @@ def _format_toml(doc_data: dict) -> str:
     return text
 
 
-def _summary_of(shell_data: dict, backdrop: dict | None, jay_data: dict) -> dict:
+def _summary_of(shell_data: dict, backdrop: dict | None, jay_data: dict | None = None) -> dict:
     bar_theme = shell_data.get("barTheme", "material")
     def _effective(field: str) -> str:
         val = shell_data.get(field, "auto")
@@ -758,7 +724,7 @@ def _summary_of(shell_data: dict, backdrop: dict | None, jay_data: dict) -> dict
         "dashboard": THEME_NAMES.get(_effective("dashboardTheme"), _effective("dashboardTheme")),
         "widgets": bool(shell_data.get("widgetsVisible", True)),
         "hasBackdrop": bool(backdrop),
-        "jayFields": len(jay_data),
+        "jayFields": 0,
     }
 
 
@@ -848,15 +814,14 @@ def _parse_profile_file(path: Path, *, check_assets: bool = True) -> tuple[dict,
     if shell_data.get("launcherIcon") != "custom":
         assets.pop("launcherFile", None)
         backdrop.pop("launcherFile", None)
-    jay_data = _clean_jay_section(parsed.get("jay"))
-    if isinstance(parsed.get("jay"), dict) and len(jay_data) != len(parsed["jay"]):
-        warnings.append("Ajustes do Jay desconhecidos, inválidos ou não portáveis foram ignorados.")
+    if parsed.get("jay"):
+        warnings.append("Ajustes do Jay presentes no arquivo foram ignorados (suporte removido).")
     return {
         "meta": meta,
         "shell": shell_data,
         "backdrop": backdrop,
         "assets": assets,
-        "jay": jay_data,
+        "jay": {},
         "raw_text": text,
         "source_hash": hashlib.sha256(raw_bytes).hexdigest(),
     }, warnings
@@ -1128,8 +1093,8 @@ def _display_value(key: str, value):
     return value
 
 
-def _plan(path_str: str, include_backdrop: bool, include_jay: bool, connector: str,
-          snapshot: dict | None) -> dict:
+def _plan(path_str: str, include_backdrop: bool, include_jay: bool = False, connector: str = "",
+          snapshot: dict | None = None) -> dict:
     if not isinstance(path_str, str) or not path_str.strip() or "\0" in path_str:
         raise ProfileError("informe o caminho do perfil")
     path = Path(path_str).expanduser().resolve()
@@ -1201,34 +1166,17 @@ def _plan(path_str: str, include_backdrop: bool, include_jay: bool, connector: s
         })
     jay = {}
     jay_state = None
-    if include_jay and parsed["jay"]:
-        fields = _profile_jay_fields()
-        if not connector and any(fields[key].get("path", "").startswith("monitor.") for key in parsed["jay"]):
-            warnings.append("Os ajustes de monitor não serão aplicados sem uma tela de destino.")
-        try:
-            jay_state = jay_config.read_state(connector)
-        except jay_config.JayError as exc:
-            warnings.append(f"Não foi possível verificar os ajustes do Jay: {exc}")
-        if jay_state:
-            for key, after in sorted(parsed["jay"].items()):
-                if not connector and fields[key].get("path", "").startswith("monitor."):
-                    continue
-                before = jay_state["values"].get(key)
-                if before != after:
-                    jay[key] = {"before": before, "after": after}
-                    changes.append({"section": "jay", "key": key, "label": fields[key].get("label", key),
-                                    "before": before, "after": after})
     affected = set(shell_updates)
     if PALETTE_KEYS.intersection(affected):
         affected.update(PALETTE_KEYS)
     if LAYOUT_KEYS.intersection(affected):
         affected.update(LAYOUT_KEYS)
     identity = {
-        "source": parsed["source_hash"], "path": str(path), "backdrop": include_backdrop, "jay": include_jay,
-        "connector": connector if include_jay else "", "assets": assets,
+        "source": parsed["source_hash"], "path": str(path), "backdrop": include_backdrop, "jay": False,
+        "connector": "", "assets": assets,
         "disk": {key: _entry(disk, key) for key in sorted(affected)},
         "current": {key: _entry(current, key) for key in sorted(affected)},
-        "jayRevision": jay_state["revision"] if jay_state else None,
+        "jayRevision": None,
     }
     return {
         "path": path, "parsed": parsed, "warnings": warnings, "disk": disk, "current": current,
@@ -1239,17 +1187,12 @@ def _plan(path_str: str, include_backdrop: bool, include_jay: bool, connector: s
     }
 
 
-_NATIVE_HISTORY = "O último perfil inclui ajustes do Jay. Restaure-o numa sessão Jay antes de trocar de perfil."
-_NATIVE_UNAVAILABLE = "Não é possível alterar ajustes do Jay nesta sessão."
-
-
 def _undo_info(*, strict=False) -> tuple[bool, str, bool]:
     try:
         data = json.loads(_read_bounded(undo_path(), MAX_PROFILE_BYTES))
         if not isinstance(data, dict) or data.get("version") != 2:
             raise ValueError
-        native = bool(data.get("jay"))
-        return bool(data.get("shell") or native), str(data.get("applied_name") or ""), native
+        return bool(data.get("shell")), str(data.get("applied_name") or ""), False
     except FileNotFoundError:
         return False, "", False
     except (OSError, ValueError, RecursionError) as exc:
@@ -1296,7 +1239,7 @@ def list_profiles() -> dict:
         "profilesDir": str(root),
         "items": items,
         "canUndo": can_undo,
-        "undoRequiresJay": undo_native,
+        "undoRequiresJay": False,
         "undoName": undo_name,
     }
 
@@ -1381,17 +1324,6 @@ def export_profile(
         shell_data.pop("launcherIcon")
         shell_data.pop("launcherIconTint", None)
 
-    jay_data = {}
-    if include_jay:
-        try:
-            state = jay_config.read_state(connector or "")
-            jay_data = _clean_jay_section(state.get("values", {}))
-            fields = _profile_jay_fields()
-            jay_data = {fid: val for fid, val in jay_data.items()
-                        if not fields[fid].get("path", "").startswith("monitor.")}
-        except jay_config.JayError as exc:
-            warnings.append(f"Ajustes do Jay não incluídos: {exc}")
-
     doc_data = {
         "meta": {
             "name": clean_name,
@@ -1399,7 +1331,6 @@ def export_profile(
         },
         "shell": shell_data,
         "backdrop": backdrop,
-        "jay": jay_data,
     }
 
     base = current.get("lookId")
@@ -1427,14 +1358,14 @@ def export_profile(
         "error": "",
         "path": str(dest),
         "name": clean_name,
-        "summary": _summary_of(shell_data, backdrop, jay_data),
+        "summary": _summary_of(shell_data, backdrop, {}),
         "preview": text[:4000],
         "previewTruncated": len(text) > 4000,
         "warnings": warnings,
     }
 
 
-def inspect_profile(path_str: str, include_backdrop: bool = True, include_jay: bool = True,
+def inspect_profile(path_str: str, include_backdrop: bool = True, include_jay: bool = False,
                     connector: str = "", snapshot: dict | None = None) -> dict:
     plan = _plan(path_str, include_backdrop, include_jay, connector, snapshot)
     parsed = plan["parsed"]
@@ -1447,7 +1378,7 @@ def inspect_profile(path_str: str, include_backdrop: bool = True, include_jay: b
         "path": str(plan["path"]),
         "name": parsed["meta"]["name"],
         "created": parsed["meta"]["created"],
-        "summary": _summary_of(effective, backdrop, plan["jay"]),
+        "summary": _summary_of(effective, backdrop, {}),
         "changes": [f'{item["label"]}: {item["before"]} → {item["after"]}' for item in plan["diff"]],
         "diff": plan["diff"],
         "planToken": plan["token"],
@@ -1455,11 +1386,11 @@ def inspect_profile(path_str: str, include_backdrop: bool = True, include_jay: b
         "effectiveBackdrop": backdrop,
         "warnings": plan["warnings"],
         "hasBackdrop": plan["hasBackdrop"],
-        "hasJay": bool(parsed["jay"]),
+        "hasJay": False,
         "preview": parsed["raw_text"][:4000],
         "previewTruncated": len(parsed["raw_text"]) > 4000,
         "canUndo": can_undo,
-        "undoRequiresJay": undo_native,
+        "undoRequiresJay": False,
         "undoName": undo_name,
     }
 
@@ -1475,7 +1406,7 @@ def _prior_entry(disk: dict, current: dict, key: str) -> dict:
 def apply_profile(
     path_str: str,
     include_backdrop: bool = True,
-    include_jay: bool = True,
+    include_jay: bool = False,
     connector: str = "",
     plan_token: str = "",
     snapshot: dict | None = None,
@@ -1484,12 +1415,7 @@ def apply_profile(
 ) -> dict:
     # Re-read under the transaction lock; another window may have changed
     # the sole undo record after the visual preview was calculated.
-    had_undo, undo_name, undo_native = _undo_info(strict=not allow_jay)
-    if not allow_jay:
-        if include_jay:
-            raise ProfileError(_NATIVE_UNAVAILABLE)
-        if undo_native:
-            raise ProfileError(_NATIVE_HISTORY)
+    had_undo, undo_name, _ = _undo_info()
     plan = _plan(path_str, include_backdrop, include_jay, connector, snapshot)
     if plan_token and plan_token != plan["token"]:
         raise ProfileError("o perfil ou as preferências mudaram; inspecione o arquivo novamente")
@@ -1540,7 +1466,6 @@ def apply_profile(
             previous_undo = _read_bounded(undo_path(), MAX_PROFILE_BYTES)
         except OSError:
             pass
-    planned_jay = plan["jay"]
     if journal_shell:
         # Applying a profile via the CLI can precede the first shell session.
         if not shell_existed:
@@ -1557,46 +1482,17 @@ def apply_profile(
                 undo_path().unlink(missing_ok=True)
             raise
 
-    applied_jay = False
-    if planned_jay:
-        state = plan["jayState"]
-        journal["jay"] = {
-            "connector": connector, "existed": state["exists"], "before_revision": state["revision"],
-            "fields": planned_jay,
-        }
-        # Record the intended patch before touching Jay. The whole TOML
-        # (including unrelated commands) never enters the profile journal.
-        try:
-            _atomic_write(undo_path(), _json_bytes(journal))
-            result = jay_config.save_state(
-                connector, state["revision"], {key: val["after"] for key, val in planned_jay.items()}
-            )
-            applied_jay = True
-            journal["jay"]["after_revision"] = result["revision"]
-        except (ProfileError, jay_config.JayError) as exc:
-            warnings.append(f"Ajustes do Jay não aplicados: {exc}")
-            journal["jay"] = {}
-        try:
-            if journal_shell or applied_jay:
-                _atomic_write(undo_path(), _json_bytes(journal))
-            elif previous_undo:
-                _atomic_write(undo_path(), previous_undo)
-            else:
-                undo_path().unlink(missing_ok=True)
-        except (OSError, ProfileError):
-            warnings.append("Não consegui atualizar todos os dados de desfazer.")
-
-    changed = bool(journal_shell or applied_jay)
+    changed = bool(journal_shell)
     return {
         "ok": True,
         "error": "",
         "name": parsed["meta"]["name"],
-        "summary": _summary_of(_effective_state(merged, None), plan["previewBackdrop"], planned_jay if applied_jay else {}),
-        "appliedJay": applied_jay,
+        "summary": _summary_of(_effective_state(merged, None), plan["previewBackdrop"], {}),
+        "appliedJay": False,
         "changed": changed,
         "warnings": warnings,
         "canUndo": changed or had_undo,
-        "undoRequiresJay": applied_jay if changed else undo_native,
+        "undoRequiresJay": False,
         "undoName": parsed["meta"]["name"] if changed else undo_name,
     }
 
@@ -1612,10 +1508,6 @@ def undo_profile(*, allow_jay: bool = True) -> dict:
         raise ProfileError("não consegui ler o backup do perfil") from exc
     if not isinstance(record, dict) or record.get("version") != 2:
         raise ProfileError("este backup antigo não pode ser restaurado sem sobrescrever suas alterações")
-
-    if record.get("jay") and not allow_jay:
-        # Never undo half a profile or consume the journal of another backend.
-        raise ProfileError(_NATIVE_HISTORY)
 
     warnings = []
     shell_records = record.get("shell")
@@ -1679,40 +1571,6 @@ def undo_profile(*, allow_jay: bool = True) -> dict:
             else:
                 _atomic_write(shell_path, _json_bytes(shell))
 
-    jay_restored = False
-    jay_record = record.get("jay")
-    if isinstance(jay_record, dict) and jay_record.get("fields"):
-        try:
-            connector = str(jay_record.get("connector") or "")
-            state = jay_config.read_state(connector)
-            if not state["exists"] or state["revision"] == jay_record.get("before_revision"):
-                pass
-            elif not jay_record.get("existed") and state["revision"] == jay_record.get("after_revision"):
-                jay_config.config_path().unlink()
-                jay_restored = True
-            else:
-                restore = {}
-                fields = _profile_jay_fields()
-                for key, change in jay_record["fields"].items():
-                    if key not in fields or not isinstance(change, dict) or not {"before", "after"} <= change.keys():
-                        continue
-                    if state["values"].get(key) == change["after"]:
-                        restore[key] = change["before"]
-                    else:
-                        warnings.append(f'{fields[key].get("label", key)} do Jay foi alterado depois e ficou como está.')
-                if restore:
-                    jay_config.save_state(connector, state["revision"], restore)
-                    jay_restored = True
-        except (OSError, jay_config.JayError) as exc:
-            warnings.append(f"Não consegui desfazer os ajustes do Jay: {exc}")
-            # Retry only the part that has not been undone yet.
-            record["shell"] = {}
-            _atomic_write(up, _json_bytes(record))
-            return {"ok": True, "error": "", "restoredName": str(record.get("applied_name") or ""),
-                    "jayRestored": False, "canUndo": True, "undoRequiresJay": True,
-                    "undoName": str(record.get("applied_name") or ""),
-                    "warnings": warnings}
-
     try:
         up.unlink()
     except OSError:
@@ -1722,7 +1580,7 @@ def undo_profile(*, allow_jay: bool = True) -> dict:
         "ok": True,
         "error": "",
         "restoredName": str(record.get("applied_name") or ""),
-        "jayRestored": jay_restored,
+        "jayRestored": False,
         "canUndo": False,
         "undoRequiresJay": False,
         "warnings": warnings,
@@ -1782,7 +1640,7 @@ def _selection(request: dict) -> dict:
             raise ProfileError("as opções de aplicação precisam ser booleanas")
     return {
         "include_backdrop": request.get("includeBackdrop", True),
-        "include_jay": request.get("includeJay", True),
+        "include_jay": request.get("includeJay", False),
         "connector": str(request.get("connector") or ""),
         "snapshot": request.get("snapshot") if isinstance(request.get("snapshot"), dict) else None,
     }
@@ -1792,13 +1650,10 @@ def handle_request(request: dict) -> dict:
     if not isinstance(request, dict):
         raise ProfileError("pedido inválido")
     op = request.get("op")
-    # Legacy local CLI callers keep their existing Jay behavior. Portable
-    # frontends must explicitly pass their eligibility, never a truthy string.
+    # Legacy local CLI callers keep accepting these options as no-ops.
     allow_jay = request.get("allowJay", True)
     if type(allow_jay) is not bool:
         raise ProfileError("as opções de aplicação precisam ser booleanas")
-    if not allow_jay and op in ("export", "inspect", "apply") and request.get("includeJay", op != "export"):
-        raise ProfileError(_NATIVE_UNAVAILABLE)
     if op == "saveLocal":
         try:
             return save_local(request.get("changes"))
@@ -1867,7 +1722,7 @@ def main(argv=None) -> int:
     except ProfileError as err:
         payload = {"ok": False, "error": str(err)}
     except Exception:
-        if os.environ.get("JAY_CONFIG_DEBUG") == "1" and (
+        if os.environ.get("ANANTA_PROFILE_DEBUG") == "1" and (
             not isinstance(request, dict) or request.get("op") != "saveLocal"
         ):
             traceback.print_exc()

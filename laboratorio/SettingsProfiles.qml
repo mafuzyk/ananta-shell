@@ -33,7 +33,7 @@ Item {
     readonly property string wallpaper: profile?.effectiveBackdrop?.wallpaper || host.activePath
     readonly property color tint: profile?.effectiveBackdrop?.colors?.primary || skin.accent
     readonly property string warning: (profile?.warnings || []).map(w=>I18n.message(w)).join(" ")
-    readonly property string notice: manager.status || (draft ? I18n.t("Salve ou desfaça o rascunho do Jay antes de incluir seus ajustes.") : "")
+    readonly property string notice: manager.status
     // ToolTip uses automatic text detection; imported names never provide markup.
     function hintText(value:string):string {
         if (!value.includes("<")) return value
@@ -274,8 +274,7 @@ Item {
                             objectName: "profile-save"
                             text: I18n.t("Salvar"); glyph: "save"
                             primary: !page.detail
-                            enabled: !page.busy && page.prefs.ready && !!page.manager.name.trim() &&
-                                !(page.manager.includeJayExport && page.manager.jayBlocked)
+                            enabled: !page.busy && page.prefs.ready && !!page.manager.name.trim()
                             onClicked: page.manager.exportNow()
                         }
                     }
@@ -295,10 +294,10 @@ Item {
                             onClicked: page.manager.includePersonalAssets = !on
                         }
                         Option {
+                            visible: false
                             objectName: "profile-include-jay"
                             text: "Jay"; hint: I18n.t("Incluir preferências salvas do Jay, sem atalhos")
-                            on: page.manager.includeJayExport; enabled: !page.busy && (on || !page.manager.jayBlocked)
-                            onClicked: page.manager.includeJayExport = !on
+                            on: page.manager.includeJayExport
                         }
                     }
                     Hint {
@@ -507,7 +506,7 @@ Item {
                         }
                     }
                     Flow {
-                        visible: !!page.profile?.hasBackdrop || !!page.profile?.hasJay
+                        visible: !!page.profile?.hasBackdrop
                         Layout.fillWidth: true
                         Layout.preferredHeight: implicitHeight
                         spacing: 6
@@ -520,12 +519,10 @@ Item {
                             onClicked: page.manager.updatePlan(!on, page.manager.applyJay)
                         }
                         Option {
-                            visible: !!page.profile?.hasJay
+                            visible: false
                             objectName: "profile-jay"
                             text: I18n.t("Ajustes do Jay")
                             on: page.manager.applyJay
-                            enabled: !page.busy && (!page.manager.jayBlocked || on)
-                            onClicked: page.manager.updatePlan(page.manager.applyBackdrop,!on)
                         }
                     }
                     Status {
@@ -656,7 +653,7 @@ Item {
                         Layout.fillWidth: true
                         Hint {
                             Layout.fillWidth: true
-                            text: page.manager.applyJay && page.profile?.hasJay ? I18n.t("Inclui os ajustes do Jay selecionados.") : I18n.t("Os atalhos e dados pessoais não mudam.")
+                            text: I18n.t("Os atalhos e dados pessoais não mudam.")
                             maximumLineCount: 2
                         }
                         Btn {

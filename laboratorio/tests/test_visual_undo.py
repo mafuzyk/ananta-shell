@@ -17,8 +17,6 @@ class VisualUndo(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root=Path(tmp.name)
         self.enterContext(patch.dict(os.environ, {"XDG_STATE_HOME":str(self.root/"state")}))
-        for fn in ("read_state", "save_state"):
-            self.enterContext(patch.object(profiles.jay_config,fn,side_effect=AssertionError("native operation")))
         self.current=profiles.shell_json_path()
         self.current.parent.mkdir(parents=True,mode=0o700)
         self.current.write_text(json.dumps({"version":1, "barEdge":"top", "language":"en", "barHeight":40}))
@@ -34,50 +32,81 @@ class VisualUndo(unittest.TestCase):
         export=self.work("export",name="Visual",includeAssets=False,path="")
         self.assertTrue(export["ok"])
         preview=self.work("inspect")
-        self.assertTrue(preview["hasJay"])
+        self.assertTrue(preview["ok"])
+        self.assertFalse(preview["hasJay"])
+        self.assertTrue(any("Ajustes do Jay" in w and "ignorados" in w
+                            for w in preview["warnings"]))
         applied=self.work("apply",planToken=preview["planToken"])
+        self.assertTrue(applied["ok"])
+        self.assertFalse(applied["appliedJay"])
         self.assertTrue(applied["canUndo"])
         self.assertFalse(applied["undoRequiresJay"])
         self.assertFalse(self.work("list")["undoRequiresJay"])
         self.assertFalse(self.work("inspect")["undoRequiresJay"])
-        self.assertEqual(json.loads(self.current.read_bytes())["barEdge"],"left")
+        state=json.loads(self.current.read_bytes())
+        self.assertEqual((state["barHeight"],state["barEdge"]),(56,"left"))
         restored=self.work("undo")
+        self.assertTrue(restored["ok"])
+        self.assertFalse(restored["jayRestored"])
         self.assertFalse(restored["canUndo"])
         self.assertFalse(profiles.undo_path().exists())
         state=json.loads(self.current.read_bytes())
         self.assertEqual((state["barHeight"],state["barEdge"],state["language"]), (40,"top","en"))
+        self.assertNotIn("jay", state)
 
-    def test_mixed_undo_appearing_after_preview_never_half_applies(self):
+    def test_legacy_jay_in_undo_journal_is_ignored_without_half_applying(self):
         preview=self.work("inspect")
+        self.assertTrue(preview["ok"])
         journal=profiles.undo_path()
         journal.write_text(json.dumps({
             "version":2, "shell":{"barHeight":{"before":{"present":True,"value":60},"after":40}},
             "jay":{"connector":"VO-Lab","fields":{"theme_border_width":{"before":3,"after":9}}},
         }))
-        before=self.current.read_bytes(),journal.read_bytes()
-        self.assertTrue(self.work("list")["undoRequiresJay"])
-        self.assertTrue(self.work("inspect")["undoRequiresJay"])
-        for action in ("apply", "undo"):
-            with self.assertRaisesRegex(profiles.ProfileError,"Jay"):
-                self.work(action,planToken=preview["planToken"])
-            self.assertEqual((self.current.read_bytes(),journal.read_bytes()),before)
+        self.assertFalse(self.work("list")["undoRequiresJay"])
+        self.assertFalse(self.work("inspect")["undoRequiresJay"])
+        restored=self.work("undo")
+        self.assertTrue(restored["ok"])
+        self.assertFalse(restored["jayRestored"])
+        self.assertFalse(restored["canUndo"])
+        self.assertFalse(journal.exists())
+        state=json.loads(self.current.read_bytes())
+        self.assertEqual(state["barHeight"],60)
+        self.assertNotIn("jay", state)
 
-    def test_refuses_truthy_permission_and_native_changes(self):
+    def test_refuses_truthy_permission_and_ignores_removed_jay_flags(self):
         before=self.current.read_bytes()
         for op in ("export", "inspect", "apply", "undo"):
             with self.assertRaises(profiles.ProfileError):
                 self.work(op,allowJay="false")
-            if op!="undo":
-                with self.assertRaisesRegex(profiles.ProfileError,"Jay"):
-                    self.work(op,includeJay=True)
         self.assertEqual(self.current.read_bytes(),before)
         self.assertFalse(profiles.undo_path().exists())
 
-    def test_invalid_journal_is_not_replaced_in_editor(self):
+        exported=self.work("export",name="Sem Jay",includeAssets=False,path="",includeJay=True)
+        self.assertTrue(exported["ok"])
+        self.assertNotIn("jay", Path(exported["path"]).read_text())
+        inspected=self.work("inspect",includeJay=True)
+        self.assertTrue(inspected["ok"])
+        self.assertFalse(inspected["hasJay"])
+        applied=self.work("apply",includeJay=True)
+        self.assertTrue(applied["ok"])
+        self.assertFalse(applied["appliedJay"])
+        self.assertTrue(self.work("undo")["ok"])
+        self.assertEqual(json.loads(self.current.read_bytes()), json.loads(before))
+        self.assertFalse(profiles.undo_path().exists())
+
+    def test_invalid_journal_is_replaced_only_by_a_complete_transaction(self):
         journal=profiles.undo_path()
         journal.write_bytes(b"bad")
-        before=self.current.read_bytes()
-        with self.assertRaises(profiles.ProfileError):
-            self.work("apply")
-        self.assertEqual(journal.read_bytes(),b"bad")
-        self.assertEqual(self.current.read_bytes(),before)
+        result=self.work("apply")
+        self.assertTrue(result["ok"])
+        record=json.loads(journal.read_bytes())
+        self.assertEqual(record["version"],2)
+        self.assertEqual(record["jay"],{})
+        self.assertEqual(json.loads(self.current.read_bytes())["barHeight"],56)
+        self.assertTrue(self.work("undo")["ok"])
+        self.assertEqual(json.loads(self.current.read_bytes())["barHeight"],40)
+        self.assertFalse(journal.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

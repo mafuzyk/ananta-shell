@@ -336,17 +336,19 @@ class SessionTests(HolderCase):
         finally:
             session._close([row[0] for row in rows])
 
-    def test_jay_endpoint_uses_the_selected_compositor(self):
-        env={"MAFU_JAY":"/usr/bin/jay","JAY_SHELL_SESSION":"1","XDG_RUNTIME_DIR":str(self.path.parent)}
-        def pin(env):
-            self.assertEqual(env["ANANTA_COMPOSITOR_EXE"],"/usr/bin/jay")
-            return "1234:2:8"
-        with patch("session_identity.identify",return_value={"identityValid":True,"role":"managed","backend":"jay"}), \
-             patch("session_identity.display_pin",side_effect=pin):
-            socket_path, pid = session.endpoint(env)
-            self.assertEqual(socket_path.parent,self.path.parent)
-            self.assertEqual(pid,1234)
-        self.assertNotIn("ANANTA_COMPOSITOR_EXE",env)
+    def test_jay_endpoint_is_rejected_fail_closed(self):
+        for env in (
+            {"MAFU_JAY":"/usr/bin/jay","JAY_SHELL_SESSION":"1",
+             "XDG_RUNTIME_DIR":str(self.path.parent)},
+            {"ANANTA_SESSION_BACKEND":"jay","ANANTA_SESSION_ROLE":"managed",
+             "XDG_RUNTIME_DIR":str(self.path.parent)},
+        ):
+            with self.subTest(env=env), \
+                    patch("session_identity.display_pin",
+                          side_effect=AssertionError("must not pin Jay")) as pin:
+                self.assertIsNone(session.endpoint(env))
+                self.assertNotIn("ANANTA_COMPOSITOR_EXE", env)
+            pin.assert_not_called()
 
     def test_invalid_or_nested_context_does_not_share_a_session(self):
         with patch("session_identity.identify",return_value={"identityValid":False}):

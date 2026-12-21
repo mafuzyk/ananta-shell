@@ -11,16 +11,15 @@ import binaries
 import dependencies
 from installer_i18n import tr
 
-# Each row has the same order as the screen. Jay is a second compositor, opt in.
+# Each row has the same order as the screen.
 FEATURES = {
     "base": ("Ananta e Hyprland", "Quickshell, Qt, portais XDG, bloqueio e serviços da sessão."),
     "media": ("Música e vídeo", "Som, visualizador e papéis de parede animados."),
     "capture": ("Captura e gravação", "Recorte congelado, anotações e gravação de tela."),
     "display": ("Telas e histórico", "Brilho, luz noturna e histórico da área de transferência."),
     "desktop": ("Integrações", "Cores do fundo, carteira, Polkit, QR, rede, bateria e Bluetooth."),
-    "jay": ("Prévia com Jay (legado)", "Suporte descontinuado em remoção; o Hyprland é o ambiente principal."),
 }
-DEFAULT = frozenset(FEATURES) - {"jay"}
+DEFAULT = frozenset(FEATURES)
 
 # Native package names, not executable names. Libraries are often split differently.
 BUNDLES = {
@@ -31,7 +30,6 @@ BUNDLES = {
         "grim wf-recorder wl-clipboard-rs imagemagick cairo",
         "ddcutil brightnessctl clang glibc-devel pkgconf wayland-devel wayland-protocols-devel wl-clipboard-rs",
         "matugen qrencode curl networkmanager bluez upower polkit python-pygobject kf6-kwallet kwallet-pam polkit-kde-agent",
-        "jay libpng-devel clang glibc-devel pkgconf wayland-devel wayland-protocols-devel",
     ),
     "arch": (
         "python quickshell hyprland hyprlock git systemd dbus qt6-declarative qt6-wayland qt6-svg qt6-imageformats xdg-utils "
@@ -40,7 +38,6 @@ BUNDLES = {
         "grim wf-recorder wl-clipboard imagemagick cairo",
         "ddcutil brightnessctl gcc pkgconf wayland wayland-protocols wl-clipboard",
         "matugen qrencode curl networkmanager bluez upower polkit python-gobject kwallet kwallet-pam polkit-kde-agent",
-        "jay libpng gcc pkgconf wayland wayland-protocols",
     ),
     "fedora": (
         "python3 quickshell hyprland hyprlock git systemd dbus-daemon qt6-qtdeclarative qt6-qtwayland qt6-qtsvg qt6-qtimageformats xdg-utils "
@@ -50,7 +47,6 @@ BUNDLES = {
         "ddcutil brightnessctl gcc glibc-devel pkgconf-pkg-config wayland-devel wayland-protocols-devel wl-clipboard",
         "matugen qrencode curl NetworkManager bluez upower polkit python3-gobject "
         "xdg-desktop-portal-hyprland kf6-kwallet pam-kwallet polkit-kde",
-        "jay libpng-devel gcc glibc-devel pkgconf-pkg-config wayland-devel wayland-protocols-devel",
     ),
     "ubuntu": (
         "python3 quickshell hyprland hyprlock git systemd dbus-daemon dbus-user-session libpam-systemd qt6-wayland "
@@ -63,7 +59,6 @@ BUNDLES = {
         "ddcutil brightnessctl gcc libc6-dev pkgconf libwayland-bin libwayland-dev wayland-protocols wl-clipboard",
         "matugen qrencode curl network-manager bluez upower polkitd python3-gi "
         "xdg-desktop-portal-hyprland polkit-kde-agent-1 libpam-kwallet5",
-        "jay libpng-dev gcc libc6-dev pkgconf libwayland-bin libwayland-dev wayland-protocols",
     ),
     "nixos": (
         "python3 quickshell hyprland hyprlock git systemd dbus qt6.qtdeclarative qt6.qtwayland qt6.qtsvg qt6.qtimageformats xdg-utils "
@@ -73,7 +68,6 @@ BUNDLES = {
         "ddcutil brightnessctl gcc pkg-config wayland wayland.dev wayland-protocols wl-clipboard",
         "matugen qrencode curl networkmanager bluez upower polkit "
         "kdePackages.kwallet kdePackages.kwallet-pam kdePackages.polkit-kde-agent-1",
-        "jay libpng.dev gcc pkg-config wayland wayland.dev wayland-protocols",
     ),
 }
 MANAGERS = {
@@ -85,11 +79,10 @@ MANAGERS = {
 }
 # Only check catalog gaps offline, so opening the installer never refreshes repositories.
 GAPS = {
-    "ubuntu": {"quickshell", "matugen", "jay", "xdg-desktop-portal-hyprland", "libpam-kwallet5"},
-    "fedora": {"hyprland", "hyprlock", "jay", "xdg-desktop-portal-hyprland"},
-    "arch": {"jay"},
+    "ubuntu": {"quickshell", "matugen", "xdg-desktop-portal-hyprland", "libpam-kwallet5"},
+    "fedora": {"hyprland", "hyprlock", "xdg-desktop-portal-hyprland"},
 }
-PROVIDERS = {"quickshell": "qs", "hyprland": "Hyprland", "hyprlock": "hyprlock", "jay": "jay",
+PROVIDERS = {"quickshell": "qs", "hyprland": "Hyprland", "hyprlock": "hyprlock",
              "matugen": "matugen", "ffmpeg-free": "ffmpeg", "curl": "curl"}
 DISTRO_ALIASES = {"endeavouros": "arch", "cachyos": "arch", "manjaro": "arch", "garuda": "arch",
                   "aeryn": "aerynos"}
@@ -161,8 +154,6 @@ def _extra_candidates(os_id):
 def _programs():
     report = dependencies.check()
     present = {r["id"] for r in report["requirements"] if r["status"] == "ok"}
-    if binaries.resolve_jay():
-        present.add("jay")
     return present
 
 
@@ -197,7 +188,7 @@ class Inventory:
         unknown = [p for p in wanted if p in self.unavailable]
         needed = [p for p in wanted if p not in self.present and p not in self.unavailable]
         manager = MANAGERS.get(self.os_id, ("", "", ()))[1].split()
-        blockers = [p for p in unknown if p in self.packages({"base", "jay"})]
+        blockers = [p for p in unknown if p in self.packages({"base"})]
         if not manager:
             needed = []
         command = manager + needed if needed else []
@@ -239,7 +230,6 @@ _OPTIONAL_RUNTIME = {
     "capture": ("magick", "grim", "wl-copy", "wf-recorder"),
     "display": ("ddcutil", "brightnessctl"),
     "desktop": ("matugen", "qrencode", "curl"),
-    "jay": ("cc", "pkg-config", "wayland-scanner"),
 }
 
 
@@ -247,8 +237,6 @@ def verify_runtime(groups):
     groups = set(groups)
     report = dependencies.check()
     missing = set(report["missingEssential"])
-    if "jay" in groups:
-        missing.update(dependencies.check("jay")["missingEssential"])
     if missing:
         raise InstallError(tr("Ainda falta {tools}. Consulte o diagnóstico.").format(tools=", ".join(sorted(missing))))
     statuses = {item["id"]: item["status"] for item in report["requirements"]}

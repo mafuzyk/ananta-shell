@@ -22,7 +22,7 @@ Item {
     readonly property bool fromSnapshot: hyprland && !sample
     readonly property bool live: viewing && tools.host.session && !!tools.host.compositor?.canUseJay && !tools.recording && !!output
     readonly property bool canCreate: live && !hyprland && helper.startsWith("/")
-    readonly property bool busy: create.running
+    readonly property bool busy: false
     property string issue: ""
     property var snapshot: []
     property int revision: 0
@@ -166,68 +166,17 @@ Item {
         if (!live) {
             snapshot=[]
             issue=""
-            tick.stop()
-            if (reader.running) reader.running=false
-            if (create.running) create.running=false
-        } else tick.restart()
+        }
     }
     function activate(name:string):void {
-        if (hyprland) return
-        if (!viewing || busy || tools.recording || !name) return
+        if (hyprland || !viewing || busy || tools.recording || !name) return
         issue=""
         if (!live) {issue=I18n.t("Abra a sessão do Jay para trocar de espaço.");return}
-        const w=spaces.find(s=>s.name===name)
-        if (w) {
-            remember(name)
-            w.activate()
-            tools.dismiss()
-            return
-        }
-        if (!canCreate || !/^(?:[1-9]|10)$/.test(name)) {
-            issue=I18n.t("Criação de espaços indisponível nesta sessão.")
-            return
-        }
-        remember(name)
-        create.command=[helper,"--output",output,"--space",name]
-        create.running=true
     }
     onLiveChanged:refresh()
     onSpacesChanged:refresh()
     onOutputChanged:{ snapshot=[];forget();refresh() }
     Component.onCompleted:refresh()
-    Timer {
-        id:tick;interval:55
-        onTriggered:{
-            if (!map.live) return
-            if (reader.running) {restart();return}
-            reader.job=map.revision
-            reader.command=[(Quickshell.env("ANANTA_PYTHON") || "python3"),"-B",Quickshell.shellPath("workspace_tree.py"),map.output]
-            reader.running=true
-        }
-    }
-    Process {
-        id:reader
-        property int job:0
-        stdout:StdioCollector {id:tree;waitForEnd:true}
-        onExited:(code,status)=>{
-            if (!map.live || map.revision!==job) return
-            let items=[]
-            try { if (!code && !status) items=JSON.parse(tree.text) } catch (_) {}
-            map.snapshot=Array.isArray(items)?items:[]
-        }
-    }
-    Process {
-        id:create
-        stdout:StdioCollector {id:result;waitForEnd:true}
-        onExited:(code,status)=>{
-            if (!map.live) return
-            let reply={}
-            try {reply=JSON.parse(result.text)}catch(_){}
-            if (!code && !status && reply.ok) {map.tools.dismiss();return}
-            map.issue=reply.reason==="other-output" ? I18n.t("Esse espaço está em outro monitor.") :
-                I18n.t("Não consegui abrir esse espaço no Jay.")
-        }
-    }
     Loader {
         id:shots
         active:map.live && map.deck.length>0

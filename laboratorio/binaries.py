@@ -110,11 +110,6 @@ def resolve(
     return None
 
 
-def resolve_jay() -> str | None:
-    """Also accept the Jay binary pinned by the dedicated Ananta login."""
-    return resolve("jay", (*DEFAULT_ROOTS, "/usr/local/lib/ananta-jay/current/bin"))
-
-
 def trusted_path(
     roots: Iterable[str | Path] = DEFAULT_ROOTS,
     *,

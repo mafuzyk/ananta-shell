@@ -15,7 +15,6 @@ from unittest.mock import patch, Mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import installer as ui
 import install_packages as pkgs
-import window_preview
 
 
 def inventory(os_id="aerynos", present=(), blocked=()):
@@ -31,7 +30,7 @@ class InstallTests(unittest.TestCase):
             self.assertEqual(len(full["packages"]), len(set(full["packages"])))
             self.assertIn("quickshell", full["packages"])
             self.assertIn("hyprlock", full["packages"])
-            self.assertIn("jay", full["packages"])
+            self.assertNotIn("jay", full["packages"])
             self.assertNotIn("jay", inv.plan(pkgs.DEFAULT)["packages"])
             self.assertNotIn("wf-recorder", inv.plan(())["packages"])
             self.assertEqual(inv.plan((";touch x",))["packages"], inv.plan(())["packages"])
@@ -71,7 +70,7 @@ class InstallTests(unittest.TestCase):
         for distro, packages in expected.items():
             with self.subTest(distro=distro):
                 rows = pkgs.BUNDLES[distro]
-                self.assertEqual(len(rows), 6)
+                self.assertEqual(len(rows), 5)
                 for row in rows:
                     names = row.split()
                     self.assertEqual(len(names), len(set(names)), names)
@@ -82,11 +81,10 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(
             pkgs.GAPS,
             {
-                "ubuntu": {"quickshell", "matugen", "jay",
+                "ubuntu": {"quickshell", "matugen",
                            "xdg-desktop-portal-hyprland", "libpam-kwallet5"},
-                "fedora": {"hyprland", "hyprlock", "jay",
+                "fedora": {"hyprland", "hyprlock",
                            "xdg-desktop-portal-hyprland"},
-                "arch": {"jay"},
             },
         )
 
@@ -105,7 +103,7 @@ class InstallTests(unittest.TestCase):
         with patch.object(pkgs.subprocess, "run") as run, self.assertRaises(pkgs.InstallError):
             pkgs.run_packages(p)
         run.assert_not_called()
-        inv = inventory("fedora", blocked=["hyprland", "hyprlock", "jay"])
+        inv = inventory("fedora", blocked=["hyprland", "hyprlock"])
         self.assertEqual(inv.plan(pkgs.DEFAULT)["blockers"], ["hyprland", "hyprlock"])
 
     def test_discovery_is_read_only(self):
@@ -141,69 +139,23 @@ class InstallTests(unittest.TestCase):
         }
         hypr = {"missingEssential": [],
                 "requirements": [{"id": rid, "status": status} for rid, status in statuses.items()]}
-        jay = {"missingEssential": [], "requirements": hypr["requirements"]}
-
-        def check(backend="hyprland"):
-            return jay if backend == "jay" else hypr
-
-        with patch.object(pkgs.dependencies, "check", side_effect=check) as check_mock:
-            warnings = pkgs.verify_runtime({"base", "media", "capture", "display", "desktop", "jay"})
-            self.assertEqual(warnings, ["ffprobe", "magick", "ddcutil", "qrencode", "pkg-config"])
+        with patch.object(pkgs.dependencies, "check", return_value=hypr) as check_mock:
+            warnings = pkgs.verify_runtime({"base", "media", "capture", "display", "desktop"})
+            self.assertEqual(warnings, ["ffprobe", "magick", "ddcutil", "qrencode"])
             self.assertEqual(pkgs.verify_runtime({"base"}), [])
             self.assertEqual(pkgs.verify_runtime({"media", "display"}), ["ffprobe", "ddcutil"])
-            check_mock.assert_any_call()
-            check_mock.assert_any_call("jay")
+            check_mock.assert_called_with()
 
     def test_verify_runtime_raises_only_for_missing_essentials(self):
         hypr = {"missingEssential": [], "requirements": [{"id": "magick", "status": "missing"}]}
-        jay = {"missingEssential": ["jay"], "requirements": []}
-
-        def check(backend="hyprland"):
-            return jay if backend == "jay" else hypr
-
-        with patch.object(pkgs.dependencies, "check", side_effect=check):
+        with patch.object(pkgs.dependencies, "check", return_value=hypr):
             self.assertEqual(pkgs.verify_runtime({"capture"}), ["magick"])
-            with self.assertRaises(pkgs.InstallError) as caught:
-                pkgs.verify_runtime({"base", "jay"})
-        self.assertIn("jay", str(caught.exception))
         missing_hypr = {"missingEssential": ["qs"],
                         "requirements": [{"id": "magick", "status": "missing"}]}
         with patch.object(pkgs.dependencies, "check", return_value=missing_hypr):
             with self.assertRaises(pkgs.InstallError) as caught:
                 pkgs.verify_runtime({"base", "capture"})
         self.assertIn("qs", str(caught.exception))
-
-    def test_window_preview_build_uses_trusted_path(self):
-        protocols = Path("/tmp/protocols")
-        for trusted, expected in (("/nix/store/trusted/bin:/run/current-system/sw/bin",
-                                   "/nix/store/trusted/bin:/run/current-system/sw/bin"),
-                                  ("", "/usr/bin:/bin")):
-            with self.subTest(trusted=trusted), \
-                 tempfile.TemporaryDirectory(prefix="mafu-", dir="/tmp") as tmp:
-                runtime = Path(tmp).resolve()
-                calls = []
-
-                def fake_run(args, **kwargs):
-                    calls.append((args, kwargs))
-                    stdout = ""
-                    if args[0] == "pkg-config" and "--variable=pkgdatadir" in args:
-                        stdout = str(protocols) + "\n"
-                    elif args[0] == "pkg-config":
-                        stdout = "-I/usr/include\n"
-                    elif args[0] == "cc":
-                        Path(args[args.index("-o") + 1]).write_text("#!/bin/sh\n", encoding="utf-8")
-                    return subprocess.CompletedProcess(args, 0, stdout=stdout, stderr="")
-
-                with patch.object(window_preview.binaries, "trusted_path", return_value=trusted) as trusted_path, \
-                     patch.object(window_preview.subprocess, "run", side_effect=fake_run):
-                    binary = window_preview.build(runtime)
-                trusted_path.assert_called_once_with()
-                self.assertTrue(binary.is_file())
-                self.assertTrue(calls)
-                for args, kwargs in calls:
-                    self.assertEqual(kwargs["env"]["PATH"], expected, args[0])
-                    self.assertEqual(kwargs["env"]["LC_ALL"], "C")
-                    self.assertEqual(kwargs["env"]["TMPDIR"], str(runtime / "jay-miniaturas"))
 
     def test_package_failure_prevents_local_pin(self):
         with patch.object(pkgs.binaries, "resolve", side_effect=lambda name: "/usr/bin/" + name), \
@@ -224,9 +176,9 @@ class InstallTests(unittest.TestCase):
             self.assertEqual(json.loads(buf.getvalue())["distribution"], "aerynOS")
             buf = io.StringIO()
             with redirect_stdout(buf):
-                self.assertEqual(ui.main(["instalar", "--nix", "--com-jay"]), 0)
+                self.assertEqual(ui.main(["instalar", "--nix"]), 0)
             self.assertIn("environment.systemPackages", buf.getvalue())
-            self.assertIn("    jay\n", buf.getvalue())
+            self.assertNotIn("    jay\n", buf.getvalue())
             run.assert_not_called()
             save.assert_not_called()
 
@@ -312,42 +264,46 @@ class InstallerLanguageTests(unittest.TestCase):
                 self.assertIn("Recursos selecionados", self.output("--idioma=pt-BR", "--plan"))
                 self.assertIn(expected, self.output("--lang=auto", "--plan"))
 
-    def test_jay_option_is_deprecated_and_excluded_from_default(self):
-        self.assertNotIn("jay", pkgs.DEFAULT)
-        title, detail = pkgs.FEATURES["jay"]
-        self.assertIn("legado", title)
-        self.assertIn("descontinuado", detail)
-        self.assertEqual(ui.i18n.EN[title], "Jay preview (legacy)")
-        self.assertEqual(
-            ui.i18n.EN[detail],
-            "Deprecated and scheduled for removal; Hyprland is the supported desktop.",
-        )
-        with patch.object(pkgs, "run_packages") as run, patch.object(ui.user_install, "install") as save:
-            for output in ("--json", "--nix"):
-                en_out, en_err = io.StringIO(), io.StringIO()
-                pt_out, pt_err = io.StringIO(), io.StringIO()
-                with redirect_stdout(en_out), redirect_stderr(en_err):
-                    self.assertEqual(ui.main(["instalar", "--lang=en", "--minimal", "--with-jay", output]), 0)
-                with redirect_stdout(pt_out), redirect_stderr(pt_err):
-                    self.assertEqual(ui.main(["instalar", "--idioma", "pt", "--minimo", "--com-jay", output]), 0)
-                self.assertEqual(en_out.getvalue(), pt_out.getvalue())
-                self.assertIn("Warning: Jay support is deprecated", en_err.getvalue())
-                self.assertIn("Aviso: o suporte ao Jay está descontinuado", pt_err.getvalue())
-                self.assertNotIn("Jay support is deprecated", en_out.getvalue())
-                self.assertNotIn("suporte ao Jay está descontinuado", pt_out.getvalue())
-                if output == "--json":
-                    self.assertEqual(json.loads(en_out.getvalue())["features"], ["base", "jay"])
+    def test_five_features_and_two_shortcut_summary_without_jay(self):
+        self.assertEqual(len(pkgs.FEATURES), 5)
+        self.assertNotIn("jay", pkgs.FEATURES)
+        self.assertEqual(pkgs.DEFAULT, frozenset(pkgs.FEATURES))
+        plan = self.inventory.plan(pkgs.DEFAULT)
+        for language, expected in (
+            ("pt", "dois atalhos no menu de aplicativos"),
+            ("en", "two application menu shortcuts"),
+        ):
+            with self.subTest(language=language), patch.object(ui.i18n, "language", language):
+                text = " ".join(value for value, _ in ui.summary(plan, "Instalar"))
+                self.assertIn(expected, text)
+                self.assertNotIn("Jay", text)
+        with patch.object(pkgs.Inventory, "scan") as scan, \
+                patch.object(pkgs, "run_packages") as run, \
+                patch.object(ui.user_install, "install") as save:
+            for flag in ("--with-jay", "--com-jay"):
+                for language, expected in (
+                    ("pt", "Argumentos não reconhecidos"),
+                    ("en", "unrecognized arguments"),
+                ):
+                    for output in ("--json", "--nix"):
+                        err = io.StringIO()
+                        with self.subTest(flag=flag, language=language, output=output), \
+                                self.assertRaises(SystemExit) as result, redirect_stderr(err):
+                            ui.main(["instalar", "--lang", language, flag, output])
+                        self.assertEqual(result.exception.code, 2)
+                        self.assertIn(expected, err.getvalue())
+            scan.assert_not_called()
             run.assert_not_called()
             save.assert_not_called()
 
     def test_aliases_keep_json_commands_and_nix_output_identical(self):
         with patch.object(pkgs, "run_packages") as run, patch.object(ui.user_install, "install") as save:
             for output in ("--json", "--nix"):
-                en = self.output("--lang=en", "--minimal", "--with-jay", "--no-color", output)
-                pt = self.output("--idioma", "pt", "--minimo", "--com-jay", "--sem-cor", output)
+                en = self.output("--lang=en", "--minimal", "--no-color", output)
+                pt = self.output("--idioma", "pt", "--minimo", "--sem-cor", output)
                 self.assertEqual(en, pt)
                 if output == "--json":
-                    self.assertEqual(json.loads(en)["features"], ["base", "jay"])
+                    self.assertEqual(json.loads(en)["features"], ["base"])
             run.assert_not_called()
             save.assert_not_called()
 
@@ -370,13 +326,13 @@ class InstallerLanguageTests(unittest.TestCase):
     def test_english_commands_match_portuguese_aliases(self):
         with patch.object(pkgs, "run_packages") as run, patch.object(ui.user_install, "install") as save:
             for output in ("--json", "--nix"):
-                en = self.output("--lang=en", "--minimal", "--with-jay", "--no-color", output,
+                en = self.output("--lang=en", "--minimal", "--no-color", output,
                                  command="install")
-                pt = self.output("--idioma", "pt", "--minimo", "--com-jay", "--sem-cor", output,
+                pt = self.output("--idioma", "pt", "--minimo", "--sem-cor", output,
                                  command="instalar")
                 self.assertEqual(en, pt)
                 if output == "--json":
-                    self.assertEqual(json.loads(en)["features"], ["base", "jay"])
+                    self.assertEqual(json.loads(en)["features"], ["base"])
             self.assertEqual(self.output("--lang=en", "--nix", command="update"),
                              self.output("--idioma", "pt", "--nix", command="atualizar"))
             run.assert_not_called()

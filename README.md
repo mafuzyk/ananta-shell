@@ -21,7 +21,7 @@
 
 </div>
 
-**[0.1.0-beta.1](VERSION)** · Hyprland is the supported desktop. The legacy Jay windowed preview mode is deprecated and scheduled for removal.
+**[0.1.0-beta.1](VERSION)** · Hyprland is the supported desktop.
 
 ## Install
 
@@ -38,12 +38,12 @@ The installer defaults to Brazilian Portuguese on Portuguese-language systems an
 
 Use **↑ ↓** to move, **Space** to toggle a feature and **Enter** to review the plan. Scroll to the end and press **I** to install, or **Esc** to cancel. Only the system package manager needs elevated privileges.
 
-Ananta installs to `~/.local/bin/ananta-hyprland` and adds three application shortcuts. Your current desktop and login settings stay as they are.
+Ananta installs to `~/.local/bin/ananta-hyprland` and adds two application shortcuts. Your current desktop and login settings stay as they are.
 
 <details>
 <summary>Installer preview, distributions and optional packages</summary>
 
-<img src=".github/assets/installer.png" width="860" alt="The terminal installer on aerynOS showing six feature groups and the two packages missing on this machine">
+<img src=".github/assets/installer.png" width="860" alt="The terminal installer on aerynOS showing five feature groups and the two packages missing on this machine">
 
 The installer has package lists for aerynOS, Arch Linux, Fedora and Ubuntu. Availability varies by distribution and enabled repositories. If an essential package is missing from the local catalog, the installer stops before the transaction. On NixOS, run `./install --nix` and apply the generated module first.
 
@@ -55,19 +55,6 @@ The installer has package lists for aerynOS, Arch Linux, Fedora and Ubuntu. Avai
 | `./ananta-hyprland doctor` | Check essential and optional tools without starting a session. |
 
 Quickshell and Qt run the interface. Matugen extracts wallpaper colors. Video wallpapers use Qt Multimedia, FFmpeg and ffprobe. Screenshots use grim, Cairo and wl-copy, plus ImageMagick for JPEG and WebP. Screen recording uses wf-recorder.
-
-</details>
-
-<details>
-<summary>Legacy Jay preview (deprecated)</summary>
-
-Jay support is frozen and scheduled for removal (see phase 3 of the roadmap). For anyone who still has Jay and `dbus-run-session` installed in a Wayland session, the legacy command remains temporarily available:
-
-```sh
-~/.local/bin/ananta-hyprland preview
-```
-
-The window has its own profile and clipboard; closing it discards the settings and screenshots saved inside it. If your compositor catches a shortcut first, use the buttons on the bar. For experimental window thumbnails, run `./open.sh --window --thumbnails` from the checkout; to start a dedicated Jay session, run `./open.sh --session` from a TTY.
 
 </details>
 
@@ -161,21 +148,18 @@ Run `~/.local/bin/ananta-hyprland help` for the full list. Existing Portuguese c
 | `disable` | Turn off autostart. |
 | `update --source DIR` | Install from a local copy of the new code. |
 | `rollback` | Point the launcher at the previous installed version. |
-| `uninstall` | Remove Ananta and keep your profile. First stop the shell, disable autostart and close the editor and preview. |
+| `uninstall` | Remove Ananta and keep your profile. First stop the shell, disable autostart and close the editor. |
 
 <details>
 <summary>Where settings live and how to run the tests</summary>
 
-The Hyprland session stores its settings in `~/.local/state/ananta/daily/shell.json`. The standalone editor and legacy Jay session use `~/.local/state/ananta/editor/` (with automatic one-way migration from the legacy `jay-preview/shell.json`, if present; `jay-preview/config.toml` is kept intact). The exported palette preview lives at `~/.cache/ananta/preview/dashboard.html` and prepared videos at `~/.cache/ananta/wallpapers/`. Ananta respects `XDG_STATE_HOME` and `XDG_CACHE_HOME`.
+The Hyprland session stores its settings in `~/.local/state/ananta/daily/shell.json`. The standalone editor uses `~/.local/state/ananta/editor/` (with automatic one-way migration from the legacy `jay-preview/shell.json`, if present; `jay-preview/config.toml` is kept intact). The exported palette preview lives at `~/.cache/ananta/preview/dashboard.html` and prepared videos at `~/.cache/ananta/wallpapers/`. Ananta respects `XDG_STATE_HOME` and `XDG_CACHE_HOME`.
 
 ```mermaid
 flowchart LR
     H[Hyprland] --> D[Daily session]
-    J[Jay] --> P["Standalone editor (legacy Jay)"]
-    J --> W[Windowed preview]
+    E[Standalone editor] --> B[ananta/editor]
     D --> A[ananta/daily]
-    P --> B[ananta/editor]
-    W --> C[Temporary profile]
 ```
 
 Run the Python and JavaScript tests from the repository root with Python 3.11+ and Node.js installed.
@@ -220,7 +204,7 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
 
 - [x] **Freeze and mark legacy:** stop adding Jay features, mark the Jay preview/session mode as deprecated in docs, and drop `--with-jay` from the recommended installer path. *(completed on `main`)*
 - [x] **Decouple shared code and paths:** make the native compositor editor compositor-agnostic (`CompositorSettings.qml`/`SettingsCompositor.qml` and `SessionContext`) and migrate shared state/cache directories (`~/.local/state/ananta/editor` and `~/.cache/ananta/preview`) to Ananta-owned paths without breaking Hyprland users. *(completed on `main`)*
-- [ ] **Remove Jay-only backend, session and tests:** remove `sessao/ananta-jay`, `laboratorio/adapters/jay/`, `jay.json`, `jay_config.py`, `bindings.py`, `session.py`, Jay-only profile export fields, the `jay` package bundle and Jay-only test harnesses (`validar_jay.py`, `atalhos_jay.py`, etc.).
+- [x] **Remove Jay-only backend, session and tests:** remove `sessao/ananta-jay`, `laboratorio/adapters/jay/`, `jay.json`, `jay_config.py`, `bindings.py`, the Jay modes in `session.py`, Jay-only profile export fields, the `jay` package bundle and Jay-only test harnesses (`validar_jay.py`, `atalhos_jay.py`, etc.). *(completed on `main`)*
 
 ### 4. Theme details
 

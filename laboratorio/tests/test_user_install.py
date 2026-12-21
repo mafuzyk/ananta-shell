@@ -50,7 +50,9 @@ class UserInstallTests(unittest.TestCase):
         self.run_cmd()
         first = self.bin.resolve().parent
         self.assertEqual((first / "LICENSE").read_text(), "LICENSE")
-        self.assertEqual(len(list(self.apps.glob("ananta-*.desktop"))), 3)
+        self.assertEqual(sorted(p.name for p in self.apps.glob("ananta-*.desktop")),
+                         ["ananta-hyprland.desktop", "ananta-personalizar.desktop"])
+        self.assertFalse((self.apps / "ananta-previa.desktop").exists())
         for entry in self.apps.glob("*.desktop"):
             data = entry.read_text()
             self.assertIn(f'Exec="{self.bin}" ', data)
@@ -104,7 +106,7 @@ class UserInstallTests(unittest.TestCase):
             self.run_cmd("remover")
         self.assertTrue((extra / "mine").exists())
         shutil.rmtree(extra)
-        shortcut = self.apps / "ananta-previa.desktop"
+        shortcut = self.apps / "ananta-personalizar.desktop"
         shortcut.write_text("changed")
         with self.assertRaises(Conflict):
             self.run_cmd("remover")
@@ -296,6 +298,43 @@ class UserInstallTests(unittest.TestCase):
         self.assertFalse(
             os.path.lexists(unit.parent / "graphical-session.target.wants" / SYSTEMD_UNIT_NAME)
         )
+
+    def test_configure_session_cleans_only_obsolete_ananta_preview_shortcut(self):
+        self.run_cmd()
+        obsolete = self.apps / "ananta-previa.desktop"
+        obsolete.write_text(
+            "[Desktop Entry]\nType=Application\nName=Ananta preview\n"
+            f'Exec="{self.bin}" previa\nIcon=ananta\n',
+            encoding="utf-8",
+        )
+        ui.configure_session(self.env, template_dirs=())
+        self.assertFalse(obsolete.exists())
+
+        foreign = self.apps / "ananta-previa.desktop"
+        foreign.write_text(
+            "[Desktop Entry]\nType=Application\nName=Foreign tool\n"
+            "Exec=/usr/bin/true\n",
+            encoding="utf-8",
+        )
+        before = foreign.read_bytes()
+        ui.configure_session(self.env, template_dirs=())
+        self.assertTrue(foreign.is_file())
+        self.assertEqual(foreign.read_bytes(), before)
+
+    def test_update_and_remove_clean_obsolete_ananta_preview_shortcut(self):
+        self.run_cmd()
+        obsolete = self.apps / "ananta-previa.desktop"
+        entry = (
+            "[Desktop Entry]\nType=Application\nName=Ananta preview\n"
+            f'Exec="{self.bin}" previa\nIcon=ananta\n'
+        )
+        obsolete.write_text(entry, encoding="utf-8")
+        (self.src / "VERSION").write_text("2")
+        self.run_cmd("atualizar")
+        self.assertFalse(obsolete.exists())
+        obsolete.write_text(entry, encoding="utf-8")
+        self.run_cmd("remover")
+        self.assertFalse(obsolete.exists())
 
     def test_open_editor_locks_current_and_older_versions(self):
         self.run_cmd()
@@ -501,7 +540,7 @@ class LauncherScriptTests(unittest.TestCase):
 
     def test_help_lists_all_canonical_commands_in_both_languages_without_python(self):
         canonical = ("help", "doctor", "install", "update", "rollback", "uninstall", "version",
-                     "settings", "preview", "start", "check", "try", "status", "stop",
+                     "settings", "start", "check", "try", "status", "stop",
                      "enable", "disable", "--brightness", "./install")
         for lang, title in (("C.UTF-8", "Ananta Shell for Hyprland"),
                             ("pt_BR.UTF-8", "Ananta Shell para Hyprland")):
@@ -516,10 +555,13 @@ class LauncherScriptTests(unittest.TestCase):
                     self.assertEqual(result.stdout.splitlines()[0], title)
                     for name in canonical:
                         self.assertIn(name, result.stdout)
+                    for removed in ("preview", "previa", "[legacy]", "[legado]",
+                                    "--com-jay", "--with-jay"):
+                        self.assertNotIn(removed, result.stdout)
                     self.assertNotIn("Python", result.stderr)
 
-    def test_help_marks_preview_as_legacy_and_hides_com_jay_option(self):
-        for lang, marker in (("pt_BR.UTF-8", "[legado]"), ("C.UTF-8", "[legacy]")):
+    def test_help_hides_removed_preview_and_jay_options(self):
+        for lang in ("pt_BR.UTF-8", "C.UTF-8"):
             with self.subTest(lang=lang):
                 result = subprocess.run(
                     ["/usr/bin/env", "-i", "PATH=/usr/bin:/bin", f"LANG={lang}",
@@ -527,11 +569,10 @@ class LauncherScriptTests(unittest.TestCase):
                     capture_output=True, text=True, check=False, timeout=5,
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
-                preview_lines = [line for line in result.stdout.splitlines()
-                                 if line.strip().startswith("preview")]
-                self.assertEqual(len(preview_lines), 1, result.stdout)
-                self.assertIn(marker, preview_lines[0])
-                self.assertNotIn("--com-jay", result.stdout)
+                lower = result.stdout.lower()
+                for removed in ("preview", "prévia", "previa", "[legacy]", "[legado]",
+                                "--com-jay", "--with-jay"):
+                    self.assertNotIn(removed, lower)
 
     def test_launcher_help_honors_language_flags_without_python(self):
         for lang, args, expected in (
@@ -674,9 +715,7 @@ _ubuntu_python_supported() { return 1; }
             (["remover"], "user_install.py", ["remover"]),
             (["versao"], "user_install.py", ["versao"]),
             (["settings"], "session.py", []),
-            (["preview"], "session.py", ["--janela"]),
             (["personalizar"], "session.py", []),
-            (["previa"], "session.py", ["--janela"]),
             (["start"], "daily_session.py", ["servir"]),
             (["start", "--brightness"], "daily_session.py", ["servir", "--brilho"]),
             (["servir", "--brightness"], "daily_session.py", ["servir", "--brilho"]),
@@ -705,8 +744,8 @@ _ubuntu_python_supported() { return 1; }
                 self.assertTrue(script.endswith("/laboratorio/" + script_name), script)
                 self.assertEqual(rest, forwarded)
 
-    def test_editor_preview_commands_reject_extra_arguments(self):
-        for command in ("settings", "preview", "personalizar", "previa"):
+    def test_editor_commands_reject_extra_arguments(self):
+        for command in ("settings", "personalizar"):
             with self.subTest(command=command):
                 code, out = self.launcher([command, "--extra"], python=True)
                 self.assertEqual(code, 2)
@@ -741,10 +780,11 @@ _ubuntu_python_supported() { return 1; }
                 "import sys\nsys.stdout.write(chr(10).join(sys.argv[1:]))\n", encoding="utf-8")
             for args, expected in (
                 ([], []),
-                (["--window", "--thumbnails", "--other", "a b"],
-                 ["--window", "--thumbnails", "--other", "a b"]),
-                (["--session"], ["--session"]),
-                (["--janela", "--miniaturas"], ["--janela", "--miniaturas"]),
+                (["--hyprland", "--other", "a b"], ["--hyprland", "--other", "a b"]),
+                (["--export", "Destino", "--sem-imagens"],
+                 ["--export", "Destino", "--sem-imagens"]),
+                (["--exportar", "Destino", "--arquivo", "a b"],
+                 ["--exportar", "Destino", "--arquivo", "a b"]),
             ):
                 with self.subTest(args=args):
                     result = subprocess.run(

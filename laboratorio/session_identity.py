@@ -10,7 +10,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import socket
 import stat
 import struct
@@ -121,15 +120,16 @@ def can_retry(env):
 def identify(env: dict, *, watch=None) -> dict:
     """Inspect only explicitly declared roles. A foreign environment is inert."""
     legacy = env.get("JAY_SHELL_SESSION") == "1"
-    backend = env.get("ANANTA_SESSION_BACKEND", "jay" if legacy else "none")
+    backend = env.get("ANANTA_SESSION_BACKEND", "none")
     nested = env.get("MAFU_NESTED") == "1"
-    role = env.get("ANANTA_SESSION_ROLE", ("lab" if nested else "managed") if legacy else "editor")
+    role = env.get("ANANTA_SESSION_ROLE", "editor")
+    if legacy or backend == "jay":
+        return _result("unknown-context")
     if role == "editor" or backend == "none":
         return _result("editor")
-    if backend not in ("jay", "hyprland") or role not in ("lab","managed","attached"):
+    if backend != "hyprland" or role not in ("lab","managed","attached"):
         return _result("unknown-context")
-    if (nested != (role == "lab") or (legacy and backend != "jay") or
-            (backend == "jay" and env.get("HYPRLAND_INSTANCE_SIGNATURE")) or
+    if (nested != (role == "lab") or
             env.get("WAYLAND_SOCKET") or env.get("XDG_SESSION_TYPE","wayland") != "wayland"):
         return _result("ambiguous")
     owner = env.get("ANANTA_SESSION_PID","")
@@ -154,15 +154,13 @@ def identify(env: dict, *, watch=None) -> dict:
                     or Path(env.get("XDG_STATE_HOME","")) != root/"state"):
                 return _result("not-private")
         executable = env.get("ANANTA_COMPOSITOR_EXE")
-        if backend == "jay":
-            executable = executable or env.get("MAFU_JAY") or shutil.which("jay",path=env.get("PATH",""))
         if not executable or not Path(executable).is_absolute():
             return _result("no-executable")
         binary = Path(executable).resolve(strict=True)
         if not binary.is_file() or not os.access(binary,os.X_OK):
             return _result("no-executable")
         instance = env.get("HYPRLAND_INSTANCE_SIGNATURE","")
-        if backend == "hyprland" and not re.fullmatch(r"[A-Za-z0-9_+-][A-Za-z0-9_+.-]{0,159}",instance):
+        if not re.fullmatch(r"[A-Za-z0-9_+-][A-Za-z0-9_+.-]{0,159}",instance):
             return _result("no-instance")
         def endpoint(path):
             if watch is not None:
@@ -178,16 +176,15 @@ def identify(env: dict, *, watch=None) -> dict:
             info=(runtime/display).lstat()
             if not recovery_lab(env) or env["ANANTA_LAB_PIN"]!=f"{peer}:{info.st_dev}:{info.st_ino}":
                 return _result("display-replaced")
-        if backend == "hyprland":
-            folder = runtime/"hypr"/instance
-            # Both sockets are used by the native module. Never accept a
-            # legitimate event stream paired with a different request peer.
-            for directory in (folder.parent,folder):
-                info=directory.lstat()
-                if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode & 0o022:
-                    return _result("unsafe-instance")
-            if any(endpoint(folder/name)!=peer for name in (".socket2.sock",".socket.sock")):
-                return _result("wrong-instance")
+        folder = runtime/"hypr"/instance
+        # Both sockets are used by the native module. Never accept a
+        # legitimate event stream paired with a different request peer.
+        for directory in (folder.parent,folder):
+            info=directory.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode & 0o022:
+                return _result("unsafe-instance")
+        if any(endpoint(folder/name)!=peer for name in (".socket2.sock",".socket.sock")):
+            return _result("wrong-instance")
         return _result("",backend,role)
     except (OSError, ValueError, RuntimeError):
         return _result("unverified")

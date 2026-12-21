@@ -5,8 +5,6 @@ import fcntl
 import os
 from pathlib import Path
 import runpy
-import shutil
-import stat
 import subprocess
 import sys
 import tempfile
@@ -15,15 +13,13 @@ import time
 
 HERE=Path(__file__).resolve()
 LAB=HERE.parent/"laboratorio"
-MODES={"icons":(224,48),"updates":(224,48),"editor":(640,128),"jay":(960,128),"hyprland":(288,48),"hyprland-real":(1024,128),"hyprland-daily":(896,128),"hyprland-delta":(832,128),"hyprland-video":(768,112),"contrato":(256,48),"interface":(224,48),"mesa":(144,48),"busca":(224,48),"widgets":(224,48)}
+MODES={"icons":(224,48),"updates":(224,48),"hyprland":(288,48),"hyprland-real":(1024,128),"hyprland-daily":(896,128),"hyprland-delta":(832,128),"hyprland-video":(768,112),"contrato":(256,48),"interface":(224,48),"mesa":(144,48),"busca":(224,48),"widgets":(224,48)}
 MODES["lancador"]=(224,48)
 MODES["gravacao"]=(160,48)
 MODES["wallpaper"]=(224,48)
 MODES["clipboard"]=(224,48)
 UI=("icons","updates","interface","mesa","busca","lancador","widgets","gravacao","wallpaper","clipboard")
 MODES["hyprland-ux"]=(768,128)
-MODES["jay-tray"]=(512,96)
-JAY={"jay":"--atalhos","editor":"--editor","jay-tray":"--bandeja"}
 STOCK=("hyprland-real","hyprland-daily","hyprland-delta","hyprland-video","hyprland-ux")
 PY="/usr/bin/python3"
 
@@ -49,8 +45,7 @@ def safety(reserve=0):
 def commands(mode):
     if mode=="contrato":
         yield [PY,"-B","-m","unittest","test_session_identity","test_hyprland_lab","test_hyprland_settings","test_hyprland_fields","test_keyboard_state","test_hyprland_workspace","test_hyprland_focus","test_hyprland_services","test_visual_undo","test_shell_profile",
-               "test_jay_config","test_session","test_bindings","test_validar_jay","test_login",
-               "test_ui_release","test_rolling","test_utilities","test_capture_edit","test_clipboard","test_clip_session","test_calendar_events","test_screen_record","test_launcher_files","test_session_sound","test_power_actions","test_screenshot_formats","test_palette_export","test_share_code","test_updates","test_shell_update","test_icon_themes","test_forge_activity","test_local_video",
+               "test_session","test_readme_contract","test_utilities","test_capture_edit","test_clipboard","test_clip_session","test_calendar_events","test_screen_record","test_launcher_files","test_session_sound","test_power_actions","test_screenshot_formats","test_palette_export","test_share_code","test_updates","test_shell_update","test_icon_themes","test_forge_activity","test_local_video",
                "test_screenshot_freeze","test_daily_session","test_daily_install","test_display_light","test_binaries","test_hypr_guest_binaries","test_portable_fixture",
                "test_end4_presets","test_gallery","test_dependencies","test_user_install","test_session_services","test_installer","test_installer_terminal","test_export_preview","test_ananta_state","test_kde_theme_sync","test_default_apps"]
         yield ["/usr/bin/node","--jitless","--max-old-space-size=48","--test","--test-concurrency=1",
@@ -79,9 +74,6 @@ def commands(mode):
         yield [PY,"-B","tests/validar_provedores.py"]
         yield [PY,"-B","tests/validar_areas.py"]
         yield [PY,"-B","tests/validar_janelas.py"]
-        yield [PY,"-B","tests/validar_continuidade.py"]
-    else:
-        yield [PY,"-u","-B","tests/validar_jay.py",JAY[mode],"--limite","90"]
 
 
 def run_pure():
@@ -106,7 +98,7 @@ def group_memory(group):
     return " ".join(f"{app}={size}" for size,app in sorted(sizes,reverse=True)[:4])
 
 
-def worker(mode,jay,render,shots):
+def worker(mode,render,shots):
     cap,tasks=MODES[mode]
     group=Path("/sys/fs/cgroup")/Path("/proc/self/cgroup").read_text().strip().split("::",1)[1].lstrip("/")
     quota,period=map(int,(group/"cpu.max").read_text().split())
@@ -115,17 +107,6 @@ def worker(mode,jay,render,shots):
             or int((group/"memory.swap.max").read_text())!=0
             or int((group/"pids.max").read_text())!=tasks):
         raise SystemExit("Limites de isolamento não confirmados.")
-    if mode in JAY:
-        permitted = [Path(render)] if render else []
-        if sorted(Path("/dev/dri").glob("*")) != permitted or any(
-                Path(p).exists() for p in ("/dev/input","/dev/kfd","/dev/fb0","/dev/tty0")):
-            raise SystemExit("Jay exige /dev privado e somente o render autorizado.")
-        if render:
-            node=Path(render)
-            dev=node.lstat()
-            if (node.resolve()!=node or not stat.S_ISCHR(dev.st_mode) or dev.st_rdev!=os.makedev(226,128)):
-                raise SystemExit("Nó de renderização divergente.")
-            print("[ok] Jay em /dev privado, somente render 226:128.",flush=True)
     low=safety(cap)
     failure=0
     next_usage=cap*7//10
@@ -134,8 +115,6 @@ def worker(mode,jay,render,shots):
                  XDG_STATE_HOME=tmp,XDG_CONFIG_HOME=tmp,TMPDIR=tmp,MAFU_NESTED="1",
                  LC_ALL="C.UTF-8",LANG="C.UTF-8",PYTHONPATH="tests",PYTHONDONTWRITEBYTECODE="1",
                  LP_NUM_THREADS="1",OMP_NUM_THREADS="1",OPENBLAS_NUM_THREADS="1",MAKEFLAGS="-j1")
-        if jay:
-            env["MAFU_JAY"]=jay
         if mode in ("hyprland",*UI):
             env["ANANTA_HYPRLAND_OFFSCREEN"]="1"
             if mode in UI and shots: env["ANANTA_UI_SHOTS"]=shots
@@ -161,7 +140,7 @@ def worker(mode,jay,render,shots):
             try:
                 while child.poll() is None:
                     low=min(low,safety())
-                    if mode in (*JAY,*UI):
+                    if mode in UI:
                         current=int((group/"memory.current").read_text())//1024**2
                         if current>=next_usage:
                             next_usage=current+(12 if mode in UI else 32)
@@ -192,7 +171,6 @@ def worker(mode,jay,render,shots):
 def main():
     parser=argparse.ArgumentParser(description="Ananta: validação privada e sequencial, não instala nem inicia uma sessão pessoal.")
     parser.add_argument("modo",choices=(*MODES,"todos"),help="hyprland usa IPC sintético. Os modos hyprland-* exigem nó de render e monitor privado.")
-    parser.add_argument("--jay",help="binário Jay para o VO-Lab privado")
     parser.add_argument("--render-node",help="opt-in para renderização em monitor virtual. Exemplo: /dev/dri/renderD128")
     parser.add_argument("--capturas",type=Path,help="nova pasta para as capturas do Hyprland privado")
     parser.add_argument("--puro",action="store_true",help="Executa só o contrato sem systemd-run/cgroup.")
@@ -202,26 +180,24 @@ def main():
         parser.error("--puro exige o modo contrato.")
     if args.puro and (args.isolado or args.render_node or args.capturas):
         parser.error("--puro não combina com opções de isolamento.")
-    if args.modo in ("hyprland-delta", "hyprland-daily", "hyprland-video", "hyprland-ux") and (args.render_node!="/dev/dri/renderD128" or args.jay):
+    if args.modo in ("hyprland-delta", "hyprland-daily", "hyprland-video", "hyprland-ux") and args.render_node!="/dev/dri/renderD128":
         parser.error("O diferencial exige apenas --render-node /dev/dri/renderD128.")
     if args.modo in STOCK and not args.render_node:
         parser.error("O ensaio real exige --render-node /dev/dri/renderDNNN.")
-    if args.render_node and args.modo in (*JAY,"todos") and args.render_node!="/dev/dri/renderD128":
-        parser.error("O Jay virtual admite apenas --render-node /dev/dri/renderD128.")
-    if args.render_node and args.modo not in (*JAY,"todos",*STOCK):
+    if args.render_node and args.modo not in ("todos",*STOCK):
         parser.error("Escolha um ensaio com compositor privado.")
     if args.capturas and not ((args.render_node and args.modo in (*STOCK,"todos")) or args.modo in UI):
         parser.error("Capturas disponíveis com --render-node ou no teste de interface.")
     if args.isolado:
         if args.modo not in MODES: parser.error("Escolha um teste por grupo privado.")
-        return worker(args.modo,args.jay,args.render_node,str(args.capturas) if args.capturas else None)
+        return worker(args.modo,args.render_node,str(args.capturas) if args.capturas else None)
     with HERE.open("rb") as lock:
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:raise SystemExit("Já há um teste desta árvore em execução.")
         if args.puro:
             run_pure()
             return
-        modes=("contrato","interface","editor","jay","hyprland") if args.modo=="todos" else (args.modo,)
+        modes=("contrato","interface","hyprland") if args.modo=="todos" else (args.modo,)
         if args.modo=="todos" and args.render_node:
             modes+=("hyprland-real",)
         for mode in modes:
@@ -234,33 +210,21 @@ def main():
                 check_host_usr(("busctl",))
             elif mode == "interface":
                 check_host_usr(("qrencode",))
-            elif mode in ("jay", "jay-tray"):
-                check_host_usr(("qs",))
             if mode in (*STOCK,*UI):
                 if args.capturas and (mode in STOCK or args.modo in UI):
                     dest=args.capturas.absolute()
                     if dest.exists() or not dest.parent.is_dir() or dest.is_relative_to("/tmp"):
                         raise SystemExit("Use uma nova pasta fora de /tmp, com diretório pai existente.")
                     extra+=["--capturas",str(dest)]
-            if mode in JAY:
-                binary=args.jay or os.getenv("MAFU_JAY") or shutil.which("jay")
-                if not binary or not Path(binary).is_file() or not os.access(binary,os.X_OK):
-                    raise SystemExit("Informe --jay /caminho/absoluto/para/jay.")
-                extra=["--jay",str(Path(binary).resolve(strict=True))]
-                if args.render_node: extra.extend(["--render-node",args.render_node])
             for sample in range(3):
                 safety(cap+24)
                 if sample<2:time.sleep(1)
             props=[f"MemoryMax={cap}M","MemorySwapMax=0","CPUQuota=100%",f"TasksMax={tasks}",
                    "LimitCORE=0","RuntimeMaxSec=110","TimeoutStopSec=5","Nice=10","PrivateTmp=yes",
                    "UMask=0077","NoNewPrivileges=yes"]
-            if mode in ("contrato","hyprland",*UI,*JAY):
+            if mode in ("contrato","hyprland",*UI):
                 props.append("PrivateDevices=yes")
-                if mode in JAY and args.render_node:
-                    props.append("BindPaths=/dev/dri/renderD128")
-            # Jay initializes udev even with the headless renderer. Permit
-            # its local netlink family but never an IP or host display fallback.
-            props.append("RestrictAddressFamilies=AF_UNIX AF_NETLINK" if mode in (*JAY,*STOCK)
+            props.append("RestrictAddressFamilies=AF_UNIX AF_NETLINK" if mode in STOCK
                          else "RestrictAddressFamilies=AF_UNIX")
             result=subprocess.run(["/usr/bin/systemd-run","--user","--wait","--quiet","--pipe","--collect",
                 "--unit=ananta-test-"+os.urandom(8).hex(),"--working-directory="+str(LAB),

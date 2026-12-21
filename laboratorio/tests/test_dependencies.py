@@ -22,7 +22,6 @@ import dependencies
 HYPRLAND_ESSENTIAL = (
     "qs", "Hyprland", "busctl", "systemctl", "loginctl", "hyprlock", "systemd-inhibit",
 )
-JAY_ESSENTIAL = ("qs", "dbus-run-session")
 OPTIONAL_BINARIES = (
     "grim", "wl-copy", "magick", "wf-recorder", "ffmpeg", "ffprobe", "pw-play",
     "cc", "pkg-config", "wayland-scanner", "ddcutil", "brightnessctl", "xdg-open",
@@ -87,11 +86,6 @@ class DependenciesTests(unittest.TestCase):
     def install_all_hyprland(self, env=None):
         self.install(HYPRLAND_ESSENTIAL + OPTIONAL_BINARIES)
         return self.check("hyprland", env=env)
-
-    def install_all_jay(self, env=None):
-        self.install(JAY_ESSENTIAL + OPTIONAL_BINARIES)
-        self.make_exec("jay")
-        return self.check("jay", env=env)
 
     def check(self, backend="hyprland", *, env=None, roots=None, trusted_uid=None,
               project_dir=None, data_dirs=None):
@@ -171,46 +165,6 @@ class DependenciesTests(unittest.TestCase):
         report = self.check("hyprland", roots=(str(untrusted),))
         self.assertEqual(self.by_id(report)["magick"]["status"], "missing")
 
-    def test_jay_positive_uses_jay_resolution_and_excludes_hyprland_only_items(self):
-        report = self.install_all_jay()
-        self.assertTrue(report["ok"])
-        items = self.by_id(report)
-        self.assertEqual(items["jay"]["status"], "ok")
-        self.assertIn("instalação do sistema", items["jay"]["detail"])
-        self.assertEqual(items["jay"]["path"], str((self.bin / "jay").resolve()))
-        self.assertEqual(items["libpng"]["status"], "unknown")
-        self.assertNotIn("Hyprland", items)
-        self.assertNotIn("systemd-inhibit", items)
-        self.assertNotIn("systemd-run", items)
-        self.assertFalse(items["busctl"]["essential"])
-        self.assertEqual(items["busctl"]["group"], "energia")
-        self.assertEqual(items["loginctl"]["group"], "energia")
-        self.assertEqual(report["counts"]["missing"], 0)
-
-    def test_jay_explicit_path_private_path_and_path_fallback_follow_session_rules(self):
-        self.install(("qs", "dbus-run-session"))
-        custom = self.make_exec("outro-jay", self.root / "custom")
-        env = dict(self.env, MAFU_JAY=str(custom))
-        report = self.check("jay", env=env)
-        self.assertTrue(report["ok"])
-        self.assertEqual(self.by_id(report)["jay"]["path"], str(custom.resolve()))
-        self.assertIn("MAFU_JAY", self.by_id(report)["jay"]["detail"])
-
-        path_bin = self.root / "path-bin"
-        path_jay = self.make_exec("jay", path_bin)
-        env = dict(self.env, PATH=str(path_bin))
-        report = self.check("jay", env=env)
-        self.assertTrue(report["ok"])
-        self.assertEqual(self.by_id(report)["jay"]["path"], str(path_jay.resolve()))
-        self.assertIn("PATH", self.by_id(report)["jay"]["detail"])
-
-        # A defined but invalid MAFU_JAY does not silently fall back to PATH.
-        env = dict(self.env, MAFU_JAY=str(self.root / "nao-existe"), PATH=str(path_bin))
-        report = self.check("jay", env=env)
-        self.assertFalse(report["ok"])
-        self.assertEqual(report["missingEssential"], ["jay"])
-        self.assertEqual(self.by_id(report)["jay"]["status"], "missing")
-
     def test_hyprland_missing_optional_keeps_ok_and_explains_effects(self):
         self.install(HYPRLAND_ESSENTIAL)
         report = self.check("hyprland")
@@ -237,11 +191,11 @@ class DependenciesTests(unittest.TestCase):
         self.assertEqual(items["desktop-entries"]["status"], "missing")
         self.assertEqual(items["icon-themes"]["status"], "missing")
 
-        (self.project / "workspace.c").unlink()
+        (self.project / "display_gamma.c").unlink()
         report = self.check("hyprland")
         self.assertTrue(report["ok"])
         self.assertEqual(self.by_id(report)["native-sources"]["status"], "missing")
-        self.assertIn("workspace.c", self.by_id(report)["native-sources"]["detail"])
+        self.assertIn("display_gamma.c", self.by_id(report)["native-sources"]["detail"])
 
     def test_missing_essentials_fail_and_bundled_tomlkit_is_checked(self):
         self.install(HYPRLAND_ESSENTIAL)
@@ -273,13 +227,6 @@ class DependenciesTests(unittest.TestCase):
             self.assertEqual(items[rid]["group"], "base")
         self.assertEqual(items["qs"]["status"], "ok")
         self.assertEqual(items["systemd-inhibit"]["status"], "ok")
-
-    def test_jay_missing_essentials_fails_independently_of_hyprland_tools(self):
-        self.install(("qs", "Hyprland", "busctl", "systemctl", "loginctl", "hyprlock", "systemd-inhibit"))
-        report = self.check("jay")
-        self.assertFalse(report["ok"])
-        self.assertEqual(report["missingEssential"], ["jay", "dbus-run-session"])
-        self.assertNotIn("Hyprland", self.by_id(report))
 
     def test_untrusted_roots_and_path_are_rejected_for_system_binaries(self):
         rogue = self.root / "rogue"
@@ -331,9 +278,11 @@ class DependenciesTests(unittest.TestCase):
         for forbidden in ("subprocess", "socket", "urllib", "http"):
             self.assertFalse(hasattr(dependencies, forbidden), forbidden)
 
-    def test_check_rejects_unknown_backend(self):
-        with self.assertRaises(ValueError):
-            self.check("outro")
+    def test_check_rejects_unknown_and_removed_jay_backend(self):
+        self.assertEqual(dependencies.BACKENDS, ("hyprland",))
+        for backend in ("outro", "jay"):
+            with self.subTest(backend=backend), self.assertRaises(ValueError):
+                self.check(backend)
 
     def capture_main(self, argv, report):
         out, err = io.StringIO(), io.StringIO()
@@ -355,14 +304,14 @@ class DependenciesTests(unittest.TestCase):
         self.assertIn("requisitos essenciais presentes", out)
 
     def test_cli_json_backend_and_exit_one_when_essential_missing(self):
-        report = self.install_all_jay()
-        code, out, err, check = self.capture_main(["--backend", "jay", "--json"], report)
+        report = self.install_all_hyprland()
+        code, out, err, check = self.capture_main(["--json"], report)
         self.assertEqual(code, 0)
-        check.assert_called_once_with("jay")
+        check.assert_called_once_with("hyprland")
         self.assertEqual(err, "")
         parsed = json.loads(out)
         self.assertEqual(parsed, report)
-        self.assertEqual(parsed["backend"], "jay")
+        self.assertEqual(parsed["backend"], "hyprland")
         self.assertTrue(parsed["ok"])
 
         broken = {**report, "ok": False, "missingEssential": ["qs"]}
@@ -374,7 +323,7 @@ class DependenciesTests(unittest.TestCase):
         self.assertIn("faltam requisitos essenciais: qs", out)
 
     def test_cli_invalid_arguments_exit_two_without_checking(self):
-        for argv in (["--backend", "outro"], ["--desconhecido"], ["sobra"], ["--backend"]):
+        for argv in (["--backend", "outro"], ["--backend", "jay"], ["--desconhecido"], ["sobra"], ["--backend"]):
             with self.subTest(argv=argv):
                 out, err = io.StringIO(), io.StringIO()
                 with patch.object(dependencies, "check", side_effect=AssertionError("não deveria verificar")), \

@@ -69,8 +69,6 @@ EN = {
     "Integrações": "Integrations",
     "Cores do fundo, carteira, Polkit, QR, rede, bateria e Bluetooth.":
         "Wallpaper colors, wallet, Polkit, QR, network, battery and Bluetooth.",
-    "Prévia com Jay (legado)": "Jay preview (legacy)",
-    "Suporte descontinuado em remoção; o Hyprland é o ambiente principal.": "Deprecated and scheduled for removal; Hyprland is the supported desktop.",
     "1 pacote para baixar": "1 package to download",
     "{n} pacotes para baixar": "{n} packages to download",
     "NixOS usa um módulo de configuração": "NixOS uses a configuration module",
@@ -84,8 +82,8 @@ EN = {
     "Recursos selecionados": "Selected features",
     "Instalar nesta conta": "Install for this account",
     "Atualizar nesta conta": "Update for this account",
-    "Comando em ~/.local/bin/ananta-hyprland e três atalhos no menu de aplicativos.":
-        "The installer sets up ~/.local/bin/ananta-hyprland and three application shortcuts.",
+    "Comando em ~/.local/bin/ananta-hyprland e dois atalhos no menu de aplicativos.":
+        "Command at ~/.local/bin/ananta-hyprland and two application menu shortcuts.",
     "Configura o início automático no Hyprland (use --no-autostart para pular); a sessão atual não muda.":
         "Configures Hyprland autostart (use --no-autostart to skip); your current session is unchanged.",
     "Fora do catálogo local": "Missing from the local package catalog",
@@ -149,7 +147,7 @@ EN = {
         "Stop Ananta with ananta-hyprland stop before uninstalling.",
     "A cópia em {folder} mudou e foi preservada.": "The copy in {folder} has changed and was kept.",
     "Há arquivos adicionais em {folder}. A pasta foi preservada.": "Extra files found in {folder}. The folder was kept.",
-    "Feche a prévia e o editor da Ananta antes de remover.": "Close the Ananta preview and editor before uninstalling.",
+    "Feche o editor da Ananta antes de remover.": "Close the Ananta editor before uninstalling.",
     "Registro de atualização inválido.": "Invalid update record.",
     "O registro mudou após a interrupção. Os arquivos foram preservados.":
         "The installation record changed after the interruption. Your files were kept.",
@@ -198,7 +196,6 @@ EN = {
     "pula a TUI e mantém a confirmação do gerenciador": "skip the menu but keep package manager confirmation",
     "copia só a Ananta e os atalhos, sem instalar pacotes": "install only Ananta and its shortcuts, without system packages",
     "seleciona apenas os componentes básicos": "select only the essentials",
-    "legado (em remoção): seleciona a prévia com Jay": "legacy (deprecated): include the Jay preview",
     "usa o tema monocromático": "use a monochrome theme",
     "PASTA": "DIR",
     "usa PASTA como origem ao instalar ou atualizar": "install or update from DIR",
@@ -206,8 +203,6 @@ EN = {
     "não configura o início automático da sessão Hyprland": "do not configure Hyprland session autostart",
     "--no-autostart não pode ser usada com --repair": "--no-autostart cannot be used with --repair",
     "Escolha en, pt ou auto.": "Choose en, pt or auto.",
-    "Aviso: o suporte ao Jay está descontinuado e será removido em versões futuras.":
-        "Warning: Jay support is deprecated and will be removed in future releases.",
 
     # Safe upgrade and repair of existing autostart setups.
     "atualiza um início automático já configurado para a nova versão":

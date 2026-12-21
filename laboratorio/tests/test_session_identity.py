@@ -18,10 +18,13 @@ class IdentityTests(unittest.TestCase):
         self.root=Path(tmp.name)
         self.rt=self.root/"runtime"
         self.rt.mkdir(mode=0o700)
-        self.env={"MAFU_NESTED":"1", "JAY_SHELL_SESSION":"1",
+        self.env={"MAFU_NESTED":"1", "ANANTA_SESSION_BACKEND":"hyprland",
+                  "ANANTA_SESSION_ROLE":"lab",
+                  "ANANTA_COMPOSITOR_EXE":str(Path(sys.executable).resolve()),
+                  "HYPRLAND_INSTANCE_SIGNATURE":"instance_test",
                   "HOME":str(self.root/"home"), "XDG_STATE_HOME":str(self.root/"state"),
-                  "MAFU_JAY":sys.executable, "XDG_RUNTIME_DIR":str(self.rt),
-                  "WAYLAND_DISPLAY":"wayland-1000"}
+                  "XDG_RUNTIME_DIR":str(self.rt), "WAYLAND_DISPLAY":"wayland-1000",
+                  "XDG_SESSION_TYPE":"wayland"}
 
     def endpoint(self, path):
         server=socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -31,67 +34,101 @@ class IdentityTests(unittest.TestCase):
         server.listen(64)
         return server
 
+    def bind_session(self, instance="instance_test", display="wayland-1000"):
+        display_server=self.endpoint(self.rt/display)
+        folder=self.rt/"hypr"/instance
+        folder.mkdir(parents=True, mode=0o700, exist_ok=True)
+        self.endpoint(folder/".socket2.sock")
+        self.endpoint(folder/".socket.sock")
+        return display_server
+
     def test_editor_or_conflict_never_opens_a_socket(self):
         with patch.object(mod, "_peer", side_effect=AssertionError("unexpected IPC")):
             for fields in ({"ANANTA_SESSION_ROLE":"editor"}, {"WAYLAND_SOCKET":"2"},
                            {"WAYLAND_DISPLAY":str(self.rt/"wayland-1000")},
                            {"WAYLAND_DISPLAY":"wayland-2/../wayland-1000"},
-                           {"HYPRLAND_INSTANCE_SIGNATURE":"other"}, {"HOME":"/tmp"},
-                           {"XDG_SESSION_TYPE":"tty"}, {"ANANTA_SESSION_ROLE":"managed"},
-                           {"ANANTA_SESSION_BACKEND":"hyprland"}, {"MAFU_NESTED":""}):
+                           {"HYPRLAND_INSTANCE_SIGNATURE":""},
+                           {"HYPRLAND_INSTANCE_SIGNATURE":"../instance"},
+                           {"HOME":"/tmp"}, {"XDG_SESSION_TYPE":"tty"},
+                           {"ANANTA_SESSION_ROLE":"managed"},
+                           {"ANANTA_SESSION_BACKEND":"jay"},
+                           {"JAY_SHELL_SESSION":"1"}, {"MAFU_NESTED":""},
+                           {"ANANTA_COMPOSITOR_EXE":""},
+                           {"ANANTA_COMPOSITOR_EXE":"relative/python"}):
                 with self.subTest(fields=fields):
                     self.assertFalse(mod.identify(self.env|fields)["identityValid"])
             self.assertFalse(mod.identify({})["identityValid"])
             self.rt.chmod(0o755)
-            self.assertFalse(mod.identify(self.env)["identityValid"])
+            try:
+                self.assertFalse(mod.identify(self.env)["identityValid"])
+            finally:
+                self.rt.chmod(0o700)
+
+    def test_jay_sessions_are_rejected_fail_closed(self):
+        with patch.object(mod, "_peer", side_effect=AssertionError("unexpected connection")):
+            for fields in ({"JAY_SHELL_SESSION":"1"},
+                           {"ANANTA_SESSION_BACKEND":"jay"},
+                           {"JAY_SHELL_SESSION":"1", "ANANTA_SESSION_ROLE":"managed",
+                            "MAFU_JAY":sys.executable}):
+                with self.subTest(fields=fields):
+                    self.assertEqual(mod.identify(self.env|fields),
+                        dict(version=1,backend="none",role="editor",identityValid=False,
+                             reason="unknown-context"))
+            legacy={"JAY_SHELL_SESSION":"1","ANANTA_SESSION_ROLE":"managed",
+                    "MAFU_JAY":sys.executable,"HOME":str(self.root/"home"),
+                    "XDG_RUNTIME_DIR":str(self.rt),"WAYLAND_DISPLAY":"wayland-1000"}
+            self.assertEqual(mod.identify(legacy),
+                dict(version=1,backend="none",role="editor",identityValid=False,
+                     reason="unknown-context"))
 
     def test_tagged_socket_validated_without_writing_anything(self):
-        server=self.endpoint(self.rt/"wayland-1000")
+        server=self.bind_session()
         self.assertEqual(mod.identify(self.env),
-            dict(version=1,backend="jay",role="lab",identityValid=True,reason=""))
+            dict(version=1,backend="hyprland",role="lab",identityValid=True,reason=""))
         with server.accept()[0] as conn:
             conn.settimeout(.25)
             self.assertEqual(conn.recv(1),b"")
 
     def test_foreign_binary_symlinks_and_missing_display_rejected(self):
         self.assertFalse(mod.identify(self.env)["identityValid"])
-        self.endpoint(self.rt/"wayland-1000")
-        self.assertFalse(mod.identify(self.env|{"MAFU_JAY":"/usr/bin/false"})["identityValid"])
+        self.bind_session()
+        self.assertTrue(mod.identify(self.env)["identityValid"])
+        self.assertFalse(mod.identify(self.env|{"ANANTA_COMPOSITOR_EXE":"/usr/bin/false"})["identityValid"])
         (self.rt/"wayland-99").symlink_to("wayland-1000")
         self.assertFalse(mod.identify(self.env|{"WAYLAND_DISPLAY":"wayland-99"})["identityValid"])
 
     def test_managed_context_requires_positive_matching_owner(self):
-        self.endpoint(self.rt/"wayland-1000")
-        managed=self.env|{"MAFU_NESTED":"", "ANANTA_SESSION_PID":str(os.getpid())}
+        self.bind_session()
+        managed=self.env|{"MAFU_NESTED":"", "ANANTA_SESSION_ROLE":"managed",
+                          "ANANTA_SESSION_PID":str(os.getpid())}
         self.assertEqual(mod.identify(managed)["role"],"managed")
+        self.assertEqual(mod.identify(managed)["backend"],"hyprland")
         for value in ("-2", "0", "", "99999999", "123456789012", "1"):
-            self.assertFalse(mod.identify(managed|{"ANANTA_SESSION_PID":value})["identityValid"])
+            with self.subTest(owner=value):
+                self.assertFalse(mod.identify(managed|{"ANANTA_SESSION_PID":value})["identityValid"])
 
     def test_hyprland_checks_both_channel_peers(self):
         self.endpoint(self.rt/"wayland-1000")
-        hypr=self.env|{"JAY_SHELL_SESSION":"", "ANANTA_SESSION_ROLE":"lab",
-                       "ANANTA_SESSION_BACKEND":"hyprland", "ANANTA_COMPOSITOR_EXE":sys.executable,
-                       "HYPRLAND_INSTANCE_SIGNATURE":"instance_test"}
         folder=self.rt/"hypr/instance_test"
         folder.mkdir(parents=True,mode=0o700)
         self.endpoint(folder/".socket2.sock")
-        self.assertFalse(mod.identify(hypr)["identityValid"])
+        self.assertFalse(mod.identify(self.env)["identityValid"])
         self.endpoint(folder/".socket.sock")
-        self.assertEqual(mod.identify(hypr)["backend"],"hyprland")
+        self.assertEqual(mod.identify(self.env)["backend"],"hyprland")
         pid=os.getpid()
         for order in ([pid,pid+1],[pid,pid,pid+1]):
             with patch.object(mod,"_peer",side_effect=order):
-                self.assertEqual(mod.identify(hypr)["reason"],"wrong-instance")
+                self.assertEqual(mod.identify(self.env)["reason"],"wrong-instance")
         with patch.object(mod,"_peer",side_effect=AssertionError("not an instance")):
             for signature in ("", "../test", "a/b", "."):
-                self.assertFalse(mod.identify(hypr|{"HYPRLAND_INSTANCE_SIGNATURE":signature})["identityValid"])
+                self.assertFalse(mod.identify(self.env|{"HYPRLAND_INSTANCE_SIGNATURE":signature})["identityValid"])
 
     def test_attach_uses_only_the_existing_peer_and_exact_executable(self):
         for tag in ("wayland-1000","hypr/existing/.socket.sock","hypr/existing/.socket2.sock"):
             path=self.rt/tag
             path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
             self.endpoint(path)
-        env={**self.env, "JAY_SHELL_SESSION":"", "MAFU_NESTED":"","HYPRLAND_INSTANCE_SIGNATURE":"existing"}
+        env={**self.env, "MAFU_NESTED":"","HYPRLAND_INSTANCE_SIGNATURE":"existing"}
         selected=mod.hyprland_desktop(env,sys.executable)
         self.assertEqual(selected["ANANTA_SESSION_PID"], str(os.getpid()))
         self.assertEqual(selected["ANANTA_SESSION_ROLE"], "attached")
@@ -99,6 +136,9 @@ class IdentityTests(unittest.TestCase):
         self.assertNotIn("ANANTA_DESKTOP", env)
         with self.assertRaises(ValueError):
             mod.hyprland_desktop(env,"/usr/bin/false")
+        for legacy in ({"JAY_SHELL_SESSION":"1"}, {"JAY_SHELL_SESSION":"true"}):
+            with self.subTest(legacy=legacy), self.assertRaises(ValueError):
+                mod.hyprland_desktop({**env,**legacy},sys.executable)
         nested=mod.hyprland_desktop({**env,"MAFU_NESTED":"1"},sys.executable)
         self.assertEqual(nested["ANANTA_SESSION_ROLE"], "lab")
         self.assertNotIn("ANANTA_SESSION_PID", nested)
@@ -138,7 +178,7 @@ class IdentityTests(unittest.TestCase):
 
     def test_attach_refuses_mixed_or_ambiguous_sessions(self):
         with patch.object(mod,"_peer",side_effect=AssertionError("unexpected connection")):
-            base={**self.env,"MAFU_NESTED":"", "JAY_SHELL_SESSION":"", "HYPRLAND_INSTANCE_SIGNATURE":"sample"}
+            base={**self.env,"MAFU_NESTED":"", "HYPRLAND_INSTANCE_SIGNATURE":"sample"}
             for more in ({"WAYLAND_DISPLAY":"../other"}, {"HYPRLAND_INSTANCE_SIGNATURE":""},
                          {"WAYLAND_SOCKET":""},{"JAY_SHELL_SESSION":"1"},{"XDG_SESSION_TYPE":"x11"}):
                 with self.subTest(more=more), self.assertRaises(ValueError):
@@ -148,12 +188,18 @@ class IdentityTests(unittest.TestCase):
         import json
         import select
         import subprocess
+        folder=self.rt/"hypr"/"watch"
+        folder.mkdir(parents=True,mode=0o700)
+        self.endpoint(folder/".socket.sock")
+        self.endpoint(folder/".socket2.sock")
         for number in (1,2):
             path=self.rt/("wayland-"+str(number))
             self.endpoint(path)
             with subprocess.Popen([sys.executable,"-I","-S","-B",mod.__file__,"--watch"],
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                    env=self.env|{"WAYLAND_DISPLAY":path.name}) as child:
+                    env=self.env|{"WAYLAND_DISPLAY":path.name,
+                                  "HYPRLAND_INSTANCE_SIGNATURE":"watch",
+                                  "MAFU_NESTED":"1"}) as child:
                 try:
                     self.assertTrue(select.select([child.stdout],[],[],3)[0])
                     reply=json.loads(child.stdout.readline())
@@ -179,7 +225,7 @@ class IdentityTests(unittest.TestCase):
             path=self.rt/name
             path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
             self.endpoint(path)
-        return mod.hyprland_desktop(self.env|{"JAY_SHELL_SESSION":"","ANANTA_GUEST":"1",
+        return mod.hyprland_desktop(self.env|{"ANANTA_GUEST":"1",
                                   "HYPRLAND_INSTANCE_SIGNATURE":"fake"},sys.executable)
 
     def test_preview_does_not_enable_retry_just_from_env_flags(self):

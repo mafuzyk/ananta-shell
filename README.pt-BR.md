@@ -21,7 +21,7 @@
 
 </div>
 
-**[0.1.0-beta.1](VERSION)** · O Hyprland é o ambiente suportado pela Ananta. O modo legado de prévia em janela com Jay está descontinuado e em remoção.
+**[0.1.0-beta.1](VERSION)** · O Hyprland é o ambiente suportado pela Ananta.
 
 ## Instalação
 
@@ -38,12 +38,12 @@ Se o idioma do sistema for português, o instalador abre em português do Brasil
 
 Navegue com **↑ ↓**, marque ou desmarque recursos com **Espaço** e pressione **Enter** para revisar o plano. Role até o fim e pressione **I** para instalar ou **Esc** para cancelar. Só o gerenciador de pacotes do sistema precisa de privilégios de administrador.
 
-O instalador cria o comando `~/.local/bin/ananta-hyprland` e três atalhos no menu de aplicativos. Sua área de trabalho atual e as configurações de login permanecem intactas.
+O instalador cria o comando `~/.local/bin/ananta-hyprland` e dois atalhos no menu de aplicativos. Sua área de trabalho atual e as configurações de login permanecem intactas.
 
 <details>
 <summary>Prévia do instalador, distribuições e pacotes opcionais</summary>
 
-<img src=".github/assets/installer.png" width="860" alt="Instalador no aerynOS com seis grupos de recursos e dois pacotes que faltam nesta máquina">
+<img src=".github/assets/installer.png" width="860" alt="Instalador no aerynOS com cinco grupos de recursos e dois pacotes que faltam nesta máquina">
 
 O instalador inclui listas de pacotes para aerynOS, Arch Linux, Fedora e Ubuntu. A disponibilidade depende da distribuição e dos repositórios habilitados. Se faltar um pacote essencial no catálogo local, o instalador para antes de modificar o sistema. No NixOS, execute `./install --nix` e aplique primeiro o módulo gerado.
 
@@ -55,19 +55,6 @@ O instalador inclui listas de pacotes para aerynOS, Arch Linux, Fedora e Ubuntu.
 | `./ananta-hyprland doctor` | Verifica as ferramentas essenciais e opcionais sem iniciar uma sessão. |
 
 A interface usa Quickshell e Qt. O Matugen extrai as cores do papel de parede. Fundos em vídeo usam Qt Multimedia, FFmpeg e ffprobe. A captura de tela usa grim, Cairo e wl-copy, além do ImageMagick para JPEG e WebP. A gravação de tela usa wf-recorder.
-
-</details>
-
-<details>
-<summary>Prévia legada com Jay (descontinuada)</summary>
-
-O suporte ao Jay está congelado e em remoção (veja a fase 3 do roadmap). Para quem ainda tem o Jay e o `dbus-run-session` instalados em uma sessão Wayland, o comando legado permanece disponível temporariamente:
-
-```sh
-~/.local/bin/ananta-hyprland preview
-```
-
-A janela tem perfil e área de transferência próprios; ao fechá-la, os ajustes e capturas salvos dentro dela são descartados. Se o compositor interceptar algum atalho, use os botões da barra. Para experimentar miniaturas de janelas, execute `./open.sh --window --thumbnails` na pasta do projeto; para iniciar uma sessão dedicada do Jay, execute `./open.sh --session` em um TTY.
 
 </details>
 
@@ -161,21 +148,18 @@ Execute `~/.local/bin/ananta-hyprland help` para ver a lista completa. Os comand
 | `disable` | Desativa o início automático. |
 | `update --source DIR` | Instala a partir de uma cópia local do código novo. |
 | `rollback` | Volta a usar a versão instalada anteriormente. |
-| `uninstall` | Remove a Ananta e mantém o perfil. Antes, encerre a shell, desative o início automático e feche o editor e a prévia. |
+| `uninstall` | Remove a Ananta e mantém o perfil. Antes, encerre a shell, desative o início automático e feche o editor. |
 
 <details>
 <summary>Onde ficam os ajustes e como rodar os testes</summary>
 
-A sessão do Hyprland salva os ajustes em `~/.local/state/ananta/daily/shell.json`. O editor independente e a sessão legada do Jay usam `~/.local/state/ananta/editor/` (com migração automática de mão única a partir do antigo `jay-preview/shell.json`, se existir; `jay-preview/config.toml` é mantido intacto). A prévia de paletas exportada fica em `~/.cache/ananta/preview/dashboard.html` e os vídeos preparados ficam em `~/.cache/ananta/wallpapers/`. A Ananta respeita `XDG_STATE_HOME` e `XDG_CACHE_HOME`.
+A sessão do Hyprland salva os ajustes em `~/.local/state/ananta/daily/shell.json`. O editor independente usa `~/.local/state/ananta/editor/` (com migração automática de mão única a partir do antigo `jay-preview/shell.json`, se existir; `jay-preview/config.toml` é mantido intacto). A prévia de paletas exportada fica em `~/.cache/ananta/preview/dashboard.html` e os vídeos preparados ficam em `~/.cache/ananta/wallpapers/`. A Ananta respeita `XDG_STATE_HOME` e `XDG_CACHE_HOME`.
 
 ```mermaid
 flowchart LR
     H[Hyprland] --> D[Sessão de uso diário]
-    J[Jay] --> P["Editor independente (Jay legado)"]
-    J --> W[Prévia em janela]
+    E[Editor independente] --> B[ananta/editor]
     D --> A[ananta/daily]
-    P --> B[ananta/editor]
-    W --> C[Perfil temporário]
 ```
 
 Para rodar os testes de Python e JavaScript, use Python 3.11 ou mais recente e Node.js na raiz do repositório.
@@ -220,7 +204,7 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
 
 - [x] **Congelar e marcar como legado:** interromper novos recursos para o Jay, sinalizar o modo de prévia/sessão Jay como descontinuado na documentação e retirar `--with-jay` do fluxo recomendado do instalador. *(concluído em `main`)*
 - [x] **Desacoplar código e caminhos compartilhados:** tornar o editor nativo de compositor agnóstico (`CompositorSettings.qml`/`SettingsCompositor.qml` e `SessionContext`) e migrar estado/cache compartilhados (`~/.local/state/ananta/editor` e `~/.cache/ananta/preview`) para caminhos próprios da Ananta sem quebrar usuários do Hyprland. *(concluído em `main`)*
-- [ ] **Remover backend, sessão e testes exclusivos do Jay:** retirar `sessao/ananta-jay`, `laboratorio/adapters/jay/`, `jay.json`, `jay_config.py`, `bindings.py`, `session.py`, campos de exportação exclusivos do Jay em perfis, o grupo de pacotes `jay` e os testes exclusivos (`validar_jay.py`, `atalhos_jay.py`, etc.).
+- [x] **Remover backend, sessão e testes exclusivos do Jay:** retirar `sessao/ananta-jay`, `laboratorio/adapters/jay/`, `jay.json`, `jay_config.py`, `bindings.py`, os modos Jay em `session.py`, campos de exportação exclusivos do Jay em perfis, o grupo de pacotes `jay` e os testes exclusivos (`validar_jay.py`, `atalhos_jay.py`, etc.). *(concluído em `main`)*
 
 ### 4. Detalhes dos temas
 

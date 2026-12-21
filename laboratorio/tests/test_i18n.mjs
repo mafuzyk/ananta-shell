@@ -15,7 +15,6 @@ const lang = load("Translations.js")
 const catalog = runInNewContext("en",lang)
 const settings = load("SettingsCatalog.js")
 const looks = load("Looks.js")
-const jay = JSON.parse(read("jay.json")).groups
 const tuning = JSON.parse(read("tuning.json"))
 const providers = load("SearchProviders.js")
 const t = source => lang.translate("en",source)
@@ -56,16 +55,10 @@ test("Portuguese fallback, live language round trip and literal user values",()=
     }
 })
 
-test("Jay, skin menus, fields, choices, help and search results retain their IDs",()=>{
-    const original = JSON.stringify(jay)
+test("Skin menus, fields, choices, help and search results retain their IDs",()=>{
     function field(f) {
         for(const s of [f.label,f.help,f.hint]) covered(s,f.id)
         for (const opt of f.choices||[]) covered(opt.label,f.id)
-    }
-    for (const g of jay) {
-        covered(g.title,g.id)
-        covered(g.help,g.id)
-        g.fields.forEach(field)
     }
     for(const skin of skins) {
         const nav = settings.nav(skin), translated = settings.nav(skin,t)
@@ -79,15 +72,14 @@ test("Jay, skin menus, fields, choices, help and search results retain their IDs
             covered(group.label,skin)
             group.items.forEach(field)
         }
-        const pt = settings.indexOfSettings(skin,sections,jay)
-        const en = settings.indexOfSettings(skin,sections,jay,t)
+        const pt = settings.indexOfSettings(skin,sections,[],)
+        const en = settings.indexOfSettings(skin,sections,[],t)
         assert.deepEqual(pt.map(x=>[x.page,x.field]),en.map(x=>[x.page,x.field]))
         for(const item of pt) covered(item.label,skin)
         assert.ok(settings.filter(en,"wallpaper").some(x=>x.page==="wallpaper"))
-        assert.ok(settings.filter(en,"focus follows mouse").some(x=>x.field==="focus_follows_mouse"))
-        assert.ok(settings.filter(pt,"focar ao passar").some(x=>x.field==="focus_follows_mouse"))
+        assert.ok(settings.filter(en,"bar position").some(x=>x.field==="barEdge"))
+        assert.ok(settings.filter(pt,"posição da barra").some(x=>x.field==="barEdge"))
     }
-    assert.equal(JSON.stringify(jay),original)
 })
 
 test("Launcher customization and favorites share a destination and remain searchable",()=>{
@@ -114,7 +106,7 @@ test("Bar position is the first setting in all native skins and searchable in bo
         assert.equal(first.id,"barEdge")
         assert.deepEqual(Array.from(first.choices,v=>v.value),["top","bottom","left","right"])
         for (const [query,translate] of [["posição da barra",s=>s],["bar position",t]]) {
-            const results=settings.filter(settings.indexOfSettings(skin,pages,jay,translate),query)
+            const results=settings.filter(settings.indexOfSettings(skin,pages,[],translate),query)
             assert.ok(results.some(v=>v.page==="bar" && v.field==="barEdge"),skin+": "+query)
         }
     }
@@ -188,7 +180,7 @@ test("all four sidebars and search expose the read-only session, hiding Jay-only
     for(const skin of skins) for (const tr of [s=>s,t]) {
         const nav = settings.nav(skin,tr,false)
         const sections = settings.pages(skin,false)
-        const index = settings.indexOfSettings(skin,sections,jay,tr,false)
+        const index = settings.indexOfSettings(skin,sections,[],tr,false)
         assert.equal(nav.filter(x=>x.id==="session").length,1)
         assert.ok(nav.some(x=>x.id==="clock"))
         assert.ok(!nav.some(x=>settings.jayOnly(x.id)))
@@ -217,7 +209,7 @@ test("Hyprland uses the live schema in the four sidebars and bilingual search, w
     for (const skin of skins) {
         for (const tr of [s=>s,t]) {
             const nav=settings.nav(skin,tr,false,groups)
-            const result=settings.indexOfSettings(skin,settings.pages(skin,false),jay,tr,false,groups)
+            const result=settings.indexOfSettings(skin,settings.pages(skin,false),[],tr,false,groups)
             assert.equal(nav.filter(i=>i.id==="hyprland").length,1)
             assert.deepEqual(Array.from(nav.filter(i=>i.child),v=>v.id),groups.map(g=>"hypr/"+g.id))
             assert.ok(!nav.some(i=>settings.jayOnly(i.id)))

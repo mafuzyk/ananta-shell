@@ -36,10 +36,9 @@ def run(welcome=False):
                 target.parent.mkdir(mode=0o700,exist_ok=True)
                 shutil.copyfile(LAB/file,target)
             source=(LAB/"tests/WelcomeProbe.qml").read_text()
-            for backend,key in (("jay.json","__JAY_FIELDS__"),("adapters/hyprland/settings.json","__HYPR_FIELDS__")):
-                groups=json.loads((LAB/backend).read_text())["groups"]
-                keys=[{"id":f["id"],"kind":"key"} for g in groups for f in g["fields"] if f["kind"]=="key"]
-                source=source.replace(key,json.dumps(keys))
+            groups=json.loads((LAB/"adapters/hyprland/settings.json").read_text())["groups"]
+            keys=[{"id":f["id"],"kind":"key"} for g in groups for f in g["fields"] if f["kind"]=="key"]
+            source=source.replace("__HYPR_FIELDS__",json.dumps(keys))
             (app/"shell.qml").write_text(source)
         else:
             shutil.copyfile(LAB/"tests/ServicePanels.qml",app/"shell.qml")
@@ -54,7 +53,7 @@ def run(welcome=False):
                  "Binding loop", "SERVICE_FAILURE","Failed to load configuration")):
             raise RuntimeError(log[-3000:])
         if welcome:
-            print("[ok] Boas-vindas, botões reais PT/EN: Jay, Hyprland, ausente e falha sem atalho inventado.")
+            print("[ok] Boas-vindas, botões reais PT/EN: Hyprland, ausente e falha sem atalho inventado.")
             return
         print("[ok] Qt software: serviços ausentes, controle de prévia ≠ ação de proteger, 5 skins × pt-BR/en; sem PAM, dispositivos ou compositor.")
 

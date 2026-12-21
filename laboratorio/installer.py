@@ -217,7 +217,7 @@ def summary(plan, action):
     rows = [(tr("Recursos selecionados"), "violet"),
             ("  ·  ".join(tr(FEATURES[k][0]) for k in plan["features"]), "ink"),
             ("", "ink"), (tr("Atualizar nesta conta") if action == "Atualizar" else tr("Instalar nesta conta"), "violet"),
-            (tr("Comando em ~/.local/bin/ananta-hyprland e três atalhos no menu de aplicativos."), "muted"),
+            (tr("Comando em ~/.local/bin/ananta-hyprland e dois atalhos no menu de aplicativos."), "muted"),
             (tr("Configura o início automático no Hyprland (use --no-autostart para pular); a sessão atual não muda."), "muted")]
     if plan["unavailable"]:
         rows.extend([("", "ink"), (tr("Fora do catálogo local"), "warn"),
@@ -470,8 +470,6 @@ def _parser(argv):
                         help=tr("copia só a Ananta e os atalhos, sem instalar pacotes"))
     options.add_argument(*flags("--minimo", "--minimal"), dest="minimo", action="store_true",
                          help=tr("seleciona apenas os componentes básicos"))
-    options.add_argument(*flags("--com-jay", "--with-jay"), dest="com_jay", action="store_true",
-                         help=tr("legado (em remoção): seleciona a prévia com Jay"))
     options.add_argument(*flags("--sem-cor", "--no-color"), dest="sem_cor", action="store_true",
                          help=tr("usa o tema monocromático"))
     options.add_argument(*flags("--origem", "--source"), dest="origem", metavar=tr("PASTA"),
@@ -503,9 +501,6 @@ def _run(argv):
     if args.sem_inicio and args.reparar:
         parser.error(tr("--no-autostart não pode ser usada com --repair"))
     groups = {"base"} if args.minimo else set(DEFAULT)
-    if args.com_jay:
-        groups.add("jay")
-        print(tr("Aviso: o suporte ao Jay está descontinuado e será removido em versões futuras."), file=sys.stderr)
     if args.nix:
         print(nix_module(groups))
         return 0
@@ -520,7 +515,7 @@ def _run(argv):
         command = "atualizar"
     label = "Atualizar" if command == "atualizar" else "Instalar"
     if args.local:
-        if args.minimo or args.com_jay:
+        if args.minimo:
             parser.error(tr("--local não altera os pacotes do sistema"))
         local_argv = [command] + (["--origem", str(source)] if args.origem else [])
         status = user_install.main(local_argv)

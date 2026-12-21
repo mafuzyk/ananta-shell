@@ -192,7 +192,7 @@
                 error:!!p.error || m.failed, page:lab.page, edge:p.barEdge, lang:p.language,
                 screenGap:p.barScreenGap, windowGap:p.barWindowGap,
                 depth:p.barDepth, reservation:p.barReservation,
-                mixed:m.canApply && !!m.selected?.hasJay && !m.applyJay,
+                mixed:m.canApply && !m.selected?.hasJay && !m.applyJay,
                 undo:m.canUndo && !m.undoBlocked, editable:m.active
             })
         }
@@ -326,7 +326,7 @@
             if (name==="load" && m.active && !m.busy && !m.pendingRefresh) {
                 m.inspect(Quickshell.env("HOME")+"/fixture.json",false); return true
             }
-            if (name==="apply" && m.canApply && m.selected?.hasJay && !m.applyJay) return root.hit(root.probeButton(lab,"profile-apply"))
+            if (name==="apply" && m.canApply && !m.selected?.hasJay && !m.applyJay) return root.hit(root.probeButton(lab,"profile-apply"))
             const item=name==="session" ? root.probeButton(lab,"session-tab") :
                 name==="all" ? root.probeButton(lab,"filter-space-0") :
                 name==="filter" ? root.probeButton(lab,"filter-space-1") :

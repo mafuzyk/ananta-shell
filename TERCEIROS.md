@@ -27,4 +27,4 @@ A [galeria](laboratorio/gallery.json) registra nomes, autores, revisões e ident
 
 Os [fundos de outros sistemas](laboratorio/desktop_assets.py) também são baixados separadamente. A licença da Ananta não se estende aos arquivos externos. Consulte a origem de cada imagem antes de redistribuí-la.
 
-Quickshell, Qt, Hyprland, Jay e as ferramentas de mídia são programas separados. A distribuição de fontes da Ananta não inclui esses binários. Ao preparar uma sessão dedicada com um executável local do Jay, a ferramenta copia a licença dele para `LICENSE.jay` quando disponível junto à instalação de origem.
+Quickshell, Qt, Hyprland e as ferramentas de mídia são programas separados. A distribuição de fontes da Ananta não inclui esses binários.

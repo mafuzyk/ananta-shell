@@ -40,8 +40,7 @@ Item {
     readonly property var group: visibleGroups[groupIndex] || ({id:"",title:compositorName,icon:"tune",help:"",fields:[]})
     readonly property var fields: groups.reduce((acc, g) => acc.concat(g.fields), [])
     readonly property bool live: hyprland || theme.model.session
-    readonly property bool backendAvailable: hyprland ?
-        !!theme.model.compositor?.canEditHyprlandSettings : !!theme.model.compositor?.canUseJay
+    readonly property bool backendAvailable: hyprland && !!theme.model.compositor?.canEditHyprlandSettings
     readonly property string unavailable: backendAvailable ? "" : hyprland ?
         (theme.model.compositor?.hyprlandDesktop ?
             I18n.t("Os ajustes do Hyprland exigem o provedor de configuração Lua.") :
@@ -303,8 +302,9 @@ Item {
     readonly property color errorColor: Looks.fitAccent(isLight ? "#b11d32" : "#ffb4ab", cardBg, 4.5)
 
     FileView {
-        path: Quickshell.shellPath(panel.hyprland ? "adapters/hyprland/settings.json" : "jay.json")
+        path: panel.hyprland ? Quickshell.shellPath("adapters/hyprland/settings.json") : ""
         onLoaded: {
+            if (!panel.hyprland) return
             panel.catalog = JSON.parse(text()).groups
             const initial = {}
             for (const f of panel.fields) initial[f.id] = f.default
@@ -313,7 +313,8 @@ Item {
             panel.request(panel.entryOperation)
         }
         onLoadFailed: {
-            panel.status = panel.hyprland ? "Não consegui ler as opções do Hyprland." : "Não consegui ler as opções do Jay."
+            if (!panel.hyprland) return
+            panel.status = "Não consegui ler as opções do Hyprland."
             panel.failure = true
         }
     }
@@ -370,7 +371,7 @@ Item {
             panel.original = Object.assign({}, result.values)
             panel.values = Object.assign({}, result.values)
             panel.history = []
-            panel.status = panel.lastOp === "save" ? (panel.hyprland?"Ajustes aplicados no Hyprland.":panel.live?"Perfil do Jay salvo.":"Perfil de teste salvo.") :
+            panel.status = panel.lastOp === "save" ? "Ajustes aplicados no Hyprland." :
                 panel.lastOp === "undo" ? "Cópia anterior recuperada." : ""
         }
     }
@@ -385,7 +386,7 @@ Item {
         }
     }
     function request(op: string): void {
-        if (!backendAvailable || loading || !fields.length) return
+        if (!hyprland || !backendAvailable || loading || !fields.length) return
         if (op === "read" || op === "restore") {
             if (!connector) return
             usedConnector = connector
@@ -398,9 +399,7 @@ Item {
         loading = true
         lastOp = op
         status = ""
-        helper.command = hyprland ?
-            [(Quickshell.env("ANANTA_PYTHON") || "python3"),"-ISB",Quickshell.shellPath("adapters/hyprland/settings.py"),JSON.stringify(payload)] :
-            [(Quickshell.env("ANANTA_PYTHON") || "python3"), Quickshell.shellPath("jay_config.py"), JSON.stringify(payload)]
+        helper.command = [(Quickshell.env("ANANTA_PYTHON") || "python3"),"-ISB",Quickshell.shellPath("adapters/hyprland/settings.py"),JSON.stringify(payload)]
         helper.running = true
         watchdog.restart()
     }
@@ -535,7 +534,7 @@ Item {
         for (const field of fields) if (field.kind === "color") next[field.id] = theme.colors[field.role]
         snapshot()
         values = next
-        status = hyprland ? "Paleta copiada. Salve para aplicar." : "Cores da shell copiadas para o Jay."
+        status = "Paleta copiada. Salve para aplicar."
         failure = false
     }
     function display(field: var, value: var): string {

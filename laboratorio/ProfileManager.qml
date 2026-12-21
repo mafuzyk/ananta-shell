@@ -14,8 +14,8 @@ Scope {
     property var items: []
     property string profilesDir: ""
     property bool canUndo: false
-    property bool undoRequiresJay: false
-    readonly property bool undoBlocked: undoRequiresJay && jayBlocked
+    readonly property bool undoRequiresJay: false
+    readonly property bool undoBlocked: false
     property string undoName: ""
     property var selected: null
     property bool reviewing: false
@@ -26,38 +26,24 @@ Scope {
     property bool failed: false
     property bool includeAssets: true
     property bool includePersonalAssets: false
-    property bool includeJayExport: false
+    readonly property bool includeJayExport: false
     property bool applyBackdrop: true
-    property bool applyJay: false
+    readonly property bool applyJay: false
     property string pending: ""
     property string nextPath: ""
     property string confirmDelete: ""
     property bool pendingRefresh:false
     readonly property bool busy: !!pending || worker.running || prefs.saving
     readonly property bool writing: pending === "apply" || pending === "undo"
-    readonly property bool jayDraft: jay.modified > 0
-    readonly property bool jayBlocked: jayDraft || !jay.ready || jay.loading
+    readonly property bool jayDraft: false
+    readonly property bool jayBlocked: false
     readonly property bool canApply: !busy && !undoBlocked && !prefs.conflicted && prefs.ready && !prefs.preparing &&
-        !!selected?.planToken && !!selected?.diff?.length && !(applyJay && selected.hasJay && jayBlocked)
+        !!selected?.planToken && !!selected?.diff?.length
     readonly property string status: pending === "inspect" ? I18n.t("Comparando com seu desktop…") :
         pending === "apply" ? I18n.t("Aplicando perfil…") : pending === "export" ? I18n.t("Salvando perfil…") :
         pending === "undo" ? I18n.t("Restaurando aparência…") :
-        warnings.length ? warnings.map(w=>I18n.message(w)).join(" ") : I18n.message(notice) ||
-        (undoBlocked && !jayDraft ? I18n.t("O último perfil inclui ajustes do Jay. Restaure-o numa sessão Jay antes de trocar de perfil.") : "")
+        warnings.length ? warnings.map(w=>I18n.message(w)).join(" ") : I18n.message(notice)
 
-    Connections {
-        target: manager.jay
-        function onBackendAvailableChanged(): void {
-            if (manager.jay.backendAvailable) return
-            manager.includeJayExport = false
-            if (manager.applyJay) {
-                manager.applyJay = false
-                // The plan included native edits. Require fresh visual review.
-                manager.selected = null
-                manager.reviewing = false
-            }
-        }
-    }
     onActiveChanged: {
         confirmDelete = ""
         if (!active) {
@@ -65,7 +51,6 @@ Scope {
             // Keep actionable warnings until they are resolved.
             if (!failed) tell("", false)
             includePersonalAssets = false
-            includeJayExport = false
             return
         }
         if (!busy) refresh()
@@ -113,17 +98,15 @@ Scope {
         if (!keep) {
             tell("", false)
             applyBackdrop = true
-            applyJay = false
             reviewing = true
             selected = null
         }
         start(plan("inspect", clean))
     }
     function updatePlan(backdrop: bool, compositor: bool): void {
-        if (!selected || busy || (compositor && jayBlocked)) return
+        if (!selected || busy) return
         tell("", false)
         applyBackdrop = backdrop
-        applyJay = compositor
         inspect(selected.path, true)
     }
     function apply(): void {
@@ -153,7 +136,6 @@ Scope {
         const details = res.warnings || []
         if (typeof res.canUndo === "boolean") {
             canUndo = res.canUndo
-            undoRequiresJay = !!res.undoRequiresJay
             undoName = res.undoName || ""
         }
         if (op === "list") {
@@ -168,7 +150,6 @@ Scope {
             name = ""
             nextPath = res.path
             applyBackdrop = true
-            applyJay = false
             reviewing = true
             tell(details.length ? details : "Perfil salvo. Para compartilhar, envie a pasta inteira.", !!details.length)
             start({op:"list"})
@@ -177,11 +158,9 @@ Scope {
         } else if (op === "apply" || op === "undo") {
             selected = null
             reviewing = false
-            applyJay = false
             tell(details.length ? details : (op === "undo" ? "Aparência anterior restaurada." :
                 "Perfil aplicado. Você pode desfazer a alteração."), !!details.length)
             prefs.reloadFromDisk()
-            if ((res.appliedJay || res.jayRestored) && !jayDraft) jay.request("read")
         } else if (op === "delete") {
             selected = null
             reviewing = false

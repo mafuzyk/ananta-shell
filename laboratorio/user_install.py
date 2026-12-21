@@ -27,7 +27,6 @@ COMMANDS = {"instalar", "atualizar", "reverter", "remover", "versao", "reparar"}
 SHORTCUTS = (
     ("hyprland", "Ananta Shell", "Open Ananta in Hyprland", "Iniciar a Ananta no Hyprland", "servir"),
     ("personalizar", "Ananta Settings", "Customize the desktop", "Personalizar a área de trabalho", "personalizar"),
-    ("previa", "Ananta Preview", "Try Ananta in a Jay window", "Testar a Ananta numa janela do Jay", "previa"),
 )
 
 
@@ -79,7 +78,7 @@ def _entry_points(home, apps, release):
             "O caminho do diretório pessoal não é compatível com atalhos de desktop.")
     entries = {launcher: os.path.relpath(release / launcher.name, launcher.parent)}
     for suffix, name, comment, label, command in SHORTCUTS:
-        title = {"previa": "Prévia da Ananta", "personalizar": "Personalizar a Ananta"}.get(suffix, name)
+        title = {"personalizar": "Personalizar a Ananta"}.get(suffix, name)
         lines = ["[Desktop Entry]", "Type=Application", "Name=" + name, "Name[pt_BR]=" + title,
                  "Comment=" + comment, "Comment[pt_BR]=" + label, f'Exec="{launcher}" {command}',
                  f"Icon={icon}", "Terminal=false", "Categories=Settings;DesktopSettings;"]
@@ -204,7 +203,7 @@ def _unused(folders):
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                raise Conflict("Feche a prévia e o editor da Ananta antes de remover.") from None
+                raise Conflict("Feche o editor da Ananta antes de remover.") from None
         yield
 
 
@@ -336,6 +335,7 @@ def install(command, env, source=ROOT, *, expected_state=None):
                 for folder in folders:
                     shutil.rmtree(folder)
                 (base / "pendente.json").unlink()
+            _cleanup_obsolete_preview_shortcut(env)
             return tr("Ananta removida. O perfil, os dados e as cópias de recuperação foram mantidos.")
 
         if command == "reverter":
@@ -360,8 +360,27 @@ def install(command, env, source=ROOT, *, expected_state=None):
             owned.add(digest)
         data = json.dumps({"atalhos": str(apps), "versoes": versions, "criadas": sorted(owned)}).encode()
         _commit(home, apps, base, raw, data, stage_step=stage_step)
+        _cleanup_obsolete_preview_shortcut(env)
         return tr("Ananta {version} em {launcher}. A sessão atual e o início automático continuam como estavam.").format(
             version=digest[:12], launcher=home / ".local/bin/ananta-hyprland")
+
+
+def _cleanup_obsolete_preview_shortcut(env):
+    home = Path(env["HOME"])
+    path = Path(env.get("XDG_DATA_HOME") or home / ".local/share") / "applications" / "ananta-previa.desktop"
+    if not os.path.lexists(path):
+        return
+    try:
+        info = path.lstat()
+        if (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode)
+                or info.st_uid != os.getuid() or info.st_mode & 0o022):
+            return
+        data = path.read_bytes()
+        marker = f'Exec="{home}/.local/bin/ananta-hyprland" previa'.encode()
+        if data.startswith(b"[Desktop Entry]") and marker in data:
+            path.unlink()
+    except OSError:
+        return
 
 
 def configure_session(env, *, template_dirs=deploy.HYPRLAND_TEMPLATE_DIRS, trusted_uid=0) -> str:
@@ -380,6 +399,10 @@ def configure_session(env, *, template_dirs=deploy.HYPRLAND_TEMPLATE_DIRS, trust
         deploy.checked_folder(target)
         require(deploy.version(target) == versions[-1], "A cópia instalada não corresponde à versão testada.")
         ananta_state.migrate_legacy_state(env)
+        try:
+            _cleanup_obsolete_preview_shortcut(env)
+        except OSError:
+            pass
         try:
             session_services.ensure_portal_config(env)
         except (OSError, Conflict):

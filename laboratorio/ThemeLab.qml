@@ -337,7 +337,7 @@ Item {
     readonly property var preferenceIcons: Object.keys(Catalog.entries).map(id=>Catalog.entry(id,"breeze").icon)
     function selectPage(next: string): void {
         if (next==="jay" || next==="hyprland")
-            next=hasHyprland ? "hyprland" : model.session || jayEditor.backendAvailable ? "jay" : "session"
+            next=hasHyprland ? "hyprland" : "session"
         page=next
         if (next==="menu" && !themed && menuPage.item) menuPage.item.choosing=false
         if (themed && otherSettings.status===Loader.Ready) otherSettings.item.external()
@@ -534,11 +534,11 @@ Item {
                     onClicked: ui.selectPage("shellUpdates")
                 }
                 Pressable {
-                    objectName:ui.hasHyprland ? "hyprland-tab" : "jay-tab"
-                    visible: ui.hasHyprland || ui.model.session || jayEditor.backendAvailable
-                    symbol: "tune"; title: ui.hasHyprland ? "Hyprland" : "Jay"; label: active ? title : ""
+                    objectName: "hyprland-tab"
+                    visible: ui.hasHyprland
+                    symbol: "tune"; title: I18n.t("Hyprland"); label: active ? title : ""
                     active: ui.compositorPage; plain: true
-                    onClicked: ui.studioSkin ? ui.showSettings("jay") : ui.selectPage("jay")
+                    onClicked: ui.studioSkin ? ui.showSettings("hyprland") : ui.selectPage("hyprland")
                 }
             }
         }
@@ -787,7 +787,8 @@ Item {
             CompositorSettings {
                 id: jayEditor
                 anchors.fill: parent
-                visible: ui.page==="jay"
+                visible: false
+                hyprland: false
                 theme: ui
             }
             Loader {

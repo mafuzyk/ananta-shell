@@ -21,10 +21,6 @@ HYPR_ENV = {"ANANTA_DESKTOP": "1", "ANANTA_SESSION_BACKEND": "hyprland",
             "ANANTA_SESSION_ROLE": "attached", "HOME": "/nonexistent",
             "XDG_RUNTIME_DIR": "/nonexistent", "WAYLAND_DISPLAY": "wayland-9",
             "HYPRLAND_INSTANCE_SIGNATURE": "synthetic"}
-JAY_REPORT = {"version": 1, "identityValid": True, "backend": "jay",
-              "role": "managed", "reason": ""}
-
-
 def keyboard(*, main=True, layout="us,br", variant=",intl", index=0,
              keymap="English (US)", caps=True, num=False, **extra):
     row = {"address": "0xdeadbeef", "name": "Secret Keyboard",
@@ -122,101 +118,41 @@ class Gates(unittest.TestCase):
             leds.assert_not_called()
 
 
-class JayBackend(unittest.TestCase):
+class LegacyJayRejected(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="ananta-kbd-", dir="/tmp")
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        self.led("input1::capslock", "capslock", "1\n")
 
     def led(self, dirname, kind, content):
         folder = self.root / dirname
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "brightness").write_text(content)
 
-    def read(self, root=None):
-        with patch.object(app.session_identity, "identify", return_value=JAY_REPORT) as identify:
-            result = app.run("read", JAY_ENV, leds_root=self.root if root is None else root)
-            identify.assert_called_once_with(JAY_ENV)
-            return result
-
-    def test_reads_brightness_and_leaves_layout_to_qml(self):
-        self.led("input4::capslock", "capslock", "1\n")
-        self.led("input4::numlock", "numlock", "0\n")
-        self.led("input9::scrolllock", "scrolllock", "1")
-        (self.root / "input4::capslock" / "other").write_text("ignored")
-        (self.root / "not-input::capslock").mkdir()
-        result = self.read()
-        self.assertEqual(result, {
-            "ok": True, "reason": "", "backend": "jay", "layout": "",
-            "variant": "", "name": "", "caps": True, "num": False,
-            "scroll": True, "canSwitch": False})
-
-    def test_ambiguous_invalid_or_missing_leds_are_null(self):
-        self.led("input1::capslock", "capslock", "1\n")
-        self.led("input2::capslock", "capslock", "1\n")
-        self.led("input1::numlock", "numlock", "2\n")
-        self.led("input1::scrolllock", "scrolllock", "1\n")
-        self.led("input2::scrolllock", "scrolllock", "0\n")
-        result = self.read()
-        self.assertTrue(result["ok"])
-        self.assertIsNone(result["caps"])
-        self.assertIsNone(result["num"])
-        self.assertIsNone(result["scroll"])
-        self.assertFalse(result["canSwitch"])
-        # Missing LED root is unknown, not a fallback to any other path.
-        result = self.read(self.root / "absent")
-        self.assertTrue(result["ok"])
-        self.assertIsNone(result["caps"])
-        self.assertIsNone(result["num"])
-        self.assertIsNone(result["scroll"])
-
-    def test_non_regular_symlink_and_oversized_brightness_are_null(self):
-        outside = self.root / "outside"
-        outside.write_text("1\n")
-        self.led("input1::capslock", "capslock", "9")
-        (self.root / "input1::capslock" / "brightness").unlink()
-        (self.root / "input1::capslock" / "brightness").symlink_to(outside)
-        folder = self.root / "input2::numlock"
-        folder.mkdir()
-        (folder / "brightness").write_text("1" * 100)
-        folder = self.root / "input3::scrolllock"
-        folder.mkdir()
-        (folder / "brightness").mkdir()  # not a regular file
-        result = self.read()
-        self.assertTrue(result["ok"])
-        self.assertIsNone(result["caps"])
-        self.assertIsNone(result["num"])
-        self.assertIsNone(result["scroll"])
-
-    def test_next_is_unsupported_and_reads_no_leds(self):
-        with patch.object(app.session_identity, "identify", return_value=JAY_REPORT) as identify, \
-                patch.object(app, "_jay_leds", side_effect=AssertionError("leds")):
-            result = app.run("next", JAY_ENV, leds_root=self.root)
-        identify.assert_called_once_with(JAY_ENV)
-        self.assertEqual(result, {
-            "ok": False, "reason": "unsupported", "backend": "jay", "layout": "",
-            "variant": "", "name": "", "caps": None, "num": None, "scroll": None,
-            "canSwitch": False})
-
-    def test_identity_errors_are_unverified_and_never_read_leds(self):
-        reports = [None, {}, dict(JAY_REPORT, identityValid=False),
-                   dict(JAY_REPORT, backend="hyprland"),
-                   dict(JAY_REPORT, role="lab"), dict(JAY_REPORT, role="editor")]
-        errors = [OSError("no peer"), RuntimeError("bad"), ValueError("bad")]
-        with patch.object(app, "_jay_leds", side_effect=AssertionError("leds")):
-            for report in reports:
-                with self.subTest(report=report), \
-                        patch.object(app.session_identity, "identify", return_value=report):
-                    result = app.run("read", JAY_ENV, leds_root=self.root)
-                    self.assertFalse(result["ok"])
-                    self.assertEqual(result["reason"], "unverified")
-                    self.assertIsNone(result["caps"])
-            for error in errors:
-                with self.subTest(error=type(error).__name__), \
-                        patch.object(app.session_identity, "identify", side_effect=error):
-                    result = app.run("read", JAY_ENV, leds_root=self.root)
-                    self.assertFalse(result["ok"])
-                    self.assertEqual(result["reason"], "unverified")
+    def test_legacy_jay_and_backend_jay_fail_closed_without_leds_or_ipc(self):
+        backend_jay = {"ANANTA_SESSION_BACKEND": "jay", "ANANTA_SESSION_ROLE": "managed",
+                       "HOME": "/nonexistent", "XDG_RUNTIME_DIR": "/nonexistent",
+                       "WAYLAND_DISPLAY": "wayland-9"}
+        with patch.object(app, "_jay_leds", side_effect=AssertionError("leds")) as leds, \
+                patch.object(app.hypr_settings, "Connection",
+                             side_effect=AssertionError("connect")) as connect:
+            for env in (JAY_ENV, backend_jay, dict(JAY_ENV, ANANTA_SESSION_BACKEND="jay")):
+                for action in ("read", "next"):
+                    with self.subTest(env=env, action=action):
+                        result = app.run(action, env, leds_root=self.root)
+                        self.assertFalse(result["ok"])
+                        self.assertEqual(result["reason"], "unverified")
+                        self.assertEqual(result["backend"], "")
+                        self.assertEqual(result["layout"], "")
+                        self.assertEqual(result["variant"], "")
+                        self.assertEqual(result["name"], "")
+                        self.assertIsNone(result["caps"])
+                        self.assertIsNone(result["num"])
+                        self.assertIsNone(result["scroll"])
+                        self.assertIs(result["canSwitch"], False)
+            leds.assert_not_called()
+            connect.assert_not_called()
 
 
 class HyprlandRead(unittest.TestCase):

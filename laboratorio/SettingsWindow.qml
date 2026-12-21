@@ -11,7 +11,7 @@ Item {
     readonly property var host: theme.model
     readonly property var prefs: host.profile
     readonly property var skin: visual
-    readonly property bool hasJay: jay.backendAvailable || host.session
+    readonly property bool hasJay: false
     readonly property var nativeEditor: theme.nativeEditor
     readonly property var hyprGroups:theme.hasHyprland && nativeEditor?.hyprland ? nativeEditor.visibleGroups : null
     readonly property var sections: Catalog.pages(visual.name,hasJay)

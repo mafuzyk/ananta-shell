@@ -38,7 +38,9 @@ The installer defaults to Brazilian Portuguese on Portuguese-language systems an
 
 Use **↑ ↓** to move, **Space** to toggle a feature and **Enter** to review the plan. Scroll to the end and press **I** to install, or **Esc** to cancel. Only the system package manager needs elevated privileges.
 
-Press **C** to choose a compositor. `auto` follows the current desktop and defaults to Hyprland. For example, `./install --compositor niri --keyboard br-abnt2` installs the compositor and dependencies, backs up existing configuration and adds shortcuts and autostart for your next Niri login. Repeat for `mangowc` (alias `mango`) or `labwc`. The installer leaves the current session running. Use `--no-autostart` to skip configuration.
+On the first screen of `./install`, choose **Hyprland, Niri, MangoWC or labwc** with **↑ ↓** and press **Enter**. Automatic selection follows the current desktop and defaults to Hyprland. On the features screen, **C** or **←** reopens the list without losing your selections.
+
+You can also specify a compositor on the command line. For example, `./install --compositor niri --keyboard br-abnt2` installs the compositor and dependencies, backs up existing configuration and adds shortcuts and autostart for your next Niri login. Repeat for `mangowc` (alias `mango`) or `labwc`. The installer leaves the current session running. Use `--no-autostart` to skip configuration.
 
 Run `~/.local/bin/ananta-niri doctor` to check dependencies, `repair` to restore managed entries or `disable` to remove them. Use `ananta-mangowc` or `ananta-labwc` for the other sessions. They share the installation with `~/.local/bin/ananta-hyprland`. Stop any competing panels and notification daemons before starting Ananta. `--local --repair` configures a session without installing packages.
 

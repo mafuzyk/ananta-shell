@@ -38,7 +38,9 @@ Se o idioma do sistema for português, o instalador abre em português do Brasil
 
 Navegue com **↑ ↓**, marque ou desmarque recursos com **Espaço** e pressione **Enter** para revisar o plano. Role até o fim e pressione **I** para instalar ou **Esc** para cancelar. Só o gerenciador de pacotes do sistema precisa de privilégios de administrador.
 
-Pressione **C** para escolher o compositor. `auto` detecta a sessão atual e usa Hyprland se não a reconhecer. Por exemplo, `./install --compositor niri --keyboard br-abnt2` instala o compositor e as dependências, salva uma cópia da configuração existente e adiciona atalhos e início automático para o próximo login no Niri. Repita para `mangowc` (também aceita `mango`) ou `labwc`. A sessão atual continua aberta. Use `--no-autostart` para pular a configuração.
+Na primeira tela do `./install`, escolha **Hyprland, Niri, MangoWC ou labwc** com **↑ ↓** e confirme com **Enter**. A opção automática segue a sessão atual e usa Hyprland se não a reconhecer. Na tela de recursos, **C** ou **←** reabre a lista sem perder suas escolhas.
+
+Também é possível indicar o compositor no comando. Por exemplo, `./install --compositor niri --keyboard br-abnt2` instala o compositor e as dependências, salva uma cópia da configuração existente e adiciona atalhos e início automático para o próximo login no Niri. Repita para `mangowc` (também aceita `mango`) ou `labwc`. A sessão atual continua aberta. Use `--no-autostart` para pular a configuração.
 
 Execute `~/.local/bin/ananta-niri doctor` para verificar dependências, `repair` para restaurar os blocos gerenciados ou `disable` para removê-los. Nas outras sessões, use `ananta-mangowc` ou `ananta-labwc`. Eles compartilham a instalação com `~/.local/bin/ananta-hyprland`. Encerre outras barras e serviços de notificações antes de iniciar a Ananta. `--local --repair` configura a sessão sem instalar pacotes.
 

@@ -20,16 +20,21 @@ if len(sys.argv) > 4 and sys.argv[4] == "hint":
     fixture = Inventory("ubuntu", frozenset(), frozenset({"quickshell", "matugen"}), frozenset())
 else:
     fixture = Inventory("arch", frozenset(), frozenset(), frozenset())
+target = None
+if sys.argv[4] == 'picker':
+    target = installer._parser([]).parse_args([])
+    i18n.language = sys.argv[3]
+    Inventory.scan = lambda *args: fixture
 try:
-    selection = installer.choose(fixture, DEFAULT, "Instalar", sys.argv[2] == "color")
+    selection = installer.choose(fixture, DEFAULT, "Instalar", sys.argv[2] == "color", target)
 except KeyboardInterrupt:
     sys.exit(130)
-print("SELECTION", ",".join(sorted(selection)) if selection else "cancel")
+print("SELECTION", ",".join(sorted(selection)) if selection else "cancel", target.compositor if target else '')
 """
 
 
 class TerminalTests(unittest.TestCase):
-    def start(self, rows=30, cols=108, color=True, language="pt", hint=False):
+    def start(self, rows=30, cols=108, color=True, language="pt", hint=False, desktop=None):
         try:
             self.master, self.slave = os.openpty()
         except FileNotFoundError:
@@ -41,9 +46,10 @@ class TerminalTests(unittest.TestCase):
         self.output = bytearray()
         self.process = subprocess.Popen(
             [sys.executable, "-ISB", "-c", CHOOSER, str(LAB), "color" if color else "mono", language,
-             "hint" if hint else "plain"],
+             "picker" if desktop else "hint" if hint else "plain"],
             stdin=self.slave, stdout=self.slave, stderr=self.slave,
-            env={"HOME": "/nonexistent", "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"})
+            env={"HOME": "/nonexistent", "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8",
+                 "XDG_CURRENT_DESKTOP": desktop or ''})
         self.addCleanup(self.process.wait, timeout=3)
         self.addCleanup(self.process.kill)
 
@@ -64,6 +70,32 @@ class TerminalTests(unittest.TestCase):
         self.assertEqual(termios.tcgetattr(self.slave), self.before)
         for escape in (b"\x1b[?25h", b"\x1b[?7h", b"\x1b[?1049l"):
             self.assertIn(escape, self.output)
+
+    def test_choose_compositor_without_flags_and_revisit(self):
+        self.start(desktop='niri', color=False)
+        first = self.read_until('Esc  Sair')
+        for label in ('Escolha o compositor', 'Hyprland', '› Niri', 'MangoWC', 'labwc'):
+            self.assertIn(label.encode(), first)
+        os.write(self.master, b'\x1b[B\r')
+        self.read_until('Ananta + MangoWC')
+        os.write(self.master, b' \x1b[D')
+        self.read_until('Escolha o compositor')
+        os.write(self.master, b'\x1b[B\r\r')
+        review = self.read_until('I  Instalar')
+        self.assertIn(b'ananta-labwc', review)
+        self.assertIn(b'swaylock', review)
+        os.write(self.master, b'i')
+        self.read_until('SELECTION base,capture,desktop,display labwc')
+        self.restored(0)
+
+    def test_small_compositor_picker_changes_language_and_cancels(self):
+        self.start(13, 42, False, 'en', desktop='mango')
+        self.assertIn('› MangoWC'.encode(), self.read_until('Esc  Exit'))
+        os.write(self.master, b'\x1bOQ')
+        self.assertIn('Escolha o compositor'.encode(), self.read_until('Esc  Sair'))
+        os.write(self.master, b'\x1b')
+        self.read_until('SELECTION cancel')
+        self.restored(0)
 
     def test_real_arrows_back_and_selection(self):
         self.start()

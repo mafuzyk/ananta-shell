@@ -46,7 +46,13 @@ def parser_message(message):
 
 
 EN = {
-    "escolhe o compositor (C para alternar no instalador)": "choose the compositor (C to cycle in the installer)",
+    "escolhe o compositor (C para abrir a lista no instalador)": "choose the compositor (C to open the list in the installer)",
+    "Escolha o compositor": "Choose a compositor",
+    "C  Trocar": "C  Change",
+    "Em qual sessão você quer usar a Ananta?": "Which session should run Ananta?",
+    "(automático)": "(automatic)",
+    "O plano inclui pacotes, atalhos e início automático para a sessão escolhida.": "The plan includes packages, shortcuts and autostart for the selected session.",
+    "↑↓  Mover   Enter  Avançar   Esc  Sair": "↑↓  Move   Enter  Continue   Esc  Exit",
     "Comando: ~/.local/bin/ananta-{name}": "Command: ~/.local/bin/ananta-{name}",
     "Configura atalhos e início automático em {name} sem reiniciar a sessão.": "Configure shortcuts and autostart for {name} without restarting the session.",
     "O início automático não será alterado.": "Autostart will be left unchanged.",

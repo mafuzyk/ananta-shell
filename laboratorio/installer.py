@@ -87,7 +87,7 @@ class Canvas:
     def blank(self):
         self.line()
 
-    def header(self, system, review, action):
+    def header(self, system, review, action, picking=False):
         wide = self.width >= 68 and self.height >= 22
         if wide:
             self.blank()
@@ -99,6 +99,12 @@ class Canvas:
         else:
             self.text(f"ANANTA   /   {system}   /   {tr(action)}", "violet", bold=True)
         switch = "F2 English" if i18n.language == "pt" else "F2 Português"
+        if picking:
+            title = '  ' + tr('Escolha o compositor')
+            self.line(self.paint(title, 'violet', strong=True),
+                      self.paint(switch.rjust(self.width - len(title) - 2) + '  ', 'green', strong=True))
+            self.text('─' * (self.width - 4), 'line')
+            return
         first = "  01  " + tr("Recursos")
         second = "02  " + tr("Revisão")
         third = "  ──  03  " + tr(action)
@@ -176,7 +182,8 @@ def components(c, inv, selected, focus, compositor):
         fg, bg = ("selected", "violet") if active and c.color else ("ink", "panel")
         state = "◆" if item == "base" else "●" if item in selected else "○"
         label = (" › " if active else "   ") + state + "  " + feature_name(item, compositor)
-        right = "C: " + compositor if item == "base" else feature_status(inv, item, compositor)
+        right = (tr('C  Trocar') if item == 'base' and compositor != 'none'
+                 else feature_status(inv, item, compositor))
         for gap in range(2 if spacious and index < len(FEATURES) - 1 else 1):
             width = left - 5
             if gap:
@@ -327,14 +334,44 @@ def summary(plan, action, *, target_info=None, keyboard=None, enable_session_ser
     return rows
 
 
-def draw(width, height, inv, selected, focus, review, scroll, action, color, target=None):
+def compositor_menu(c, choice, target):
+    automatic = compositor_option('auto')
+    if c.height >= 18:
+        c.blank()
+        c.text(tr('Em qual sessão você quer usar a Ananta?'), bold=True)
+        c.blank()
+    for index, key in enumerate(packages.SUPPORTED_COMPOSITORS):
+        info = packages.COMPOSITORS[key]
+        active = index == choice
+        label = ('› ' if active else '  ') + info['name']
+        if c.width >= 68 and not target.sem_inicio:
+            label = label.ljust(18) + '  ·  '.join(info['configs'])
+        if key == automatic:
+            label += '   ' + tr('(automático)')
+        c.text(label, 'selected' if active and c.color else 'ink',
+               bg='violet' if active else 'panel', bold=active)
+        if c.height >= 23:
+            c.blank()
+    if len(c.lines) + 3 < c.height:
+        c.blank()
+        hint = (tr('O início automático não será alterado.') if target.sem_inicio else
+                tr('O plano inclui pacotes, atalhos e início automático para a sessão escolhida.'))
+        for line in textwrap.wrap(hint, c.width - 4)[:c.height - len(c.lines) - 1]:
+            c.text(line, 'muted')
+    c.footer(tr('↑↓  Mover   Enter  Avançar   Esc  Sair'))
+
+
+def draw(width, height, inv, selected, focus, review, scroll, action, color, target=None, choice=None):
     compositor = target.compositor if target else "hyprland"
     c = Canvas(width, height, color)
     if width < 42 or height < 13:
         for row in ("Ananta", tr("Amplie para 42 × 13."), tr("Esc para sair."))[:height]:
             c.text(row, "violet")
         return c.lines, 0
-    c.header(inv.name, review, action)
+    c.header(inv.name, review, action, picking=choice is not None)
+    if choice is not None:
+        compositor_menu(c, choice, target)
+        return c.lines, 0
     maximum = 0
     if review:
         plan = inv.plan(selected, compositor=compositor)
@@ -407,13 +444,16 @@ def _key(fd):
 def choose(inv, selected, action, color, target=None):
     selected = set(selected)
     focus, review, scroll = 1, False, 0
+    choices = packages.SUPPORTED_COMPOSITORS
+    selectable = target is not None and target.compositor in choices
+    choice = choices.index(target.compositor) if selectable else None
     with terminal() as fd:
         previous = None
         while True:
             width, height = os.get_terminal_size(fd)
-            state = (width, height, focus, review, scroll, frozenset(selected), i18n.language)
+            state = (width, height, focus, review, scroll, frozenset(selected), i18n.language, choice)
             if state != previous:
-                lines, maximum = draw(width, height, inv, selected, focus, review, scroll, action, color, target)
+                lines, maximum = draw(width, height, inv, selected, focus, review, scroll, action, color, target, choice)
                 scroll = min(scroll, maximum)
                 x, y = max(1, (width - 108) // 2 + 1), max(1, (height - len(lines)) // 2 + 1)
                 frame = "".join(f"{ESC}{y+i};{x}H{line}" for i, line in enumerate(lines))
@@ -431,7 +471,15 @@ def choose(inv, selected, action, color, target=None):
                 continue
             if key is None or width < 42 or height < 13:
                 continue
-            if review:
+            if choice is not None:
+                if key in ('j', 'k', '\t', 'c'):
+                    choice = (choice + (-1 if key == 'k' else 1)) % len(choices)
+                elif key in ('\r', '\n', 'right', 'l', ' '):
+                    if target.compositor != choices[choice]:
+                        target.compositor = choices[choice]
+                        inv = packages.Inventory.scan(target.compositor)
+                    choice = None
+            elif review:
                 if key in ("left", "h", "\x7f"):
                     review, scroll = False, 0
                 elif key in ("j", "\r", "\n", " "):
@@ -440,11 +488,8 @@ def choose(inv, selected, action, color, target=None):
                     scroll = max(0, scroll - 1)
                 elif key == "i" and scroll == maximum and not inv.plan(selected, compositor=target.compositor if target else "hyprland")["blockers"]:
                     return selected
-            elif key == "c" and target and target.compositor != "none":
-                choices = packages.SUPPORTED_COMPOSITORS
-                target.compositor = choices[(choices.index(target.compositor) + 1) % len(choices)]
-                inv = packages.Inventory.scan(target.compositor)
-                previous = None
+            elif selectable and key in ('c', 'left', 'h', '\x7f'):
+                choice = choices.index(target.compositor)
             elif key in ("j", "\t", "k"):
                 focus = (focus + (-1 if key == "k" else 1)) % len(FEATURES)
             elif key == " " and focus:
@@ -639,7 +684,7 @@ def _parser(argv):
                          help=tr("não configura o início automático da sessão"))
     options.add_argument("--compositor", type=compositor_option, default="auto",
                          metavar="{auto,hyprland,niri,mangowc,labwc,none}",
-                         help=tr("escolhe o compositor (C para alternar no instalador)"))
+                         help=tr("escolhe o compositor (C para abrir a lista no instalador)"))
     options.add_argument(*flags("--teclado", "--keyboard"), dest="keyboard", type=keyboard_option,
                          metavar="LAYOUT", default=None,
                          help=tr("define o layout do teclado (ex.: br-abnt2, us, pt)"))

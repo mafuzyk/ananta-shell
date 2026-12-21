@@ -1,6 +1,14 @@
 // Portuguese source strings are the fallback. This catalog contains shell copy,
 // not app names, notification bodies, user-entered text or serialized options.
 const en = {
+    "Editor visual": "Visual editor",
+    "Editar visualmente": "Edit visually",
+    "As mudanças aparecem imediatamente e só são gravadas ao aplicar.": "Changes appear immediately and are saved only when applied.",
+    "Estilo dos controles": "Controls style",
+    "Tom dos widgets": "Widget tone",
+    "Layout dos widgets": "Widget layout",
+    "Estilo do dock": "Dock style",
+    "Modo do dock": "Dock mode",
     "Personalizar barra e dock": "Customize bar and dock",
     "Reordene, remova ou adicione itens. As alterações só serão gravadas ao concluir.": "Reorder, remove or add items. Changes are saved when you finish.",
     "Decoração": "Decorations",

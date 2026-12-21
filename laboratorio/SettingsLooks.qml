@@ -72,7 +72,11 @@ Column {
                 onClicked:{gallery.view.dialog="";gallery.section=index;gallery.limit=gallery.pageSize}
             }
         }
-        Button {width:38;glyph:"refresh";hint:I18n.t("Atualizar temas");onClicked:gallery.prefs.refreshLooks()}
+    Button {width:38;glyph:"refresh";hint:I18n.t("Atualizar temas");onClicked:gallery.prefs.refreshLooks()}
+    }
+    AppearanceEditor {
+        view:gallery.view
+        opened: gallery.view.dialog === "visual"
     }
     Row {
         visible:gallery.section===2
@@ -119,6 +123,7 @@ Column {
         spacing:6
         Button {text:I18n.t("Salvar como novo");onClicked:gallery.edit("new")}
         Button {visible:gallery.custom;text:I18n.t("Atualizar");onClicked:gallery.edit("replace")}
+        Button {text:I18n.t("Editar visualmente");onClicked:gallery.view.dialog="visual"}
         Button {visible:gallery.custom;hint:I18n.t("Excluir tema");glyph:"delete";onClicked:gallery.edit("remove")}
         Button {
             glyph:"undo";hint:I18n.t("Desfazer troca de tema");enabled:!!gallery.prefs.previousLook || gallery.prefs.preparing
@@ -127,7 +132,7 @@ Column {
         Button {glyph:"import_export";hint:I18n.t("Perfis da shell");onClicked:gallery.view.go("profiles","")}
     }
     Row {
-        visible:!!gallery.view.dialog;width:parent.width;spacing:7
+        visible:!!gallery.view.dialog && gallery.view.dialog!=="visual";width:parent.width;spacing:7
         Controls.TextField {
             id:name
             width:gallery.width-saveButton.width-cancel.width-14

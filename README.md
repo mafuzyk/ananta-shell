@@ -259,9 +259,9 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
 - [x] The existing widget editor now keeps local undo/redo history during drafts, with `Ctrl+Z`, `Ctrl+Shift+Z`, and `Ctrl+Y`. *(initial foundation completed in `main`)*
 - [x] Bar and dock customization can reorder, remove, and add items in a draft before applying. *(initial foundation completed in `main`)*
 - [x] Bar and dock items can also be reordered by dragging their handle, with changes applied on finish. *(completed in `main`)*
-- [ ] Enter edit mode from the desktop context menu. Drag and resize widgets with snapping and alignment guides.
-- [ ] Add, remove and reorder bar and dock items directly on the desktop.
-- [ ] Preview appearance changes as you make them, with undo, redo, apply and cancel.
+- [x] Enter edit mode from the desktop context menu. Drag and resize widgets with snapping and alignment guides.
+- [x] Add, remove and reorder bar and dock items directly on the desktop.
+- [x] Preview appearance changes as you make them, with undo, redo, apply and cancel.
 - [ ] Recreate all five built-in styles in the editor and share complete presets with their artwork.
 
 ### 8. Ananta’s own theme and Windows 8.1 Revamped

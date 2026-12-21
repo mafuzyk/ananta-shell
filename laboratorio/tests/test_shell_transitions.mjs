@@ -97,6 +97,17 @@ test("bar editor exposes a draft that can reorder, remove and add pins", () => {
     assert.match(editor, /editor\.move\(startIndex,target-startIndex\)/)
 })
 
+test("appearance editor previews changes and restores the base on cancel", () => {
+    const editor = source("AppearanceEditor.qml")
+    const looks = source("SettingsLooks.qml")
+    assert.match(editor, /function preview\(/)
+    assert.match(editor, /function undo\(/)
+    assert.match(editor, /function redo\(/)
+    assert.match(editor, /function cancel\(/)
+    assert.match(editor, /prefs\[key\] = value/)
+    assert.match(looks, /dialog === "visual"/)
+})
+
 test("settings window and body animate presence and directional page changes", () => {
     const window = source("SettingsWindow.qml")
     assert.match(window, /property real entry:\s*0/)

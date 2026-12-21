@@ -105,19 +105,27 @@ def measure_command(backend, scenario, command, *, duration=5, interval=.5, env=
             'samples': len(samples), 'process': process.returncode, 'usage': samples}
 
 
+def measure_backends(backends, scenario, command, *, duration=5, interval=.5, env=None, cwd=None):
+    return [measure_command(backend, scenario, command, duration=duration, interval=interval,
+                            env=env, cwd=cwd) for backend in backends]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument('--backend', required=True)
+    parser.add_argument('--backend', required=True, choices=('all', 'hyprland', 'niri', 'mangowc', 'labwc'))
     parser.add_argument('--scenario', default='idle')
     parser.add_argument('--output', type=Path)
     parser.add_argument('command', nargs='+')
     args = parser.parse_args(argv)
-    report = measure_command(args.backend, args.scenario, args.command)
+    backends = ('hyprland', 'niri', 'mangowc', 'labwc') if args.backend == 'all' else (args.backend,)
+    report = (measure_backends(backends, args.scenario, args.command)
+              if args.backend == 'all' else measure_command(args.backend, args.scenario, args.command))
     if args.output:
         args.output.write_text(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + '\n')
     else:
         print(json.dumps(report, ensure_ascii=False, sort_keys=True))
-    return 0 if report['status'] == 'ok' else 1
+    ok = all(row['status'] == 'ok' for row in report) if isinstance(report, list) else report['status'] == 'ok'
+    return 0 if ok else 1
 
 
 if __name__ == '__main__':

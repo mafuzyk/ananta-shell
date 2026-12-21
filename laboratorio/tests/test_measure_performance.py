@@ -3,7 +3,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from laboratorio import measure_performance as measure
+try:
+    from laboratorio import measure_performance as measure
+except ModuleNotFoundError:
+    import measure_performance as measure
 
 
 class MeasurePerformanceTests(unittest.TestCase):
@@ -28,6 +31,10 @@ class MeasurePerformanceTests(unittest.TestCase):
         self.assertEqual(report['scenario'], 'idle')
         self.assertGreaterEqual(report['samples'], 1)
         self.assertIn('cpu', report['usage'][0])
+
+    def test_all_backend_mode_keeps_one_report_per_backend(self):
+        reports = measure.measure_backends(('hyprland', 'niri'), 'idle', ['true'], duration=.01)
+        self.assertEqual([report['backend'] for report in reports], ['hyprland', 'niri'])
 
 
 if __name__ == '__main__':

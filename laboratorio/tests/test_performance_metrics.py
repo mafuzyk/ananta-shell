@@ -3,7 +3,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from laboratorio import performance_metrics as metrics
+try:
+    from laboratorio import performance_metrics as metrics
+except ModuleNotFoundError:
+    import performance_metrics as metrics
 
 
 class PerformanceMetricsTests(unittest.TestCase):

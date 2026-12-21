@@ -1,6 +1,9 @@
 import unittest
 
-from laboratorio.service_recovery import RecoveryState
+try:
+    from laboratorio.service_recovery import RecoveryState
+except ModuleNotFoundError:
+    from service_recovery import RecoveryState
 
 
 class ServiceRecoveryTests(unittest.TestCase):

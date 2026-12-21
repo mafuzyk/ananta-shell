@@ -10,3 +10,11 @@
 ## Validação
 
 Usar o contrato puro, provas de painel em processo isolado e capturas em Hyprland privado nos dois modos de cor. Conferir o conjunto de atalhos ativos via consulta somente leitura. Interações simuladas e medições são permitidas apenas nas sessões temporárias. A revisão visual e a verificação final são manuais.
+
+## Resultado de 21/12/2026
+
+- [x] Capturas PT-BR e inglês em 800×600, 1366×768 e 1920×1080: `configerrors` vazio e zero avisos do Quickshell em cada resolução.
+- [x] Metro Start, busca lateral, Dashboard incorporado, nomes longos, seleção por teclado e liberação do vídeo foram validados no processo privado.
+- [x] Contrato puro: 1192 testes Python, 13 ignorados; suíte Node: 562 aprovados, 0 falhas.
+- [x] A instalação local final preservou os atalhos pessoais e gravou `ExecStart` com `--brilho`; a sessão real não foi reiniciada.
+- [ ] RTL, zoom de 200%, login físico, múltiplos monitores físicos e controle físico de brilho continuam pendentes.

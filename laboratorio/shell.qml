@@ -241,6 +241,15 @@ ShellRoot {
     SystemStats { id: telemetry; active: desktop.page==="dashboard" || options.showMetrics ||
         (options.lockPanels && (lockService.locked || desktop.page==="lock-preview" || (root.expanded && lab.page==="lock"))) }
     property bool expanded: !session && !observation.desktopRequested
+    property real settingsPresence: expanded ? 1 : 0
+    Behavior on settingsPresence {
+        MotionNumber {
+            prefs: options
+            token: "elementMove"
+            base: root.expanded ? 220 : 150
+            curveName: root.expanded ? "emphasizedDecel" : "emphasizedAccel"
+        }
+    }
     readonly property var modules: [
         {id:"trail",name:I18n.t("Trilha das Constelações"),symbol:"games"},
         {id:"power-menu",name:I18n.t("Menu de energia"),symbol:"power_settings_new"},
@@ -684,7 +693,7 @@ ShellRoot {
     PanelWindow {
         id: bannerOverlay
         screen: desktop.active?.screens[0] || root.focusedOutput || desktop.output || root.output || Quickshell.screens[0]
-        visible: root.desktopMode && root.displays.length > 0 && !!root.notices.banner
+        visible: root.desktopMode && root.displays.length > 0 && bannerToast.activeOverlay
         anchors {
             top: !bannerToast.atBottom
             bottom: bannerToast.atBottom
@@ -718,13 +727,19 @@ ShellRoot {
         screen: (desktop.output && root.displays.includes(desktop.output) ? desktop.output : null) || root.focusedOutput || root.output || Quickshell.screens[0]
         visible: root.desktopMode && root.displays.length > 0 && desktop.contentPage!=="menu" &&
             desktop.presented!=="annotate" && !(desktop.capturing && desktop.videoMode) &&
-            (root.expanded || root.folderDialog)
+            (root.expanded || root.folderDialog || root.settingsPresence > 0.001)
         anchors { top:true; bottom:true;left:true;right:true }
-        color:"#2c030414"
+        color: Qt.alpha("#030414", 0.173 * (root.folderDialog ? 1 : root.settingsPresence))
         exclusionMode:ExclusionMode.Ignore
         WlrLayershell.layer:WlrLayer.Overlay
-        WlrLayershell.keyboardFocus:desktop.page ? WlrKeyboardFocus.None:WlrKeyboardFocus.Exclusive
+        WlrLayershell.keyboardFocus: (root.expanded || root.folderDialog) && !desktop.page ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
         WlrLayershell.namespace:"mafu-preferencias"
+        mask: Region { item: settingsOverlayMask }
+        Item {
+            id: settingsOverlayMask
+            width: (root.expanded || root.folderDialog) ? parent.width : 0
+            height: (root.expanded || root.folderDialog) ? parent.height : 0
+        }
         Shortcut { enabled:root.desktopMode && root.expanded && !desktop.page && !desktop.recording && !root.folderDialog;sequence:"Ctrl+O";onActivated:root.browseCurrentPage() }
         Shortcut { enabled:root.desktopMode && !desktop.recording && !desktop.page && !root.folderDialog && !lab.editingLook; sequence:"Esc"; onActivated:root.expanded=false }
     }

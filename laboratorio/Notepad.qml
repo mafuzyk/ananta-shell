@@ -617,8 +617,7 @@ Item {
         anchors.fill: parent
         objectName: "notepad-backdrop"
         color: "#7a05070d"
-        opacity: notepad.entered ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: notepad.duration(150) } }
+        opacity: notepad.tools.presence
         MouseArea { anchors.fill: parent; onClicked: notepad.requestClose() }
     }
 
@@ -634,12 +633,11 @@ Item {
         border.width: 1
         border.color: notepad.hairline
         clip: true
-        opacity: notepad.entered ? 1 : 0
-        scale: notepad.entered ? 1 : .985
+        opacity: notepad.tools.presence
+        scale: 1 - 0.025 * notepad.tools.retreat
+        transform: Translate { y: 12 * notepad.tools.retreat }
         Accessible.role: Accessible.Pane
         Accessible.name: I18n.t("Notas")
-        Behavior on opacity { NumberAnimation { duration: notepad.duration(160) } }
-        Behavior on scale { NumberAnimation { duration: notepad.duration(210); easing.type: Easing.OutCubic } }
         MouseArea { anchors.fill: parent; onClicked: {} }
 
         Rectangle {
@@ -1260,7 +1258,18 @@ Item {
             Rectangle {
                 id: undoBar
                 objectName: "notepad-undo-bar"
-                visible: !!notepad.lastDeleted && notepad.dialog.length === 0
+                opacity: (!!notepad.lastDeleted && notepad.dialog.length === 0) ? 1 : 0
+                visible: opacity > 0.001
+                enabled: !!notepad.lastDeleted && notepad.dialog.length === 0
+                Behavior on opacity {
+                    MotionNumber {
+                        prefs: notepad.prefs
+                        token: "elementMove"
+                        base: 150
+                        curveName: "emphasizedDecel"
+                    }
+                }
+                transform: Translate { y: 8 * (1 - undoBar.opacity) }
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: statusBar.top
                 anchors.bottomMargin: 10
@@ -1319,7 +1328,18 @@ Item {
             Rectangle {
                 id: flashBar
                 objectName: "notepad-flash"
-                visible: notepad.flash.length > 0 && notepad.dialog.length === 0
+                opacity: (notepad.flash.length > 0 && notepad.dialog.length === 0) ? 1 : 0
+                visible: opacity > 0.001
+                enabled: notepad.flash.length > 0 && notepad.dialog.length === 0
+                Behavior on opacity {
+                    MotionNumber {
+                        prefs: notepad.prefs
+                        token: "elementMove"
+                        base: 150
+                        curveName: "emphasizedDecel"
+                    }
+                }
+                transform: Translate { y: 8 * (1 - flashBar.opacity) }
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: undoBar.visible ? undoBar.top : statusBar.top
                 anchors.bottomMargin: 8
@@ -1344,9 +1364,20 @@ Item {
     Rectangle {
         id: dialogLayer
         objectName: "notepad-dialog-layer"
+        property real dialogPhase: notepad.dialog.length > 0 ? 1 : 0
+        Behavior on dialogPhase {
+            MotionNumber {
+                prefs: notepad.prefs
+                token: "elementMove"
+                base: notepad.dialog.length > 0 ? 165 : 115
+                curveName: notepad.dialog.length > 0 ? "emphasizedDecel" : "emphasizedAccel"
+            }
+        }
         anchors.fill: parent
         z: 100
-        visible: notepad.dialog.length > 0
+        visible: dialogPhase > 0.001
+        enabled: notepad.dialog.length > 0
+        opacity: dialogPhase
         color: "#9904070d"
         MouseArea { anchors.fill: parent }
         Rectangle {
@@ -1356,6 +1387,8 @@ Item {
             width: Math.min(notepad.panelWidth - 32, 470)
             height: dialogColumn.implicitHeight + (notepad.look.compact ? 32 : 40)
             radius: notepad.sheetCorner + 2
+            scale: 0.96 + 0.04 * dialogLayer.dialogPhase
+            transform: Translate { y: 8 * (1 - dialogLayer.dialogPhase) }
             color: Qt.alpha(notepad.panelBase, .99)
             border.width: 1
             border.color: notepad.hairline

@@ -5,6 +5,7 @@ import Quickshell
 import "DockRules.js" as DockRules
 import "DockWindows.js" as DockWindows
 import "Looks.js" as Looks
+import "Motion.js" as Motion
 
 // One dock surface for every style (cards, glass, rail), all four edges and
 // the optional toolbar. All decisions (settings, grouping, scroll window,
@@ -48,6 +49,7 @@ Item {
 
     // Scroll, hover and smooth-magnification state.
     property int scrollOffset:0
+    property bool scrolling:false
     property int hoverIndex:-1
     property int frameHover:-1
     readonly property var pins:DockRules.withPins(basePins,prefs.dockPinChanges,key=>prefs.resolve(key))
@@ -160,6 +162,8 @@ Item {
         if (!frame.scrollable) return
         const next = DockRules.clampOffset(frame.offset+steps,frame.total,frame.count)
         if (next===frame.offset) return
+        scrolling = true
+        scrollSettle.restart()
         scrollOffset = next
         resetHover()
     }
@@ -185,6 +189,8 @@ Item {
     onRaisedChanged:if (!raised) resetHover()
     onVisibleChanged:if (!visible) {
         closing.stop()
+        scrollSettle.stop()
+        scrolling = false
         resetHover()
     }
     onVisibleItemsChanged:if (hoverIndex>=visibleItems.length) resetHover()
@@ -193,6 +199,10 @@ Item {
     Timer {
         id:collapseTimer; interval:240
         onTriggered:if (dock.hoverIndex<0) dock.frameHover=-1
+    }
+    Timer {
+        id:scrollSettle; interval:160
+        onTriggered:dock.scrolling=false
     }
 
     // Input region: full panel when raised, a thin handle on the edge at rest.
@@ -277,12 +287,37 @@ Item {
         readonly property color activeColor:btn.hovered ? dock.theme.accent : dock.theme.ink
         readonly property real visualScale:dock.visualScales[index] ?? 1
         property var requestedWindow:null
+        property real launchLift:0
+        property real launchOpacity:1
+        readonly property var launchVec:DockRules.launchVector(dock.edge,9)
+        readonly property var launchMs:DockRules.launchFeedbackMs(dock.prefs?.motion,dock.prefs?.reduceMotion,dock.prefs?.animationSpeed)
         readonly property real pad:dock.tilePad*dock.frame.fit
         x:geo ? geo.base.x-pad : 0
         y:geo ? geo.base.y-pad : 0
         width:geo ? geo.base.width+2*pad : Math.max(1,dock.geometry.size)
         height:geo ? geo.base.height+2*pad : Math.max(1,dock.geometry.size)
         visible:!!geo
+        Behavior on x {
+            enabled: dock.raised && dock.prefs.motion && !dock.scrolling && !!btn.geo
+            MotionNumber { prefs: dock.prefs; token: "elementMove"; base: 175; curveName: "standardDecel" }
+        }
+        Behavior on y {
+            enabled: dock.raised && dock.prefs.motion && !dock.scrolling && !!btn.geo
+            MotionNumber { prefs: dock.prefs; token: "elementMove"; base: 175; curveName: "standardDecel" }
+        }
+        function triggerLaunchFeedback():void {
+            const ms = launchMs
+            if (ms.hop > 0) {
+                reducedPulse.stop()
+                launchOpacity = 1
+                launchHop.restart()
+            } else {
+                launchHop.stop()
+                launchLift = 0
+                launchOpacity = 0.74
+                reducedPulse.restart()
+            }
+        }
         hoverEnabled:true
         onHoveredChanged:{
             if (hovered) {
@@ -312,6 +347,31 @@ Item {
             requestedWindow=null
         }
         Timer { id:cycleWait; interval:350; onTriggered:btn.requestedWindow=null }
+        SequentialAnimation {
+            id:launchHop
+            NumberAnimation {
+                target:btn;property:"launchLift"
+                from:0;to:1
+                duration:btn.launchMs.hop
+                easing.type:Easing.BezierSpline
+                easing.bezierCurve:Motion.curve("emphasizedDecel")
+            }
+            NumberAnimation {
+                target:btn;property:"launchLift"
+                from:1;to:0
+                duration:btn.launchMs.settle
+                easing.type:Easing.BezierSpline
+                easing.bezierCurve:Motion.curve("expressiveDefaultSpatial")
+            }
+        }
+        NumberAnimation {
+            id:reducedPulse
+            target:btn;property:"launchOpacity"
+            from:0.74;to:1
+            duration:btn.launchMs.reducedPulse
+            easing.type:Easing.BezierSpline
+            easing.bezierCurve:Motion.curve("expressiveFastEffects")
+        }
         onActiveWindowChanged:if (activeWindow && DockWindows.sameWindow(activeWindow,requestedWindow)) {
             cycleWait.stop()
             requestedWindow=null
@@ -323,19 +383,28 @@ Item {
                 anchors.centerIn:parent
                 width:dock.geometry.size;height:width
                 scale:btn.visualScale*(btn.down ? .94 : 1)
+                opacity:btn.launchOpacity
+                transform:Translate {
+                    x:btn.launchVec.x*btn.launchLift
+                    y:btn.launchVec.y*btn.launchLift
+                }
                 Behavior on scale {
-                    MotionNumber { prefs: dock.prefs; base: 140; curveName: "expressiveFastEffects" }
+                    MotionNumber { prefs: dock.prefs; token: "elementMove"; base: 140; curveName: "expressiveFastEffects" }
                 }
                 Rectangle {
+                    id:cardRect
                     visible:dock.style==="cards"
                     width:dock.geometry.size*.9375;height:width
                     x:(parent.width-width)/2
-                    y:(parent.height-height)/2+(visible && btn.hovered && !dock.vertical ? (dock.atTop ? 4 : -4) : 0)
+                    y:(parent.height-height)/2
+                    transform:Translate {
+                        y:cardRect.visible && btn.hovered && !dock.vertical ? (dock.atTop ? 4 : -4) : 0
+                        Behavior on y {
+                            MotionNumber { prefs: dock.prefs; token: "elementMove"; base: 190; curveName: "expressiveDefaultSpatial" }
+                        }
+                    }
                     radius:dock.prefs.panelCurve==="square" ? 6 : width*.35
                     color:btn.kind==="launcher" ? dock.theme.accent : Qt.alpha(dock.theme.ink,btn.hovered ? .17 : .064)
-                    Behavior on y {
-                        MotionNumber { prefs: dock.prefs; base: 190; curveName: "expressiveDefaultSpatial" }
-                    }
                     Image {
                         id:logo
                         anchors.centerIn:parent
@@ -381,21 +450,26 @@ Item {
         onClicked:{
             dockTip.hide(btn)
             if (btn.kind==="launcher" || btn.kind==="menu") {
-                dock.tools.fromScreen("menu",dock.output)
+                dock.tools.fromTrigger ? dock.tools.fromTrigger("menu", dock.output, btn) : dock.tools.fromScreen("menu", dock.output)
                 return
             }
             if (!siblings.length) {
-                dock.tools.fromScreen(btn.app?.id || "menu",dock.output)
+                btn.triggerLaunchFeedback()
+                dock.tools.fromTrigger ? dock.tools.fromTrigger(btn.app?.id || "menu", dock.output, btn) : dock.tools.fromScreen(btn.app?.id || "menu", dock.output)
                 return
             }
             if (btn.app && dock.cfg.focusRunning===false) {
-                dock.tools.fromScreen(btn.app.id,dock.output)
+                btn.triggerLaunchFeedback()
+                dock.tools.fromTrigger ? dock.tools.fromTrigger(btn.app.id, dock.output, btn) : dock.tools.fromScreen(btn.app.id, dock.output)
                 return
             }
             if (dock.hyprland && !dock.focusAllowed) {
                 // Read-only indicators still allow opening a pinned app when no
                 // focus capability exists; temporary busy/blocked states do nothing.
-                if (btn.app && !dock.focusPermission) dock.tools.fromScreen(btn.app.id,dock.output)
+                if (btn.app && !dock.focusPermission) {
+                    btn.triggerLaunchFeedback()
+                    dock.tools.fromTrigger ? dock.tools.fromTrigger(btn.app.id, dock.output, btn) : dock.tools.fromScreen(btn.app.id, dock.output)
+                }
                 return
             }
             const next=DockWindows.nextWindow(siblings,btn.activeWindow,btn.requestedWindow)
@@ -461,16 +535,16 @@ Item {
             x:dock.raised ? 0 : (dock.vertical ? (dock.edge==="left" ? -1 : 1)*dock.width : 0)
             y:dock.raised ? 0 : (!dock.vertical ? (dock.edge==="top" ? -1 : 1)*dock.height : 0)
             Behavior on x {
-                MotionNumber { prefs: dock.prefs; base: 180; curveName: "standardDecel" }
+                MotionNumber { prefs: dock.prefs; token: "elementMove"; base: 180; curveName: "standardDecel" }
             }
             Behavior on y {
-                MotionNumber { prefs: dock.prefs; base: 180; curveName: "standardDecel" }
+                MotionNumber { prefs: dock.prefs; token: "elementMove"; base: 180; curveName: "standardDecel" }
             }
         }
         opacity:dock.raised ? 1 : 0
         enabled:dock.raised
         Behavior on opacity {
-            MotionNumber { prefs: dock.prefs; base: 130; curveName: "standardDecel" }
+            MotionNumber { prefs: dock.prefs; token: "elementMove"; base: 130; curveName: "standardDecel" }
         }
         WheelHandler {
             orientation: Qt.Vertical
@@ -525,7 +599,15 @@ Item {
                 readonly property bool lit:!!modelData && modelData.running && dock.cfg.indicators && !!geo
                 readonly property color markColor:modelData && modelData.active && dock.cfg.focusRunning ?
                     dock.theme.accent : dock.theme.secondary
-                visible:lit
+                opacity:indicator.lit ? 1 : 0
+                visible:opacity > 0.001
+                scale:indicator.lit ? 1 : 0.4
+                Behavior on opacity {
+                    MotionNumber { prefs: dock.prefs; token: "elementMove"; base: 160; curveName: "expressiveFastEffects" }
+                }
+                Behavior on scale {
+                    MotionNumber { prefs: dock.prefs; token: "elementMove"; base: 160; curveName: "expressiveFastEffects" }
+                }
                 Rectangle {
                     x:indicator.geo ? indicator.geo.mark.x : 0
                     y:indicator.geo ? indicator.geo.mark.y : 0
@@ -533,15 +615,47 @@ Item {
                     height:indicator.geo ? indicator.geo.mark.height : 0
                     radius:Math.min(width,height)/2
                     color:indicator.markColor
+                    Behavior on x {
+                        MotionNumber { prefs: dock.prefs; token: "elementMove"; base: 175; curveName: "standardDecel" }
+                    }
+                    Behavior on y {
+                        MotionNumber { prefs: dock.prefs; token: "elementMove"; base: 175; curveName: "standardDecel" }
+                    }
+                    Behavior on width {
+                        MotionNumber { prefs: dock.prefs; token: "elementMove"; base: 175; curveName: "standardDecel" }
+                    }
+                    Behavior on height {
+                        MotionNumber { prefs: dock.prefs; token: "elementMove"; base: 175; curveName: "standardDecel" }
+                    }
+                    Behavior on color {
+                        MotionColor { prefs: dock.prefs; token: "elementMove"; base: 145; curveName: "expressiveFastEffects" }
+                    }
                 }
                 Rectangle {
-                    visible:!!indicator.modelData && indicator.modelData.multiple
+                    opacity:(indicator.lit && indicator.modelData?.multiple) ? 1 : 0
+                    visible:opacity > 0.001
+                    scale:(indicator.modelData?.multiple) ? 1 : 0.4
                     x:indicator.geo ? indicator.geo.dot.x : 0
                     y:indicator.geo ? indicator.geo.dot.y : 0
                     width:indicator.geo ? indicator.geo.dot.width : 0
                     height:indicator.geo ? indicator.geo.dot.height : 0
                     radius:Math.min(width,height)/2
                     color:indicator.markColor
+                    Behavior on opacity {
+                        MotionNumber { prefs: dock.prefs; token: "elementMove"; base: 160; curveName: "expressiveFastEffects" }
+                    }
+                    Behavior on scale {
+                        MotionNumber { prefs: dock.prefs; token: "elementMove"; base: 160; curveName: "expressiveFastEffects" }
+                    }
+                    Behavior on x {
+                        MotionNumber { prefs: dock.prefs; token: "elementMove"; base: 175; curveName: "standardDecel" }
+                    }
+                    Behavior on y {
+                        MotionNumber { prefs: dock.prefs; token: "elementMove"; base: 175; curveName: "standardDecel" }
+                    }
+                    Behavior on color {
+                        MotionColor { prefs: dock.prefs; token: "elementMove"; base: 145; curveName: "expressiveFastEffects" }
+                    }
                 }
             }
         }

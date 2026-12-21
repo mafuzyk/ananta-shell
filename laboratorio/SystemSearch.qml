@@ -78,10 +78,20 @@ Item {
         color:separate?"transparent":search.surface
         border.width:separate?0:1;border.color:skin.border
         readonly property bool fromBottom: skin.win && search.prefs.barEdge==="bottom"
-        transformOrigin: fromBottom ? Item.Bottom : Item.Top
-        scale: 1 - .024 * search.tools.retreat
-        transform: Translate { y: (card.fromBottom ? 16 : -16) * search.tools.retreat }
-        Behavior on height { enabled:search.ready && search.prefs.motion;NumberAnimation{duration:search.prefs.millis(128);easing.type:Easing.OutCubic} }
+        readonly property bool anchored: search.tools.pointerOpen && search.tools.triggerAnchor.valid
+        readonly property var triggerShift: search.tools.triggerOffsetFor(x, y, width, height, 14)
+        transformOrigin: card.anchored ? search.tools.originFor(x, y, width, height, card.fromBottom ? Item.Bottom : Item.Top)
+            : (card.fromBottom ? Item.Bottom : Item.Top)
+        scale: 1 - .022 * search.tools.retreat
+        transform: Translate {
+            x: card.anchored ? card.triggerShift.x * search.tools.retreat : 0
+            y: card.anchored ? card.triggerShift.y * search.tools.retreat
+                : (card.fromBottom ? 12 : -12) * search.tools.retreat
+        }
+        Behavior on height {
+            enabled:search.ready && search.prefs.motion
+            MotionNumber { prefs:search.prefs; token:"elementMove"; base:140; curveName:"standardDecel" }
+        }
         clip:true
         MouseArea {anchors.fill:parent}
         Rectangle {

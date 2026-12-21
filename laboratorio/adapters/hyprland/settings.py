@@ -23,6 +23,7 @@ import time
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[1])]
 import session_identity
+import hypr_motion
 from hypr_bindings import Problem, combination, validate_custom
 from hypr_values import DISPLAY, FIELDS, INVALID, UNSET_INPUT, Snapshot, monitor_script, valid_output, validate
 
@@ -90,7 +91,8 @@ class Connection:
             raise Problem(FAILED)
 
     def snapshot(self, connector):
-        return Snapshot(self.query("descriptions"), self.query("monitors"), self.query("binds"), connector)
+        return Snapshot(self.query("descriptions"), self.query("monitors"),
+                        self.query("binds"), connector, animations=self.query("animations"))
 
 
 EMPTY = {"version": 1, "overrides": {}, "undo": None}
@@ -98,6 +100,17 @@ _DOC_BASE = set(EMPTY)
 _DOC_ALLOWED = _DOC_BASE | {"customShortcuts"}
 _UNDO_BASE = {"connector", "before", "after", "previous", "keyboard"}
 _UNDO_CUSTOM = {"beforeCustom", "afterCustom"}
+MOTION = "ananta_motion_preset"
+
+
+def validated_animations(leaves):
+    if not isinstance(leaves, dict) or set(leaves) != set(hypr_motion.MANAGED_LEAVES):
+        raise Problem(BAD_FILE)
+    try:
+        hypr_motion.render_restore_lua(leaves)
+    except (ValueError, OverflowError) as error:
+        raise Problem(BAD_FILE) from error
+    return leaves
 
 
 def _custom_tokens(key_map):
@@ -133,7 +146,7 @@ def read_file(path):
         if doc["undo"] is not None:
             backup = doc["undo"]
             if (not isinstance(backup, dict) or
-                    not _UNDO_BASE <= set(backup) <= (_UNDO_BASE | _UNDO_CUSTOM) or
+                    not _UNDO_BASE <= set(backup) <= (_UNDO_BASE | _UNDO_CUSTOM | {"animations"}) or
                     not valid_output(backup["connector"])):
                 raise Problem(BAD_FILE)
             custom_keys_in_undo = set(backup) & _UNDO_CUSTOM
@@ -148,6 +161,8 @@ def read_file(path):
                     raise Problem(BAD_FILE)
             if backup["after"].keys() != backup["before"].keys() or DISPLAY & backup["previous"].keys():
                 raise Problem(BAD_FILE)
+            if "animations" in backup:
+                validated_animations(backup["animations"])
         return doc
     except (TypeError, ValueError, KeyError, RecursionError) as err:
         raise Problem(BAD_FILE) from err
@@ -213,17 +228,19 @@ def set_display(peer, before, edits):
 
 
 def transaction(peer, start, changes, commit, confirm=confirmation, keyboard=None,
-                custom_before=None, custom_after=None):
+                custom_before=None, custom_after=None, animations=None):
     # Validate all stages before the first write. A Lua call may have partially
     # succeeded even when it returns an error, so verify and compensate on error.
     connector = start.output["name"]
-    config = start.config(changes, keyboard)
+    if changes.get(MOTION) == "custom":
+        validated_animations(animations)
+    config = start.config(changes, keyboard, original_animations=animations)
     bindings = start.bindings.script(changes, custom_before=custom_before, custom_after=custom_after)
     screen = DISPLAY & changes.keys()
     if screen:
         monitor_script(start.output, changes)
     old = start.subset(changes)
-    inverse = start.config(old, start.keyboard)
+    inverse = start.config(old, start.keyboard, original_animations=start.animations)
     recovery = []
     sent = False
     errors = (OSError, ValueError, KeyError, TypeError, RuntimeError, IndexError, AttributeError, OverflowError)
@@ -249,7 +266,8 @@ def transaction(peer, start, changes, commit, confirm=confirmation, keyboard=Non
         custom_ok = (expected_custom is None or
                      _custom_tokens(view.bindings.custom_keys) == _custom_item_tokens(expected_custom))
         return (custom_ok and all(view.values.get(k) == v for k, v in wanted.items()) and
-                (not script or view.config(wanted, view.keyboard) == script))
+                (not script or view.config(wanted, view.keyboard,
+                                           original_animations=view.animations) == script))
 
     try:
         if screen:
@@ -329,10 +347,14 @@ def read_trial(journal):
             raise Problem(BAD_FILE)
         for key,row in rows.items():
             if (key not in FIELDS or key in DISPLAY or FIELDS[key]["kind"]=="key"
-                    or not isinstance(row,dict) or set(row)!={"value","keyboard","expected"}
+                    or not isinstance(row,dict) or set(row) - {"animations"}!={"value","keyboard","expected"}
                     or not isinstance(row["expected"],str) or len(row["expected"])!=64):
                 raise Problem(BAD_FILE)
             validate({key:row["value"]})
+            if key == MOTION and row["value"] == "custom":
+                validated_animations(row.get("animations"))
+            elif "animations" in row:
+                raise Problem(BAD_FILE)
         return rows
     except (KeyError,TypeError,ValueError,RecursionError) as error:
         raise Problem(BAD_FILE) from error
@@ -340,10 +362,10 @@ def read_trial(journal):
 
 def matches_trial(snap,key,entry):
     return (key in snap.values and
-            digest(snap.config(snap.subset([key]),snap.keyboard))==entry["expected"])
+            digest(snap.config(snap.subset([key]),snap.keyboard,snap.animations))==entry["expected"])
 
 
-def remember_trial(snap,edits,keyboard,previous):
+def remember_trial(snap,edits,keyboard,previous,animations=None):
     # Fingerprint the canonical result, including all color stops, angle and
     # keyboard model. No Lua or raw IPC reply is ever saved or replayed.
     updated=previous.copy()
@@ -353,8 +375,10 @@ def remember_trial(snap,edits,keyboard,previous):
         before=previous.get(key)
         if before is None or not matches_trial(snap,key,before):
             before={"value":snap.values[key],"keyboard":snap.keyboard if key=="keyboard_layout" else None}
-        final=digest(snap.config({key:value},keyboard))
-        if digest(snap.config({key:before["value"]},before["keyboard"]))==final:
+            if key == MOTION and before["value"] == "custom":
+                before["animations"] = validated_animations(snap.animations)
+        final=digest(snap.config({key:value},keyboard,animations))
+        if digest(snap.config({key:before["value"]},before["keyboard"],before.get("animations")))==final:
             updated.pop(key,None)
         else:
             updated[key]=dict(before,expected=final)
@@ -378,7 +402,8 @@ def restore_trial(peer,journal):
     changes={k:r["value"] for k,r in previous.items() if matches_trial(snap,k,r)}
     if changes:
         keyboard=previous["keyboard_layout"]["keyboard"] if "keyboard_layout" in changes else None
-        transaction(peer,snap,changes,lambda:None,keyboard=keyboard)
+        transaction(peer,snap,changes,lambda:None,keyboard=keyboard,
+                    animations=previous.get(MOTION, {}).get("animations"))
     journal.unlink()
     return set(changes)
 
@@ -407,6 +432,7 @@ def edit(peer, path, payload, confirm=confirmation, *, journal=None):
     if op in ("save", "undo") and payload.get("revision") != revision():
         raise Problem(STALE)
     edits, future, keyboard = {}, doc, None
+    animations = None
     custom_before = list(doc.get("customShortcuts", []))
     custom_after = None
     if op == "save":
@@ -415,6 +441,8 @@ def edit(peer, path, payload, confirm=confirmation, *, journal=None):
         if values.keys() != snap.values.keys():
             raise Problem(INVALID)
         edits = {k: v for k, v in values.items() if snap.values[k] != v}
+        if edits.get(MOTION) == "custom":
+            raise Problem(INVALID)
         requested_custom = (validate_custom(payload["customShortcuts"])
                             if "customShortcuts" in payload else custom_before)
         custom_changed = requested_custom != custom_before
@@ -431,6 +459,8 @@ def edit(peer, path, payload, confirm=confirmation, *, journal=None):
         undo_doc = dict(connector=connector,
             previous=doc["overrides"], before=snap.subset(edits), after=edits,
             keyboard=snap.keyboard if "keyboard_layout" in edits else None)
+        if undo_doc["before"].get(MOTION) == "custom":
+            undo_doc["animations"] = validated_animations(snap.animations)
         if custom_changed:
             undo_doc["beforeCustom"] = custom_before
             undo_doc["afterCustom"] = requested_custom
@@ -443,6 +473,7 @@ def edit(peer, path, payload, confirm=confirmation, *, journal=None):
             raise Problem(NO_BACKUP)
         undo = doc["undo"]
         edits, keyboard = undo["before"], undo["keyboard"]
+        animations = undo.get("animations")
         future = dict(version=1, overrides=undo["previous"], undo=None)
         if "beforeCustom" in undo:
             custom_after = undo["beforeCustom"]
@@ -463,7 +494,7 @@ def edit(peer, path, payload, confirm=confirmation, *, journal=None):
 
     if edits or custom_after is not None:
         previous=read_trial(journal) if journal else {}
-        updated=remember_trial(snap,edits,keyboard,previous) if journal else {}
+        updated=remember_trial(snap,edits,keyboard,previous,animations) if journal else {}
         def commit():
             if future is not doc and read_file(path) != doc:
                 raise Problem(STALE)
@@ -480,7 +511,7 @@ def edit(peer, path, payload, confirm=confirmation, *, journal=None):
                     store_file(journal,previous)
                 raise Problem(UNSAVED) from error
         snap = transaction(peer, snap, edits, commit, confirm, keyboard,
-                           custom_before=custom_before, custom_after=custom_after)
+                           custom_before=custom_before, custom_after=custom_after, animations=animations)
         doc = future
     return dict(ok=True, revision=revision(), backup=revertible(), exists=True, values=snap.values,
                 serviceKeys=snap.bindings.service_keys(),

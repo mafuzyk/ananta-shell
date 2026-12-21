@@ -21,23 +21,46 @@ Item {
     readonly property real centerShift: centered ? visual.leftPad-visual.rightPad : 0
     readonly property int cardWidth: Math.max(120, Math.min(setup.noticeWidth?Math.max(280,setup.noticeWidth):Math.min(visual.panelWidth,408),
         availableWidth - visual.leftPad - visual.rightPad - shadowPad * 2))
-    readonly property Item target: cardBox
+    property var displayedMessage: null
+    readonly property var shownMessage: message || displayedMessage
+    property bool showing: false
+    property real reveal: showing ? 1 : 0
+    readonly property bool activeOverlay: !!message || (!!displayedMessage && reveal > 0.001)
+    readonly property Item target: message ? cardBox : emptyMask
+    Behavior on reveal {
+        MotionNumber {
+            prefs: toast.host.profile
+            token: "elementMove"
+            base: toast.showing ? 230 : 150
+            curveName: toast.showing ? "emphasizedDecel" : "emphasizedAccel"
+        }
+    }
+    onRevealChanged: {
+        if (!message && reveal <= 0.001) displayedMessage = null
+    }
+    onMessageChanged: {
+        if (message) {
+            displayedMessage = message
+            // Do not replay the slide for progress updates from one app.
+            if (!showing) Qt.callLater(() => { if (toast.message) toast.showing = true })
+        } else {
+            showing = false
+            feed.hold(false)
+            if (!toast.host.profile.motion) displayedMessage = null
+            else if (reveal <= 0.001) displayedMessage = null
+        }
+    }
+    Component.onCompleted: {
+        if (message) {
+            displayedMessage = message
+            if (!showing) Qt.callLater(() => { if (toast.message) toast.showing = true })
+        }
+    }
 
     implicitWidth: cardWidth + shadowPad * 2 + Math.abs(centerShift)
     implicitHeight: (card.implicitHeight > 0 ? card.implicitHeight : 96) + shadowPad * 2
-    visible: !!message
-
-    property bool entered: false
-    readonly property string identity: message?.id || ""
-    onIdentityChanged: {
-        if (identity) {
-            // Do not replay the slide for progress updates from one app.
-            if (!entered) Qt.callLater(() => { if (toast.message) toast.entered = true })
-        } else {
-            entered = false
-            feed.hold(false)
-        }
-    }
+    visible: activeOverlay
+    Item { id: emptyMask; width: 0; height: 0; visible: false }
     Component.onDestruction: feed.hold(false)
 
     NoticeStyle { id: visual; theme: toast.theme }
@@ -48,13 +71,11 @@ Item {
         y: toast.shadowPad
         width: toast.cardWidth
         height: card.implicitHeight
-        opacity: toast.entered || !toast.host.profile.motion ? 1 : 0
-        Behavior on opacity { MotionNumber { prefs: toast.host.profile; token: "elementMoveFast" } }
+        opacity: toast.reveal
+        scale: 0.97 + 0.03 * toast.reveal
         transform: Translate {
-            x: toast.entered || !toast.host.profile.motion || toast.centered ? 0 : (toast.atLeft ? -16 : 16)
-            y: toast.entered || !toast.host.profile.motion || !toast.centered ? 0 : (toast.atBottom ? 14 : -14)
-            Behavior on x { MotionNumber { prefs: toast.host.profile; token: "elementMoveEnter" } }
-            Behavior on y { MotionNumber { prefs: toast.host.profile; token: "elementMoveEnter" } }
+            x: !toast.host.profile.motion || toast.centered ? 0 : (toast.atLeft ? -18 : 18) * (1 - toast.reveal)
+            y: !toast.host.profile.motion || !toast.centered ? 0 : (toast.atBottom ? 18 : -18) * (1 - toast.reveal)
         }
         RectangularShadow {
             visible:toast.setup.noticeShadow!==false
@@ -70,12 +91,12 @@ Item {
             id: card
             width: parent.width
             paletteStyle: visual
-            message: toast.message
+            message: toast.shownMessage
             banner: true
         }
         Rectangle {
             id:track
-            visible:toast.setup.noticeProgress!==false && !!toast.message
+            visible:toast.setup.noticeProgress!==false && !!toast.shownMessage
             anchors.horizontalCenter:parent.horizontalCenter
             y:card.height-6
             width:Math.max(0,card.width-2*visual.cardRadius)

@@ -705,7 +705,7 @@ Item {
                             radius: height / 2
                             color: osd.barColor
                             Behavior on width {
-                                NumberAnimation { duration: osd.fillMs; easing.type: Easing.OutCubic }
+                                MotionNumber { prefs: osd.prefs; token: "elementMove"; base: LevelReadings.FILL_MS; curveName: "expressiveFastEffects" }
                             }
                         }
                     }
@@ -763,7 +763,7 @@ Item {
                         radius: height / 2
                         color: osd.barColor
                         Behavior on width {
-                            NumberAnimation { duration: osd.fillMs; easing.type: Easing.OutCubic }
+                            MotionNumber { prefs: osd.prefs; token: "elementMove"; base: LevelReadings.FILL_MS; curveName: "expressiveFastEffects" }
                         }
                     }
                 }
@@ -813,7 +813,7 @@ Item {
                         radius: height / 2
                         color: osd.barColor
                         Behavior on width {
-                            NumberAnimation { duration: osd.fillMs; easing.type: Easing.OutCubic }
+                            MotionNumber { prefs: osd.prefs; token: "elementMove"; base: LevelReadings.FILL_MS; curveName: "expressiveFastEffects" }
                         }
                     }
                 }

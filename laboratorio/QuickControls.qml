@@ -167,7 +167,7 @@ Item {
         background:Rectangle {
             radius:height/2;color:b.selected?quick.accentFill:b.hovered?quick.chipBg:quick.inactive
             border.width:b.visualFocus?2:0;border.color:b.selected?quick.accentInk:quick.focusRing
-            Behavior on color { MotionColor { prefs:quick.prefs; token:"elementMoveFast" } }
+            Behavior on color { MotionColor { prefs:quick.prefs; token:"elementMove"; base:150; curveName:"expressiveFastEffects" } }
             Ripple {
                 id:ripple
                 anchors.fill:parent
@@ -205,7 +205,7 @@ Item {
             radius:Math.min(23,quick.theme.curve)
             border.width:tile.visualFocus?2:0;border.color:tile.active?tile.fg:quick.focusRing
             color:tile.bgColor
-            Behavior on color { MotionColor { prefs:quick.prefs; token:"elementMoveFast" } }
+            Behavior on color { MotionColor { prefs:quick.prefs; token:"elementMove"; base:150; curveName:"expressiveFastEffects" } }
             Ripple {
                 id:ripple
                 anchors.fill:parent
@@ -279,9 +279,13 @@ Item {
         width:431;height:548+quick.extraHeight;radius:Math.min(31,quick.theme.curve);color:quick.panelBg
         objectName:"quick-card"
         scale:quick.openingScale * Math.min(1,quick.availableWidth/width,quick.availableHeight/height)
-        transformOrigin:Item.TopLeft
+        transformOrigin:quick.tools.originFor(x, y, width * scale, height * scale, Item.TopLeft)
         x:quick.panelX(width*scale)
         y:quick.panelY(height*scale)
+        transform: Translate {
+            x: quick.tools.triggerOffsetFor(card.x, card.y, card.width * card.scale, card.height * card.scale, 14).x * quick.tools.retreat
+            y: quick.tools.triggerOffsetFor(card.x, card.y, card.width * card.scale, card.height * card.scale, 14).y * quick.tools.retreat
+        }
         border.width:1;border.color:Qt.alpha(quick.accent,.32)
         MouseArea { anchors.fill:parent }
         Label {x:23;y:23;width:quick.sessionMenu || quick.tools.canLogout?175:232;text:I18n.t("Controles rápidos");font.pixelSize:quick.sessionMenu || quick.tools.canLogout?19:22;minimumPixelSize:15;fontSizeMode:Text.HorizontalFit;font.variableAxes:({"wght":650})}
@@ -350,32 +354,51 @@ Item {
     Rectangle {
         id:detailCard
         objectName:"quick-detail"
-        visible:!!quick.detail
+        // Keep the outgoing pane alive for the fade, without keeping keyboard focus.
+        property string displayedDetail: ""
+        Binding on displayedDetail {
+            when: !!quick.detail
+            value: quick.detail
+            restoreMode: Binding.RestoreNone
+        }
+        enabled: !!quick.detail
+        visible: enabled || opacity > 0
+        opacity: quick.detail ? 1 : 0
+        property real shift: quick.detail || !quick.prefs.motion ? 0 : -10
+        Behavior on opacity {
+            enabled: quick.prefs.motion
+            MotionNumber { prefs: quick.prefs; token:"elementMove"; base:160; curveName:"expressiveFastEffects" }
+        }
+        Behavior on shift {
+            enabled: quick.prefs.motion
+            MotionNumber { prefs: quick.prefs; token:"elementMove"; base:160; curveName:"expressiveFastEffects" }
+        }
         width:448;height:582
         scale:quick.openingScale * Math.min(1,quick.availableWidth/width,quick.availableHeight/height)
-        transformOrigin:Item.TopLeft
+        transformOrigin:quick.tools.originFor(x, y, width * scale, height * scale, Item.TopLeft)
         x:quick.panelX(width*scale)
         y:quick.panelY(height*scale)
+        transform: Translate {
+            x: detailCard.shift + quick.tools.triggerOffsetFor(detailCard.x, detailCard.y, detailCard.width * detailCard.scale, detailCard.height * detailCard.scale, 14).x * quick.tools.retreat
+            y: quick.tools.triggerOffsetFor(detailCard.x, detailCard.y, detailCard.width * detailCard.scale, detailCard.height * detailCard.scale, 14).y * quick.tools.retreat
+        }
         color:surface.material?quick.panelBg:surface.panelColor;radius:surface.material?Math.min(31,quick.theme.curve):surface.curve
         border.width:1;border.color:surface.metro?Qt.alpha(surface.link,.38):Qt.alpha(surface.material?quick.ink:surface.ui.ink,.17)
         MouseArea {anchors.fill:parent}
         Loader {
             id:detailLoader
             anchors.fill:parent
-            active:detailCard.visible
-            sourceComponent:quick.detail==="audio"?audio:quick.detail==="privacy"?privacyPane:quick.detail==="timer"?timerPane:quick.detail==="wellbeing"?wellbeingPane:quick.detail==="energy"?energy:quick.detail==="updates"?updatesPane:connections
-            onLoaded:{ item.enter();if (quick.prefs.motion) slide.restart() }
-            MotionNumber {
-                id:slide;target:detailLoader;property:"opacity";from:.3;to:1
-                prefs:quick.prefs;token:"elementMoveFast"
-            }
+            active:detailCard.visible && !!kind
+            readonly property string kind: detailCard.displayedDetail
+            sourceComponent:kind==="audio"?audio:kind==="privacy"?privacyPane:kind==="timer"?timerPane:kind==="wellbeing"?wellbeingPane:kind==="energy"?energy:kind==="updates"?updatesPane:connections
+            onLoaded: if (quick.detail) item.enter()
             Component { id:updatesPane; UpdatesPanel {tools:quick.tools;onBack:quick.home()} }
             Component { id:privacyPane; PrivacyPanel {tools:quick.tools;onBack:quick.home()} }
             Component { id:timerPane; TimePanel {tools:quick.tools;tab:quick.tools.clockTab;onBack:quick.home()} }
             Component { id:wellbeingPane; WellbeingPanel {tools:quick.tools;onBack:quick.home()} }
             Component { id:energy; EnergyPanel {tools:quick.tools;onBack:quick.home()} }
             Component { id:audio; AudioMixer {tools:quick.tools;onBack:quick.home()} }
-            Component { id:connections;ConnectionPicker {tools:quick.tools;kind:quick.detail;onBack:quick.home()} }
+            Component { id:connections;ConnectionPicker {tools:quick.tools;kind:detailLoader.kind;onBack:quick.home()} }
         }
     }
 }

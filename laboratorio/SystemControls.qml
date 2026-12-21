@@ -122,7 +122,7 @@ Item {
                     button.hovered?Qt.tint(center.plate,center.tileHover):center.plate
                 border.width:button.visualFocus?2:(center.win || center.kde)?1:0
                 border.color:button.visualFocus?center.focusColor:button.on && center.kde?Qt.alpha(center.primary,.7):Qt.alpha(center.ink,.14)
-                Behavior on color {ColorAnimation {duration:center.prefs.millis(135)}}
+                Behavior on color { MotionColor { prefs:center.prefs; token:"elementMove"; base:135; curveName:"expressiveFastEffects" } }
             }
         }
         contentItem:Item {
@@ -232,9 +232,13 @@ Item {
         objectName:"quick-card"
         scale:center.controls.openingScale * Math.min(1.35,Math.max(1,center.height/1536),
             center.controls.availableWidth/width,center.controls.availableHeight/height)
-        transformOrigin:Item.TopLeft
+        transformOrigin:center.tools.originFor(x, y, width * scale, height * scale, Item.TopLeft)
         x:center.controls.panelX(width*scale)
         y:center.controls.panelY(height*scale)
+        transform: Translate {
+            x: center.tools.triggerOffsetFor(box.x, box.y, box.width * box.scale, box.height * box.scale, 14).x * center.tools.retreat
+            y: center.tools.triggerOffsetFor(box.x, box.y, box.width * box.scale, box.height * box.scale, 14).y * center.tools.retreat
+        }
         radius:center.ubuntu?28:center.mac?19:chromePalette.metro?4:center.win?9:8
         color:center.panel
         border.width:1;border.color:chromePalette.metro?Qt.alpha(center.primary,.36):chromePalette.border

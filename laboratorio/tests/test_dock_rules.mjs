@@ -590,3 +590,101 @@ test("Pin changes survive theme changes and match desktop IDs without mutating f
     assert.equal(base.length,2)
     assert.deepEqual(plain(dock.withPins([],{added:["app:gone"]},resolve)),[])
 })
+
+test("Launch feedback timings scale with motion settings and keep a crisp reduced pulse", () => {
+    assert.equal(typeof dock.launchFeedbackMs, "function")
+    assert.deepEqual(plain(dock.launchFeedbackMs(true, false)), {hop: 155, settle: 210, reducedPulse: 130})
+    assert.deepEqual(plain(dock.launchFeedbackMs(undefined, undefined)), {hop: 155, settle: 210, reducedPulse: 130})
+    assert.deepEqual(plain(dock.launchFeedbackMs(true, false, 200)), {hop: 78, settle: 105, reducedPulse: 130})
+    assert.deepEqual(plain(dock.launchFeedbackMs(true, false, 50)), {hop: 310, settle: 420, reducedPulse: 130})
+    assert.deepEqual(plain(dock.launchFeedbackMs(true, false, 150)), {hop: 103, settle: 140, reducedPulse: 130})
+    assert.deepEqual(plain(dock.launchFeedbackMs(false, false, 200)), {hop: 0, settle: 0, reducedPulse: 130})
+    assert.deepEqual(plain(dock.launchFeedbackMs(true, true, 200)), {hop: 0, settle: 0, reducedPulse: 130})
+    assert.deepEqual(plain(dock.launchFeedbackMs(0, false, 100)), {hop: 0, settle: 0, reducedPulse: 130})
+})
+
+test("Launch vectors point inward from every edge and default safely", () => {
+    assert.equal(typeof dock.launchVector, "function")
+    assert.deepEqual(plain(dock.launchVector("bottom", 9)), {x: 0, y: -9})
+    assert.deepEqual(plain(dock.launchVector("top", 9)), {x: 0, y: 9})
+    assert.deepEqual(plain(dock.launchVector("left", 7)), {x: 7, y: 0})
+    assert.deepEqual(plain(dock.launchVector("right", 7)), {x: -7, y: 0})
+    assert.deepEqual(plain(dock.launchVector("bottom")), {x: 0, y: -9})
+    assert.deepEqual(plain(dock.launchVector("TOP", 4)), {x: 0, y: 4})
+    assert.deepEqual(plain(dock.launchVector("diagonal", 5)), {x: 0, y: -5})
+    assert.deepEqual(plain(dock.launchVector(undefined, 9)), {x: 0, y: -9})
+    for (const bad of [0, -3, NaN, Infinity, "x", "", null, undefined, true]) {
+        const vector = dock.launchVector("left", bad)
+        assert.deepEqual(plain(vector), {x: 9, y: 0}, String(bad))
+    }
+})
+
+test("Dock launch feedback and indicator motion wiring stays GPU-friendly and interruptible", () => {
+    const appDock = readFileSync(new URL("../AppDock.qml", import.meta.url), "utf8")
+    const appStrip = readFileSync(new URL("../AppStrip.qml", import.meta.url), "utf8")
+    for (const [source, label] of [[appDock, "AppDock.qml"], [appStrip, "AppStrip.qml"]]) {
+        assert.match(source, /import "Motion\.js" as Motion/, label)
+        assert.match(source, /DockRules\.launchFeedbackMs\(/, label)
+        assert.match(source, /function triggerLaunchFeedback\(\):\s*void/, label)
+        assert.match(source, /SequentialAnimation \{/, label)
+        assert.match(source, /Motion\.curve\("emphasizedDecel"\)/, label)
+        assert.match(source, /Motion\.curve\("expressiveDefaultSpatial"\)/, label)
+        assert.match(source, /Motion\.curve\("expressiveFastEffects"\)/, label)
+        assert.match(source, /from:\s*0\.74;\s*to:\s*1/, label)
+        assert.match(source, /launchOpacity\s*=\s*0\.74/, label)
+        if (label === "AppDock.qml") {
+            assert.match(source, /opacity:\s*btn\.launchOpacity/, label)
+            assert.match(source, /x:\s*btn\.launchVec\.x\s*\*\s*btn\.launchLift/, label)
+            assert.match(source, /y:\s*btn\.launchVec\.y\s*\*\s*btn\.launchLift/, label)
+        } else {
+            assert.match(source, /opacity:\s*button\.launchOpacity/, label)
+            assert.match(source, /x:\s*button\.launchVec\.x\s*\*\s*button\.launchLift/, label)
+            assert.match(source, /y:\s*button\.launchVec\.y\s*\*\s*button\.launchLift/, label)
+        }
+        assert.doesNotMatch(source, /Easing\.OutCubic/, label)
+        const animations = Array.from(source.matchAll(/Motion(?:Number|Color)\s*\{([^}]*)\}/g))
+        assert.ok(animations.length > 0, label + " uses MotionNumber/MotionColor")
+        for (const match of animations) {
+            assert.match(match[1], /token:\s*"elementMove"/, label + " animation token")
+            assert.match(match[1], /base:\s*\d+/, label + " animation base")
+            assert.match(match[1], /curveName:\s*"[A-Za-z]+"/, label + " animation curveName")
+        }
+    }
+
+    // AppDock launch feedback and trigger origins.
+    assert.match(appDock, /DockRules\.launchVector\(dock\.edge,\s*9\)/)
+    assert.match(appDock, /DockRules\.launchFeedbackMs\(dock\.prefs\?\.motion,\s*dock\.prefs\?\.reduceMotion,\s*dock\.prefs\?\.animationSpeed\)/)
+    assert.match(appDock, /dock\.tools\.fromTrigger\s*\?\s*dock\.tools\.fromTrigger\("menu",\s*dock\.output,\s*btn\)\s*:\s*dock\.tools\.fromScreen\("menu",\s*dock\.output\)/)
+    assert.equal((appDock.match(/btn\.triggerLaunchFeedback\(\)/g) || []).length, 3)
+    assert.match(appDock, /DockRules\.launchVector\(/) // guard stays intact
+    // Hover lift uses a GPU transform instead of mutating layout y.
+    assert.doesNotMatch(appDock, /\(parent\.height-height\)\/2\+\(visible && btn\.hovered/)
+    assert.match(appDock, /transform:Translate \{\s*y:cardRect\.visible && btn\.hovered && !dock\.vertical \? \(dock\.atTop \? 4 : -4\) : 0/)
+    // Slot glide is gated and interrupted while scrolling.
+    assert.equal((appDock.match(/enabled:\s*dock\.raised && dock\.prefs\.motion && !dock\.scrolling && !!btn\.geo/g) || []).length, 2)
+    assert.match(appDock, /scrolling = true/)
+    assert.match(appDock, /scrollSettle\.restart\(\)/)
+    assert.match(appDock, /id:scrollSettle/)
+    // Indicator mounts and animates mark/dot geometry, color, opacity and scale.
+    assert.match(appDock, /opacity:indicator\.lit \? 1 : 0/)
+    assert.match(appDock, /visible:opacity > 0\.001/)
+    assert.match(appDock, /scale:indicator\.lit \? 1 : 0\.4/)
+    assert.match(appDock, /opacity:\(indicator\.lit && indicator\.modelData\?\.multiple\) \? 1 : 0/)
+    assert.match(appDock, /scale:\(indicator\.modelData\?\.multiple\) \? 1 : 0\.4/)
+    assert.match(appDock, /MotionColor \{ prefs: dock\.prefs; token: "elementMove"; base: 145; curveName: "expressiveFastEffects" \}/)
+    assert.match(appDock, /objectName:"dock-indicator-"\+index/)
+
+    // AppStrip launch feedback, running mark and multi-window dot wiring.
+    assert.match(appStrip, /DockRules\.launchVector\(strip\.prefs\.barEdge,\s*7\)/)
+    assert.match(appStrip, /DockRules\.launchFeedbackMs\(strip\.prefs\?\.motion,\s*strip\.prefs\?\.reduceMotion,\s*strip\.prefs\?\.animationSpeed\)/)
+    assert.equal((appStrip.match(/button\.triggerLaunchFeedback\(\)/g) || []).length, 2)
+    assert.match(appStrip, /strip\.tools\.fromTrigger\s*\?\s*strip\.tools\.fromTrigger\(pin\.id,\s*strip\.output,\s*button\)\s*:\s*strip\.tools\.fromScreen\(pin\.id,\s*strip\.output\)/)
+    assert.match(appStrip, /opacity:\s*button\.running \? 1 : 0/)
+    assert.match(appStrip, /visible:\s*opacity > 0\.001/)
+    assert.match(appStrip, /scale:\s*button\.running \? 1 : 0\.4/)
+    assert.match(appStrip, /opacity:\s*button\.running && button\.multiple \? 1 : 0/)
+    assert.match(appStrip, /scale:\s*button\.multiple \? 1 : 0\.4/)
+    assert.match(appStrip, /MotionColor \{ prefs: strip\.prefs; token: "elementMove"; base: 145; curveName: "expressiveFastEffects" \}/)
+    assert.match(appStrip, /objectName: "strip-indicator-"\+button\.index/)
+    assert.match(appStrip, /objectName: "strip-dot-"\+button\.index/)
+})

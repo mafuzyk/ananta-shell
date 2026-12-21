@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls as Controls
 import Quickshell
 import "Looks.js" as Looks
+import "Motion.js" as Motion
 
 // A visão do dia abre em uma camada independente, sem passar pelos ajustes.
 Item {
@@ -125,7 +126,9 @@ Item {
         id:transfer
         target:dash; property:"recordPhase"
         // A less front-loaded curve leaves a visible arc at slower frame rates.
-        duration:dash.prefs.millis(265); easing.type:Easing.OutQuad
+        duration:dash.prefs.millis(265)
+        easing.type:Easing.BezierSpline
+        easing.bezierCurve:Motion.curve("expressiveEffects")
     }
     NumberAnimation on recordAngle {
         from:0; to:360; duration:17000; loops:Animation.Infinite
@@ -264,8 +267,8 @@ Item {
         Accessible.name:title
         onActiveFocusChanged:if(activeFocus)dash.showFocused(b)
         opacity:enabled?1:.43
-        scale:down && dash.motion && dash.material ? .97:1
-        Behavior on scale { NumberAnimation { duration:dash.prefs.millis(115); easing.type:Easing.OutCubic } }
+        scale:enabled && down ? 0.97 : 1
+        Behavior on scale { MotionNumber { prefs:dash.prefs; token:"elementMove"; base:115; curveName:"expressiveFastEffects" } }
         background:Rectangle {
             radius:Math.min(height/2,dash.buttonRadius)
             color:b.filled?dash.accent:b.active?(dash.mac && b.navigation ? (dash.dark ? "#55555d" : "#ffffff") : dash.chip):(b.plain?"transparent":b.tile)
@@ -313,8 +316,14 @@ Item {
             x: dash.side ? (dash.prefs.barEdge==="left"?-11:11)*(1-column.readiness) : 0
             y: dash.side ? 0 : (dash.bottomEdge || dash.prefs.panelPlace==="center"?14:-14)*(1-column.readiness)
         }
-        Behavior on x { enabled:dash.editing && dash.motion; NumberAnimation{duration:dash.prefs.millis(220);easing.type:Easing.InOutCubic} }
-        Behavior on y { enabled:dash.editing && dash.motion; NumberAnimation{duration:dash.prefs.millis(220);easing.type:Easing.InOutCubic} }
+        Behavior on x {
+            enabled:dash.editing && dash.motion
+            MotionNumber { prefs:dash.prefs; token:"elementMove"; base:210; curveName:"standardDecel" }
+        }
+        Behavior on y {
+            enabled:dash.editing && dash.motion
+            MotionNumber { prefs:dash.prefs; token:"elementMove"; base:210; curveName:"standardDecel" }
+        }
     }
     component Panel: Rectangle {
         radius:dash.cardRadius
@@ -334,7 +343,7 @@ Item {
         }
         Behavior on opacity {
             enabled:dash.motion && dash.visible && dash.tools.page==="dashboard"
-            NumberAnimation { duration:dash.prefs.millis(pane.activePage?150:115); easing.type:Easing.OutCubic }
+            MotionNumber { prefs:dash.prefs; token:"elementMove"; base: pane.activePage?160:115; curveName:"expressiveFastEffects" }
         }
     }
     component Detail: Sheet {
@@ -463,7 +472,9 @@ Item {
             (dash.side ? (dash.prefs.barEdge==="left" ? 0 : 1) : .5)
         y:dash.topPad + Math.max(0,dash.availableHeight-height*scale) *
             (dash.columnMode ? 0 : dash.side || dash.prefs.panelPlace==="center" ? .5 : dash.bottomEdge ? 1 : 0)
-        transformOrigin:Item.TopLeft
+        readonly property bool anchored: dash.tools.pointerOpen && dash.tools.triggerAnchor.valid
+        readonly property var triggerShift: dash.tools.triggerOffsetFor(x, y, width * scale, height * scale, 14)
+        transformOrigin: board.anchored ? dash.tools.originFor(x, y, width * scale, height * scale, Item.TopLeft) : Item.TopLeft
         scale:dash.factor
         color:dash.boardFill
         border.width:1; border.color:dash.border
@@ -473,8 +484,10 @@ Item {
         topRightRadius:dash.attached && dash.prefs.barEdge==="right"?5:radius
         bottomRightRadius:topRightRadius
         transform: Translate {
-            x: dash.side ? (dash.prefs.barEdge==="left"?-28:28)*dash.tools.retreat : 0
-            y: dash.side ? 0 : (dash.bottomEdge || dash.prefs.panelPlace==="center"?26:-26)*dash.tools.retreat
+            x: board.anchored ? board.triggerShift.x * dash.tools.retreat :
+                dash.side ? (dash.prefs.barEdge==="left"?-28:28)*dash.tools.retreat : 0
+            y: board.anchored ? board.triggerShift.y * dash.tools.retreat :
+                dash.side ? 0 : (dash.bottomEdge || dash.prefs.panelPlace==="center"?26:-26)*dash.tools.retreat
         }
         MouseArea { anchors.fill:parent; onClicked:dash.tools.focusOverlay() }
         Rectangle {

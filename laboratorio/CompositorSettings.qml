@@ -22,6 +22,9 @@ Item {
     readonly property var groups: !hyprland || !availableIds ? catalog :
         catalog.map(g=>Object.assign({}, g, {
             fields:g.fields.filter(f=>availableIds.includes(f.id)).map(f=>{
+                // Custom describes the captured state. Only Undo can restore it after a save.
+                if (f.id === "ananta_motion_preset" && original[f.id] !== "custom")
+                    return Object.assign({}, f, {choices: f.choices.filter(c => c.value !== "custom")})
                 if (!f.deviceDefault) return f
                 const locked=original[f.id]==="default"
                 return Object.assign({}, f, {
@@ -669,6 +672,35 @@ Item {
         width:Math.min(432,(parent?.width || 456)-24)
         height:Math.min(Math.max(172,confirmBody.implicitHeight+40),(parent?.height || 220)-24)
         padding:20;modal:true;focus:true
+        property bool freshOpen: true
+        onAboutToShow: {
+            if (freshOpen) { opacity = 0; scale = 0.98 }
+            freshOpen = false
+        }
+        enter: Transition {
+            MotionNumber {
+                property: "opacity"; to: 1
+                prefs: panel.theme.preferences || panel.theme.model?.profile || null
+                token: "elementMove"; base: 165; curveName: "emphasizedDecel"
+            }
+            MotionNumber {
+                property: "scale"; to: 1
+                prefs: panel.theme.preferences || panel.theme.model?.profile || null
+                token: "elementMove"; base: 165; curveName: "emphasizedDecel"
+            }
+        }
+        exit: Transition {
+            MotionNumber {
+                property: "opacity"; to: 0
+                prefs: panel.theme.preferences || panel.theme.model?.profile || null
+                token: "elementMove"; base: 110; curveName: "emphasizedAccel"
+            }
+            MotionNumber {
+                property: "scale"; to: 0.99
+                prefs: panel.theme.preferences || panel.theme.model?.profile || null
+                token: "elementMove"; base: 110; curveName: "emphasizedAccel"
+            }
+        }
         property int seconds: 15
         property bool decided:true
         function respond(keep:bool):void {
@@ -678,7 +710,7 @@ Item {
             close()
         }
         onOpened: keepBtn.forceActiveFocus(Qt.TabFocusReason)
-        onClosed: if (!decided) respond(false)
+        onClosed: { freshOpen = true; if (!decided) respond(false) }
         Timer {
             interval:1000;running:confirmDisplay.visible;repeat:true
             onTriggered:if (--confirmDisplay.seconds<=0) confirmDisplay.respond(false)
@@ -728,7 +760,36 @@ Item {
         padding: 20
         closePolicy: Controls.Popup.CloseOnPressOutside
         onOpened: grab.forceActiveFocus()
-        onClosed: { panel.shortcut = null; panel.pendingMeta = ""; panel.heldKeys = []; panel.restoreReturnFocus() }
+        onClosed: { freshOpen = true; panel.shortcut = null; panel.pendingMeta = ""; panel.heldKeys = []; panel.restoreReturnFocus() }
+        property bool freshOpen: true
+        onAboutToShow: {
+            if (freshOpen) { opacity = 0; scale = 0.98 }
+            freshOpen = false
+        }
+        enter: Transition {
+            MotionNumber {
+                property: "opacity"; to: 1
+                prefs: panel.theme.preferences || panel.theme.model?.profile || null
+                token: "elementMove"; base: 165; curveName: "emphasizedDecel"
+            }
+            MotionNumber {
+                property: "scale"; to: 1
+                prefs: panel.theme.preferences || panel.theme.model?.profile || null
+                token: "elementMove"; base: 165; curveName: "emphasizedDecel"
+            }
+        }
+        exit: Transition {
+            MotionNumber {
+                property: "opacity"; to: 0
+                prefs: panel.theme.preferences || panel.theme.model?.profile || null
+                token: "elementMove"; base: 110; curveName: "emphasizedAccel"
+            }
+            MotionNumber {
+                property: "scale"; to: 0.99
+                prefs: panel.theme.preferences || panel.theme.model?.profile || null
+                token: "elementMove"; base: 110; curveName: "emphasizedAccel"
+            }
+        }
         background: Rectangle {
             color: panel.surfaceBg; radius: 24; border.width: 1; border.color: panel.borderColor
         }

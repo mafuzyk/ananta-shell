@@ -19,6 +19,9 @@ Item {
     enabled: !sample
     readonly property bool opened: !sample && visible && tools.contentPage==="menu" && !tools.recording
     readonly property real retreat: sample ? 0 : tools.retreat
+    readonly property bool pointerAnchored: tools.pointerOpen && tools.triggerAnchor.valid
+    readonly property real edgeX: prefs.vertical ? (prefs.barEdge === "left" ? -12 : 12) : 0
+    readonly property real edgeY: prefs.vertical ? 0 : (prefs.barEdge === "bottom" ? 12 : -12)
     readonly property int columns: prefs.overviewGrid==="2x5" ? 2 : prefs.overviewGrid==="10x1" ? 10 : 5
     // Hyprland only lists existing workspaces. Size the board to those rows.
     readonly property int shown: layout.fromSnapshot ? Math.max(1,Math.min(10,names.length-offset)) : 10
@@ -259,11 +262,21 @@ Item {
     Rectangle {
         id:cap
         anchors.horizontalCenter:parent.horizontalCenter
-        y:Math.round((9-12*view.retreat)*view.k)
+        y:Math.round(9*view.k)
         width:Math.min(view.width-2*view.pad,Math.round((view.listing?508:365)*view.k))
         height:Math.round(56*view.k)
         color:view.shell; radius:Math.min(height/2,view.roundness*view.k)
-        Behavior on width { NumberAnimation { duration:view.prefs.millis(175);easing.type:Easing.OutCubic } }
+        readonly property var triggerShift: view.tools.triggerOffsetFor(x, y, width, height, 14)
+        transformOrigin: view.pointerAnchored ? view.tools.originFor(x, y, width, height, Item.Top) : Item.Top
+        scale: 1 - .022 * view.retreat
+        transform: Translate {
+            x: view.pointerAnchored ? cap.triggerShift.x * view.retreat : view.edgeX * view.retreat
+            y: view.pointerAnchored ? cap.triggerShift.y * view.retreat : view.edgeY * view.retreat
+        }
+        Behavior on width {
+            enabled: view.prefs.motion
+            MotionNumber { prefs:view.prefs; token:"elementMove"; base:175; curveName:"standardDecel" }
+        }
         MouseArea {anchors.fill:parent;onClicked:view.enter()}
         Button {
             id:search
@@ -315,11 +328,16 @@ Item {
         objectName:"space-board"
         visible:!view.listing && view.names.length>0
         anchors.horizontalCenter:parent.horizontalCenter
-        y:view.posY+Math.round(12*view.retreat)
+        y:view.posY
         width:view.cellW*view.columnCount+(view.columnCount-1)*view.gap+2*view.pad
         height:view.cellH*view.rowCount+(view.rowCount-1)*view.gap+2*view.pad
-        scale:1-.025*view.retreat
-        transformOrigin:Item.Top
+        readonly property var triggerShift: view.tools.triggerOffsetFor(x, y, width, height, 14)
+        scale:1-.022*view.retreat
+        transformOrigin: view.pointerAnchored ? view.tools.originFor(x, y, width, height, Item.Top) : Item.Top
+        transform: Translate {
+            x: view.pointerAnchored ? board.triggerShift.x * view.retreat : view.edgeX * view.retreat
+            y: view.pointerAnchored ? board.triggerShift.y * view.retreat : view.edgeY * view.retreat
+        }
         color:view.shell;radius:Math.min(view.roundness*view.k,view.cellH*.25+view.pad)
         MouseArea {anchors.fill:parent;onClicked:view.enter()}
         WheelHandler {
@@ -372,14 +390,14 @@ Item {
                     onClicked:view.choose(position)
                     enabled:!layout.busy
                     scale:down?.978:1
-                    Behavior on scale {NumberAnimation{duration:view.prefs.millis(90);easing.type:Easing.OutCubic}}
+                    Behavior on scale { MotionNumber { prefs:view.prefs; token:"elementMove"; base:90; curveName:"expressiveFastEffects" } }
                     background:Rectangle {
                         topLeftRadius:space.index===0?space.edge:space.r
                         topRightRadius:space.index===view.columnCount-1?space.edge:space.r
                         bottomLeftRadius:space.index===(view.rowCount-1)*view.columnCount?space.edge:space.r
                         bottomRightRadius:space.index===view.shown-1?space.edge:space.r
                         color:space.hovered?Qt.tint(view.tile,Qt.alpha(view.accent,.10)):view.tile
-                        Behavior on color {ColorAnimation{duration:view.prefs.millis(110)}}
+                        Behavior on color { MotionColor { prefs:view.prefs; token:"elementMove"; base:110; curveName:"expressiveFastEffects" } }
                     }
                     contentItem:Item {
                         Label {

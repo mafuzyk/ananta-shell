@@ -241,10 +241,9 @@ Item {
                 gallery.issue = "Não consegui abrir esta imagem."
             }
         }
-        NumberAnimation on opacity {
+        MotionNumber on opacity {
             id: fade; running: false; from: 0; to: 1
-            duration:gallery.prefs.millis(245)
-            easing.type: Easing.OutCubic
+            prefs: gallery.prefs; token: "elementMove"; base: 220; curveName: "expressiveFastEffects"
             onFinished: if (cover.status === Image.Ready) gallery.backing = gallery.readyPath
         }
     }
@@ -285,11 +284,13 @@ Item {
         height: gallery.isSystem ? Math.min(gallery.height-30,gallery.roomy?670:gallery.gnome?560:520) : gallery.deckHeight
         property real lift: gallery.revealed ? 1 : 0
         readonly property real retreat: Math.max(gallery.tools.retreat, 1-lift)
+        readonly property bool anchored: gallery.tools.pointerOpen && gallery.tools.triggerAnchor.valid
+        readonly property var triggerShift: gallery.tools.triggerOffsetFor(x, y, width, height, 14)
         Behavior on lift {
-            enabled:gallery.visible && gallery.prefs.motion && gallery.tools.presence>=.995
-            NumberAnimation {duration:gallery.prefs.millis(gallery.revealed ? 215 : 145);easing.type:Easing.OutCubic}
+            enabled:gallery.visible && gallery.prefs.motion
+            MotionNumber { prefs:gallery.prefs; token:"elementMove"; base:gallery.revealed ? 215 : 145; curveName:"standardDecel" }
         }
-        transformOrigin:Item.Center
+        transformOrigin: deck.anchored ? gallery.tools.originFor(x, y, width, height, Item.Center) : Item.Center
         scale: gallery.isSystem ? 1-.018*retreat : gallery.fit
         radius: gallery.curve
         color: gallery.isSystem?gallery.plate:Qt.alpha(gallery.plate,gallery.prefs.panelAlpha/100)
@@ -297,7 +298,10 @@ Item {
         border.color: gallery.isSystem?gallery.edge:Qt.alpha(gallery.accent,.40)
         enabled: gallery.revealed
         opacity: lift
-        transform: Translate { y: (gallery.isSystem ? 22 : 36)*deck.retreat }
+        transform: Translate {
+            x: deck.anchored ? deck.triggerShift.x * deck.retreat : 0
+            y: (deck.anchored ? deck.triggerShift.y : (gallery.isSystem ? 22 : 36)) * deck.retreat
+        }
         MouseArea { anchors.fill: parent }
         Item {
             anchors.fill:parent
@@ -501,7 +505,7 @@ Item {
                         yScale: xScale
                     }
                 ]
-                Behavior on scale { enabled: gallery.move; MotionNumber { prefs: gallery.prefs; token: "elementMoveFast" } }
+                Behavior on scale { enabled: gallery.move; MotionNumber { prefs: gallery.prefs; token: "elementMove"; base:150; curveName:"expressiveFastEffects" } }
                 Component.onCompleted: {
                     if (gallery.prefs.motion && thumb.index < 20) introAnim.restart()
                     else { introOpacity = 1; introSpread = 1 }
@@ -510,14 +514,13 @@ Item {
                     id: introAnim
                     PauseAnimation { duration: Math.min(Math.max(0, thumb.index), 20) * 16 }
                     ParallelAnimation {
-                        NumberAnimation {
+                        MotionNumber {
                             target: thumb; property: "introOpacity"; from: 0; to: 1
-                            duration: Motion.scaled(200, gallery.prefs)
-                            easing.type: Easing.OutQuad
+                            prefs: gallery.prefs; token: "elementMove"; base:200; curveName: "expressiveFastEffects"
                         }
                         MotionNumber {
                             target: thumb; property: "introSpread"; from: 0; to: 1
-                            prefs: gallery.prefs; token: "elementMoveSmall"
+                            prefs: gallery.prefs; token: "elementMove"; base:350; curveName: "expressiveFastSpatial"
                         }
                     }
                 }
@@ -605,7 +608,7 @@ Item {
                     width:gallery.isSystem?19:37;height:width;radius:width/2
                     border.width:gallery.isSystem?2:3;border.color:gallery.isSystem?gallery.sheet:gallery.plate
                     color: modelData
-                    Behavior on color { ColorAnimation { duration:gallery.prefs.millis(160) } }
+                    Behavior on color { MotionColor { prefs:gallery.prefs; token:"elementMove"; base:160; curveName:"expressiveFastEffects" } }
                 }
             }
         }

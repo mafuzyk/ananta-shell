@@ -76,7 +76,8 @@ Item {
             edit.height-height-edit.prefs.panelInset("bottom")-16
         width:actions.implicitWidth+(skin.kde?20:32);height:actions.implicitHeight+(skin.material?27:20)
         radius:skin.material?35:skin.curve
-        scale:Math.min(1,(edit.width-24-edit.prefs.panelInset("left")-edit.prefs.panelInset("right"))/width)
+        scale:Math.min(1,(edit.width-24-edit.prefs.panelInset("left")-edit.prefs.panelInset("right"))/width) * (1 - .03 * edit.tools.retreat)
+        transform: Translate { y: (edit.prefs.barEdge === "bottom" || skin.ubuntu ? -12 : 12) * edit.tools.retreat }
         color:Qt.alpha(edit.ui.panelColor,.99)
         border.width:1;border.color:Qt.alpha(edit.ui.ink,.18)
         Row {

@@ -193,8 +193,8 @@ Item {
                 color: appleRoot.surface
                 border.width: 1
                 border.color: appleRoot.outerRing
-                scale: 1 - .036*switcher.tools.retreat
-                transform: Translate { y: 9*switcher.tools.retreat }
+                scale: 1 * (1 - 0.025 * switcher.tools.retreat)
+                transform: Translate { y: 8 * switcher.tools.retreat }
 
                 // Inner glass highlight rim
                 Rectangle {
@@ -285,7 +285,7 @@ Item {
                             border.color: appleRoot.selectRim
                             Behavior on color {
                                 enabled: switcher.motion
-                                ColorAnimation { duration: switcher.animMs(150) }
+                                MotionColor { prefs: switcher.prefs; token: "elementMove"; base: 150; curveName: "expressiveFastEffects" }
                             }
                         }
 
@@ -312,7 +312,7 @@ Item {
                                 scale: appleItem.selected ? 1.07 : appleItem.hovered ? 1.03 : 1.0
                                 Behavior on scale {
                                     enabled: switcher.motion
-                                    NumberAnimation { duration: switcher.animMs(150); easing.type: Easing.OutCubic }
+                                    MotionNumber { prefs: switcher.prefs; token: "elementMove"; base: 150; curveName: "expressiveFastEffects" }
                                 }
                             }
 
@@ -423,8 +423,8 @@ Item {
                 color: yaruRoot.surface
                 border.width: 1
                 border.color: yaruRoot.rim
-                scale: 1 - .036*switcher.tools.retreat
-                transform: Translate { y: 9*switcher.tools.retreat }
+                scale: 1 * (1 - 0.025 * switcher.tools.retreat)
+                transform: Translate { y: 8 * switcher.tools.retreat }
 
                 MouseArea {
                     anchors.fill: parent
@@ -505,7 +505,7 @@ Item {
                                           yaruItem.hovered ? "#2cffffff" : "transparent"
                             Behavior on color {
                                 enabled: switcher.motion
-                                ColorAnimation { duration: switcher.animMs(150) }
+                                MotionColor { prefs: switcher.prefs; token: "elementMove"; base: 150; curveName: "expressiveFastEffects" }
                             }
 
                             Rectangle {
@@ -543,7 +543,7 @@ Item {
                                 scale: yaruItem.selected ? 1.05 : 1.0
                                 Behavior on scale {
                                     enabled: switcher.motion
-                                    NumberAnimation { duration: switcher.animMs(150); easing.type: Easing.OutCubic }
+                                    MotionNumber { prefs: switcher.prefs; token: "elementMove"; base: 150; curveName: "expressiveFastEffects" }
                                 }
                             }
 
@@ -688,8 +688,8 @@ Item {
                 border.width: 1
                 border.color: fluentRoot.rim
                 clip: true
-                scale: 1 - .036*switcher.tools.retreat
-                transform: Translate { y: 9*switcher.tools.retreat }
+                scale: 1 * (1 - 0.025 * switcher.tools.retreat)
+                transform: Translate { y: 8 * switcher.tools.retreat }
 
                 // Windows 11 top specular highlight
                 Rectangle {
@@ -821,7 +821,7 @@ Item {
                                           Qt.alpha(fluentRoot.ink, 0.10)
                             Behavior on color {
                                 enabled: switcher.motion
-                                ColorAnimation { duration: switcher.animMs(150) }
+                                MotionColor { prefs: switcher.prefs; token: "elementMove"; base: 150; curveName: "expressiveFastEffects" }
                             }
                         }
 
@@ -931,7 +931,7 @@ Item {
                                         scale: fluentTile.selected ? 1.05 : 1.0
                                         Behavior on scale {
                                             enabled: switcher.motion
-                                            NumberAnimation { duration: switcher.animMs(150); easing.type: Easing.OutCubic }
+                                            MotionNumber { prefs: switcher.prefs; token: "elementMove"; base: 150; curveName: "expressiveFastEffects" }
                                         }
                                     }
 
@@ -1005,8 +1005,8 @@ Item {
                 color: breezeRoot.surface
                 border.width: 1
                 border.color: breezeRoot.border
-                scale: 1 - .036*switcher.tools.retreat
-                transform: Translate { y: 9*switcher.tools.retreat }
+                scale: 1 * (1 - 0.025 * switcher.tools.retreat)
+                transform: Translate { y: 8 * switcher.tools.retreat }
 
                 MouseArea {
                     anchors.fill: parent
@@ -1150,7 +1150,7 @@ Item {
                                           breezeTile.hovered ? breezeRoot.border : "transparent"
                             Behavior on color {
                                 enabled: switcher.motion
-                                ColorAnimation { duration: switcher.animMs(150) }
+                                MotionColor { prefs: switcher.prefs; token: "elementMove"; base: 150; curveName: "expressiveFastEffects" }
                             }
                         }
 
@@ -1253,7 +1253,7 @@ Item {
                                         scale: breezeTile.selected ? 1.05 : 1.0
                                         Behavior on scale {
                                             enabled: switcher.motion
-                                            NumberAnimation { duration: switcher.animMs(150); easing.type: Easing.OutCubic }
+                                            MotionNumber { prefs: switcher.prefs; token: "elementMove"; base: 150; curveName: "expressiveFastEffects" }
                                         }
                                     }
 

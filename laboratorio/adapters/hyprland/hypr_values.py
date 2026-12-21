@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 
 from hypr_bindings import Bindings, Problem, combination
+import hypr_motion
 
 GROUPS = json.loads(Path(__file__).with_name("settings.json").read_text())["groups"]
 FIELDS = {f["id"]: f for group in GROUPS for f in group["fields"]}
@@ -113,7 +114,7 @@ def monitor_script(output, changes):
 
 
 class Snapshot:
-    def __init__(self, descriptions, outputs, rows, connector):
+    def __init__(self, descriptions, outputs, rows, connector, animations=None):
         self.bindings = Bindings(FIELDS, rows)
         self.raw = {d["name"]: d["current"] for d in descriptions if "current" in d}
         maps = {d["name"]: d["map"] for d in descriptions if "map" in d and "name" in d}
@@ -137,14 +138,31 @@ class Snapshot:
                     self.keyboard[1] in ("pc105", "pc104", "") and self.keyboard[2] == codes[2]):
                 self.values["keyboard_layout"] = name
                 break
+        self.animations = (hypr_motion.capture_leaves(animations)
+                           if animations is not None else None)
+        if animations is not None:
+            self.values["ananta_motion_preset"] = hypr_motion.detect_preset(animations)
 
-    def config(self, changes, original_keyboard=None):
+    def config(self, changes, original_keyboard=None, original_animations=None):
         """Compile validated, edited keys only. A Lua request never contains UI text."""
         validate(changes)
         if not changes.keys() <= self.values.keys():
             raise Problem(UNSUPPORTED)
         args = {}
+        motion = []
         for key, value in changes.items():
+            if key == "ananta_motion_preset":
+                if value == "custom" and original_animations is not None:
+                    try:
+                        script = hypr_motion.render_restore_lua(original_animations, single_line=True)
+                    except ValueError as err:
+                        raise Problem(INVALID) from err
+                else:
+                    script = hypr_motion.render_lua_script(
+                        value, include_enable=False, single_line=True)
+                if script:
+                    motion.append(script)
+                continue
             if key == "keyboard_layout":
                 codes = original_keyboard or KEYMAPS[value]
                 if (not isinstance(codes, (tuple, list)) or len(codes) != 3 or
@@ -165,10 +183,12 @@ class Snapshot:
                 raise Problem(UNSUPPORTED)
             args[path] = (gradient(self.raw[path], value) if f["kind"] == "color"
                           else json.dumps(value, allow_nan=False))
-        if not args:
-            return ""
-        pairs = [f'["{path.replace(":", ".").replace("-", "_")}"]={val}' for path, val in args.items()]
-        return "hl.config({" + ",".join(pairs) + "})"
+        pieces = []
+        if args:
+            pairs = [f'["{path.replace(":", ".").replace("-", "_")}"]={val}' for path, val in args.items()]
+            pieces.append("hl.config({" + ",".join(pairs) + "})")
+        pieces.extend(motion)
+        return "; ".join(pieces)
 
     def subset(self, keys):
         return {k: self.values[k] for k in keys}

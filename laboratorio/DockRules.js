@@ -98,6 +98,28 @@ function edge(value) {
     return side === "top" || side === "bottom" || side === "left" || side === "right" ? side : "bottom"
 }
 
+// Launch feedback timings: a short inward hop and settle scaled by the
+// profile, plus a fixed crisp opacity pulse when motion is reduced/disabled.
+function launchFeedbackMs(motion, reduceMotion, animationSpeed) {
+    return {
+        hop: motionMs(motion, reduceMotion, 155, animationSpeed),
+        settle: motionMs(motion, reduceMotion, 210, animationSpeed),
+        reducedPulse: 130
+    }
+}
+
+// Unit-ish inward displacement for a launcher on the given edge.
+function launchVector(side, magnitude) {
+    const raw = magnitude === undefined || magnitude === null || magnitude === "" ||
+        typeof magnitude === "boolean" ? 9 : Number(magnitude)
+    const mag = isFinite(raw) && raw > 0 ? raw : 9
+    const edgeSide = edge(side)
+    if (edgeSide === "top") return {x: 0, y: mag}
+    if (edgeSide === "left") return {x: mag, y: 0}
+    if (edgeSide === "right") return {x: -mag, y: 0}
+    return {x: 0, y: -mag}
+}
+
 function vertical(value) {
     const side = edge(value)
     return side === "left" || side === "right"

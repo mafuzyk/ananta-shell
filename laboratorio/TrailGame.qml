@@ -73,6 +73,15 @@ Item {
     property bool newRecord: false
     property var lastBurstCell: null
     property real burstProgress: 1
+    property real veilPresence: root.game.status !== "playing" ? 1 : 0
+    Behavior on veilPresence {
+        MotionNumber {
+            prefs: root.calm ? ({motion:false}) : root.prefs
+            token: "elementMove"
+            base: 165
+            curveName: root.game.status !== "playing" ? "emphasizedDecel" : "emphasizedAccel"
+        }
+    }
 
     readonly property string statusGlyph: root.game.status === "idle" ? "auto_awesome" :
         root.game.status === "paused" ? "pause" :
@@ -266,14 +275,16 @@ Item {
         onTriggered: root.step()
     }
 
-    NumberAnimation {
+    MotionNumber {
         id: burstAnim
         target: root
         property: "burstProgress"
         from: 0
         to: 1
-        duration: root.calm ? 0 : 380
-        easing.type: Easing.OutCubic
+        prefs: root.calm ? ({motion:false}) : root.prefs
+        token: "elementMove"
+        base: 380
+        curveName: "expressiveFastEffects"
     }
 
     // ---- Desenho em Canvas ------------------------------------------------
@@ -847,7 +858,8 @@ Item {
                 width: 880
                 height: 576
                 transformOrigin: Item.TopLeft
-                scale: overlay.fit
+                scale: overlay.fit * (1 - 0.03 * (root.tools?.retreat ?? 0))
+                transform: Translate { y: 12 * (root.tools?.retreat ?? 0) }
 
                 Rectangle {
                     anchors.fill: parent
@@ -903,7 +915,9 @@ Item {
                     Rectangle {
                         id: veil
                         anchors.fill: parent
-                        visible: root.game.status !== "playing"
+                        visible: root.veilPresence > 0.001
+                        enabled: root.game.status !== "playing"
+                        opacity: root.veilPresence
                         color: Qt.alpha(root.fieldDeep, root.calm ? .86 : .80)
                         Column {
                             anchors.centerIn: parent

@@ -69,7 +69,7 @@ test("Tray menu uses shell theme tokens, concentric radii and motion preference"
     assert.match(menu, /outerRadius: Math\.min\(22, Math\.max\(12, Math\.round\(\(theme\?\.curve \|\| 24\) \* 0\.65\)\)\)/)
     assert.match(menu, /innerRadius: Math\.max\(8, outerRadius - 6\)/)
     assert.match(menu, /animated: host\?\.profile\?\.motion !== false && theme\?\.animate !== false/)
-    assert.match(menu, /ColorAnimation \{ duration: root\.animated \? Motion\.ms\(90, root\.host\?\.profile\) : 0;/)
+    assert.match(menu, /Behavior on color \{\s*enabled: root\.animated\s*MotionColor \{ prefs: root\.host\?\.profile; token: "elementMove"; base: 90; curveName: "expressiveFastEffects" \}/)
     assert.match(menu, /color: root\.accentText/)
     assert.match(menu, /color ink: Looks\.fitAccent\(.*root\.panel, 7\)/)
     assert.doesNotMatch(menu, /row\.enabledItem \? root\.ink : Qt\.alpha/)

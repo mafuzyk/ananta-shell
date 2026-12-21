@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Controls
 import "SettingsCatalog.js" as Catalog
+import "Motion.js" as Motion
 
 Item {
     id: nav
@@ -141,7 +142,7 @@ Item {
         boundsBehavior:Flickable.StopAtBounds
         model:nav.items
         currentIndex:0
-        highlightMoveDuration:nav.view.prefs.motion?110:0
+        highlightMoveDuration:Motion.ms(110,nav.view.prefs)
         Controls.ScrollBar.vertical:Controls.ScrollBar {width:5}
         delegate:Controls.AbstractButton {
             id:row

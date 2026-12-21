@@ -25,8 +25,6 @@ Item {
     readonly property var titles:Object.keys(choices)
     readonly property var entries:choices[tools.desktopTab] || choices["Sistema"]
     property int selected:-1
-    property bool shown:false
-    Component.onCompleted:Qt.callLater(function(){popup.shown=true})
     function activate(index:int):void {
         if(index>=0 && entries[index]) tools.action(entries[index][0],true)
     }
@@ -53,10 +51,9 @@ Item {
         readonly property int edgeOrigin:popup.prefs.barEdge==="bottom"?Item.Bottom:
             popup.prefs.barEdge==="top"?Item.Top:popup.prefs.barEdge==="left"?Item.Left:Item.Right
         transformOrigin:edgeOrigin
-        scale:popup.shown || !popup.prefs.motion?1:.85
-        Behavior on scale { MotionNumber { prefs:popup.prefs; token:"elementMoveEnter" } }
-        opacity:popup.shown || !popup.prefs.motion?1:0
-        Behavior on opacity { MotionNumber { prefs:popup.prefs; token:"elementMoveFast" } }
+        scale:1 - 0.04 * popup.tools.retreat
+        opacity:popup.tools.presence
+        transform: Translate { y: (popup.prefs.barEdge === "bottom" ? 8 : -8) * popup.tools.retreat }
         Column {
             id:commands;x:5;y:5;width:parent.width-10
             Repeater {

@@ -926,6 +926,7 @@ class HyprlandConfTarget:
         existing_binds: set[tuple[tuple[str, ...], str]] | None = None,
         trim_leading_newline: bool = False,
         keyboard: str | None = None,
+        motion_preset: str | None = None,
     ) -> bytes:
         lines = [HYPRLAND_BLOCK_START.decode("ascii")]
         if trim_leading_newline:
@@ -948,6 +949,9 @@ class HyprlandConfTarget:
             if variant:
                 lines.append(f"    kb_variant = {variant}")
             lines.append("}")
+        motion_lines = _motion_config_lines(motion_preset, lua=False)
+        if motion_lines:
+            lines.extend(motion_lines)
         if keybinds:
             taken = existing_binds or set()
             launcher_combo, launcher_name = LAUNCHER_KEYBIND
@@ -971,16 +975,20 @@ class HyprlandConfTarget:
         keybinds: bool = True,
         use_systemd: bool = True,
         keyboard: str | None = None,
+        motion_preset: str | None = None,
     ) -> Path | None:
         normalize_keyboard_preset(keyboard)
+        _validate_motion_preset(motion_preset)
         with _storage_lock(self.env) as base:
             release = None
             if source is not None or expected is not None:
                 require(source is not None and expected is not None, "Origem e versão devem ser informadas juntas.")
                 release = stage(source, base, expected)
-            return self._enable(base, release, hardware, keybinds, use_systemd, keyboard=keyboard)
+            return self._enable(base, release, hardware, keybinds, use_systemd,
+                                keyboard=keyboard, motion_preset=motion_preset)
 
-    def _enable(self, base, release, hardware, keybinds, use_systemd, keyboard=None):
+    def _enable(self, base, release, hardware, keybinds, use_systemd, keyboard=None,
+                motion_preset=None):
         path, info, data = self.read()
         span = locate_hyprland_block(data)
         if span is None:
@@ -1011,6 +1019,7 @@ class HyprlandConfTarget:
             existing_binds=existing_binds,
             trim_leading_newline=trim_leading_newline,
             keyboard=keyboard,
+            motion_preset=motion_preset,
         )
         if span is None:
             prefix = data if (not data or data.endswith(b"\n")) else data + b"\n"
@@ -1090,6 +1099,7 @@ class HyprlandLuaTarget:
         existing_binds: set[tuple[tuple[str, ...], str]] | None = None,
         trim_leading_newline: bool = False,
         keyboard: str | None = None,
+        motion_preset: str | None = None,
     ) -> bytes:
         lines = [HYPRLAND_LUA_BLOCK_START.decode("ascii")]
         if trim_leading_newline:
@@ -1120,6 +1130,9 @@ class HyprlandLuaTarget:
             if variant:
                 parts.append(f'kb_variant = "{variant}"')
             lines.append("hl.config({ input = { " + ", ".join(parts) + " } })")
+        motion_lines = _motion_config_lines(motion_preset, lua=True)
+        if motion_lines:
+            lines.extend(motion_lines)
         if keybinds:
             taken = existing_binds or set()
             managed_to_emit: list[tuple[str, str, str, bool]] = []
@@ -1178,16 +1191,20 @@ class HyprlandLuaTarget:
         keybinds: bool = True,
         use_systemd: bool = True,
         keyboard: str | None = None,
+        motion_preset: str | None = None,
     ) -> Path | None:
         normalize_keyboard_preset(keyboard)
+        _validate_motion_preset(motion_preset)
         with _storage_lock(self.env) as base:
             release = None
             if source is not None or expected is not None:
                 require(source is not None and expected is not None, "Origem e versão devem ser informadas juntas.")
                 release = stage(source, base, expected)
-            return self._enable(base, release, hardware, keybinds, use_systemd, keyboard=keyboard)
+            return self._enable(base, release, hardware, keybinds, use_systemd,
+                                keyboard=keyboard, motion_preset=motion_preset)
 
-    def _enable(self, base, release, hardware, keybinds, use_systemd, keyboard=None):
+    def _enable(self, base, release, hardware, keybinds, use_systemd, keyboard=None,
+                motion_preset=None):
         path, info, data = self.read()
         span = locate_hyprland_lua_block(data)
         if span is None:
@@ -1218,6 +1235,7 @@ class HyprlandLuaTarget:
             existing_binds=existing_binds,
             trim_leading_newline=trim_leading_newline,
             keyboard=keyboard,
+            motion_preset=motion_preset,
         )
         if span is None:
             prefix = data if (not data or data.endswith(b"\n")) else data + b"\n"
@@ -1556,6 +1574,41 @@ def normalize_keyboard_preset(value: str | None) -> tuple[str, str, str] | None:
     if key not in KEYBOARD_PRESETS:
         raise Conflict("Layout de teclado desconhecido.")
     return KEYBOARD_PRESETS[key]
+
+
+def _load_hypr_motion():
+    import importlib.util
+    path = Path(__file__).resolve().parent / "adapters" / "hyprland" / "hypr_motion.py"
+    spec = importlib.util.spec_from_file_location("ananta_hypr_motion", path)
+    require(spec is not None and spec.loader is not None,
+            "Perfil de movimento da Ananta indisponível.")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _validate_motion_preset(motion_preset):
+    if motion_preset is None or motion_preset == "custom":
+        return None
+    require(isinstance(motion_preset, str), "Perfil de movimento da Ananta inválido.")
+    try:
+        module = _load_hypr_motion()
+    except (OSError, ImportError, AttributeError, ValueError) as err:
+        raise Conflict("Perfil de movimento da Ananta indisponível.") from err
+    require(module.valid_preset(motion_preset), "Perfil de movimento da Ananta inválido.")
+    return module
+
+
+def _motion_config_lines(motion_preset, *, lua):
+    module = _validate_motion_preset(motion_preset)
+    if module is None:
+        return []
+    try:
+        if lua:
+            return module.render_lua_lines(motion_preset, include_enable=True)
+        return module.render_conf_lines(motion_preset)
+    except ValueError as err:
+        raise Conflict("Perfil de movimento da Ananta inválido.") from err
 
 
 def _strip_managed_block(data: bytes, span: tuple[int, int] | None, trim_marker: bytes) -> bytes:

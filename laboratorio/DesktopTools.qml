@@ -99,26 +99,65 @@ Scope {
     property real progress: 1
     readonly property real presence: Math.min(1, progress)
     readonly property real retreat: prefs.motion ? 1 - progress : 0
+    property var triggerAnchor: ({ valid: false, x: 0, y: 0, width: 0, height: 0, edge: "" })
+    function clearTrigger(): void {
+        triggerAnchor = ({ valid: false, x: 0, y: 0, width: 0, height: 0, edge: "" })
+    }
+    function fromTrigger(key: string, screen: var, item: Item): void {
+        if (item && item.width > 0 && item.height > 0 && screen && typeof item.mapToItem === "function") {
+            const pt = item.mapToItem(null, 0, 0)
+            const win = item.Window?.window || null
+            let sx = pt.x || 0
+            let sy = pt.y || 0
+            if (win && win.width < screen.width && prefs.barEdge === "right") sx += screen.width - win.width
+            if (win && win.height < screen.height && prefs.barEdge === "bottom") sy += screen.height - win.height
+            triggerAnchor = ({ valid: true, x: sx, y: sy, width: item.width, height: item.height, edge: prefs.barEdge || "" })
+        } else {
+            clearTrigger()
+        }
+        fromScreen(key, screen)
+    }
+    function originFor(px: real, py: real, pw: real, ph: real, fallback: int): int {
+        const vec = Motion.triggerVector(triggerAnchor, ({ x: px, y: py, width: pw, height: ph }), prefs.barEdge, 18)
+        switch (vec.origin) {
+        case "TopLeft": return Item.TopLeft
+        case "Top": return Item.Top
+        case "TopRight": return Item.TopRight
+        case "Left": return Item.Left
+        case "Center": return Item.Center
+        case "Right": return Item.Right
+        case "BottomLeft": return Item.BottomLeft
+        case "Bottom": return Item.Bottom
+        case "BottomRight": return Item.BottomRight
+        default: return fallback
+        }
+    }
+    function triggerOffsetFor(px: real, py: real, pw: real, ph: real, maxTravel: real): var {
+        if (!pointerOpen || !triggerAnchor?.valid) return ({ x: 0, y: 0 })
+        return Motion.triggerVector(triggerAnchor, ({ x: px, y: py, width: pw, height: ph }), prefs.barEdge, maxTravel)
+    }
     readonly property bool flyout: ["controls","calendar","notices","menu","search"].includes(presented)
     property bool waitingFrame: false
     readonly property bool switching: presented === "windows"
     readonly property bool sizeable: presented === "dashboard" || presented === "wallpaper"
     function animated(name:string):bool {
         return prefs.motion && !recording && ["menu","dashboard","wallpaper","windows","welcome",
-            "controls","power-menu","logout","search","desktop-menu","calendar","notices","clipboard","display","capture","notepad","trail"].includes(name)
+            "controls","power-menu","logout","search","desktop-menu","calendar","notices","clipboard","display","capture","notepad","trail",
+            "notes","zones","layout"].includes(name)
     }
     function settle():void {
         waitingFrame = false
         glide.stop()
         closing = ""
         progress = 1
+        if (!page) clearTrigger()
     }
     function appear():void {
         waitingFrame = false
         if (!page || !animated(page)) { settle(); return }
         glide.to = 1
-        const duration = switching ? 170 : sizeable ? 265 : flyout ? 280 : 180
-        glide.duration = Motion.ms(duration * Math.min(1, Math.abs(1 - progress) / .88), prefs)
+        const duration = switching ? 110 : sizeable ? 210 : flyout ? (pointerOpen ? 235 : 175) : 155
+        glide.duration = Motion.retargetMs(duration, progress, 1, prefs)
         glide.start()
     }
     // A freshly mapped layer may take longer than the old open animation.
@@ -136,8 +175,8 @@ Scope {
         target:controller; property:"progress"
         easing.type: Easing.BezierSpline
         easing.bezierCurve: Motion.curve(to === 0 ? "emphasizedAccel" :
-            controller.flyout ? "expressiveDefaultSpatial" : "emphasizedDecel")
-        onFinished: if (!controller.page) controller.closing=""
+            (controller.pointerOpen && controller.flyout) ? "expressiveDefaultSpatial" : "emphasizedDecel")
+        onFinished: if (!controller.page) { controller.closing = ""; controller.clearTrigger() }
     }
     onRecordingChanged: if (recording) {
         settle()
@@ -246,6 +285,7 @@ Scope {
     function zones(i:int, screen:var):void {deskIndex=i;preferredOutput=screen||preferredOutput;open("zones",true);preferredOutput=null}
     function open(name: string, pointer: bool): void {
         if (recording) return
+        if (!pointer) clearTrigger()
         const picker = name === "capture" || name === "region"
         const fromCapturePanel = page === "capture"
         if (picker && (page === "annotate" || page === "lock-preview" || host.folderDialog ||
@@ -285,12 +325,13 @@ Scope {
         }
         error = ""
         pointerOpen = pointer
-        if (!reversing) progress = !captureBackdrop && animated(name) ? (name==="windows" ? .28 : .12) : 1
+        if (!reversing) progress = !captureBackdrop && animated(name) ? (name==="windows" ? .35 : .16) : 1
         page = name
         closing = ""
         if (name === "region" && !videoMode && snapshots.canRegion && !snapshots.frozenFrame)
             snapshots.freeze(fromCapturePanel)
         if (page !== name) return
+        if (reversing) progress = Math.min(1, Math.max(0, progress))
         if (reversing && name==="menu" && menuView==="Launcher") currentMenu?.reset()
         if (reversing && name==="wallpaper") gallery?.present()
         if (animated(name) && !captureBackdrop) {
@@ -373,10 +414,12 @@ Scope {
         releaseSwitcher()
         error = ""
         if (closing) {
+            progress = Math.min(1, Math.max(0, progress))
             glide.to = 0
-            glide.duration = Motion.ms((switching ? 110 : sizeable ? 170 : 150) * presence, prefs)
+            glide.duration = Motion.retargetMs(switching ? 100 : sizeable ? 165 : 140, progress, 0, prefs)
             glide.start()
         }
+        if (!closing) clearTrigger()
     }
     function fromScreen(key:string,screen:var):void {
         preferredOutput=screen

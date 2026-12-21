@@ -5,6 +5,7 @@ import QtQuick.Controls as Controls
 import Quickshell
 import "DockRules.js" as DockRules
 import "DockWindows.js" as DockWindows
+import "Motion.js" as Motion
 
 // One task model for bottom panels, the vertical dock and the glass dock.
 Item {
@@ -115,6 +116,23 @@ Item {
                 readonly property bool lit: running && !!activeWindow
                 readonly property bool multiple: siblings.length > 1
                 property var requestedWindow: null
+                property real launchLift: 0
+                property real launchOpacity: 1
+                readonly property var launchVec: DockRules.launchVector(strip.prefs.barEdge, 7)
+                readonly property var launchMs: DockRules.launchFeedbackMs(strip.prefs?.motion, strip.prefs?.reduceMotion, strip.prefs?.animationSpeed)
+                function triggerLaunchFeedback(): void {
+                    const ms = launchMs
+                    if (ms.hop > 0) {
+                        reducedPulse.stop()
+                        launchOpacity = 1
+                        launchHop.restart()
+                    } else {
+                        launchHop.stop()
+                        launchLift = 0
+                        launchOpacity = 0.74
+                        reducedPulse.restart()
+                    }
+                }
                 readonly property real extra: trash ? 18 : 0
                 readonly property real bump: strip.selected === -1 ? 0 :
                     strip.selected === index ? 1 : Math.abs(strip.selected-index)===1 ? .32 : 0
@@ -130,6 +148,31 @@ Item {
                 }
                 // Rapid successive clicks may precede the focus notification.
                 Timer {id:cycleWait;interval:350;onTriggered:button.requestedWindow=null}
+                SequentialAnimation {
+                    id: launchHop
+                    NumberAnimation {
+                        target: button; property: "launchLift"
+                        from: 0; to: 1
+                        duration: button.launchMs.hop
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Motion.curve("emphasizedDecel")
+                    }
+                    NumberAnimation {
+                        target: button; property: "launchLift"
+                        from: 1; to: 0
+                        duration: button.launchMs.settle
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Motion.curve("expressiveDefaultSpatial")
+                    }
+                }
+                NumberAnimation {
+                    id: reducedPulse
+                    target: button; property: "launchOpacity"
+                    from: 0.74; to: 1
+                    duration: button.launchMs.reducedPulse
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Motion.curve("expressiveFastEffects")
+                }
                 onActiveWindowChanged: if (activeWindow && DockWindows.sameWindow(activeWindow,requestedWindow)) {
                     cycleWait.stop()
                     requestedWindow=null
@@ -154,13 +197,19 @@ Item {
                 }
                 onClicked: {
                     if (!siblings.length) {
-                        if (pin) strip.tools.fromScreen(pin.id,strip.output)
+                        if (pin) {
+                            button.triggerLaunchFeedback()
+                            strip.tools.fromTrigger ? strip.tools.fromTrigger(pin.id, strip.output, button) : strip.tools.fromScreen(pin.id, strip.output)
+                        }
                         return
                     }
                     if (strip.hyprland && !strip.focusAllowed) {
                         // Read-only indicators still allow opening a pinned app
                         // without focus capability; busy/blocked states do nothing.
-                        if (pin && !strip.focusPermission) strip.tools.fromScreen(pin.id,strip.output)
+                        if (pin && !strip.focusPermission) {
+                            button.triggerLaunchFeedback()
+                            strip.tools.fromTrigger ? strip.tools.fromTrigger(pin.id, strip.output, button) : strip.tools.fromScreen(pin.id, strip.output)
+                        }
                         return
                     }
                     const next=DockWindows.nextWindow(siblings,button.activeWindow,button.requestedWindow)
@@ -188,28 +237,71 @@ Item {
                     Rectangle {
                         id:runningMark
                         objectName: "strip-indicator-"+button.index
-                        visible: button.running
+                        opacity: button.running ? 1 : 0
+                        visible: opacity > 0.001
+                        scale: button.running ? 1 : 0.4
                         width: strip.vertical ? (strip.rail?6:4) : button.lit && !strip.apple ? 17 : strip.rail ? 6 : 5
                         height: strip.vertical ? (strip.rail?6:13) : strip.rail ? 6 : 4
                         radius: 4
                         x: strip.vertical ? 0 : (parent.width-width)/2
                         y: strip.vertical ? (parent.height-height)/2 : parent.height-height+1
                         color: strip.rail ? "#f3732e" : strip.apple ? "#303032" : button.lit?"#1675d6":"#7c8186"
+                        Behavior on opacity {
+                            MotionNumber { prefs: strip.prefs; token: "elementMove"; base: 160; curveName: "expressiveFastEffects" }
+                        }
+                        Behavior on scale {
+                            MotionNumber { prefs: strip.prefs; token: "elementMove"; base: 160; curveName: "expressiveFastEffects" }
+                        }
                         Behavior on width {
-                            MotionNumber { prefs: strip.prefs; base: 120; curveName: "standardDecel" }
+                            MotionNumber { prefs: strip.prefs; token: "elementMove"; base: 120; curveName: "standardDecel" }
+                        }
+                        Behavior on height {
+                            MotionNumber { prefs: strip.prefs; token: "elementMove"; base: 120; curveName: "standardDecel" }
+                        }
+                        Behavior on x {
+                            MotionNumber { prefs: strip.prefs; token: "elementMove"; base: 175; curveName: "standardDecel" }
+                        }
+                        Behavior on y {
+                            MotionNumber { prefs: strip.prefs; token: "elementMove"; base: 175; curveName: "standardDecel" }
+                        }
+                        Behavior on color {
+                            MotionColor { prefs: strip.prefs; token: "elementMove"; base: 145; curveName: "expressiveFastEffects" }
                         }
                     }
                     Rectangle {
                         objectName: "strip-dot-"+button.index
-                        visible:button.running && button.multiple
+                        opacity: button.running && button.multiple ? 1 : 0
+                        visible: opacity > 0.001
+                        scale: button.multiple ? 1 : 0.4
                         width:strip.vertical?runningMark.width:4
                         height:strip.vertical?4:Math.min(4,runningMark.height)
                         radius:2;color:runningMark.color
                         x:strip.vertical?runningMark.x:runningMark.x+runningMark.width+2
                         y:strip.vertical?runningMark.y+runningMark.height+2:runningMark.y+(runningMark.height-height)/2
+                        Behavior on opacity {
+                            MotionNumber { prefs: strip.prefs; token: "elementMove"; base: 160; curveName: "expressiveFastEffects" }
+                        }
+                        Behavior on scale {
+                            MotionNumber { prefs: strip.prefs; token: "elementMove"; base: 160; curveName: "expressiveFastEffects" }
+                        }
+                        Behavior on x {
+                            MotionNumber { prefs: strip.prefs; token: "elementMove"; base: 175; curveName: "standardDecel" }
+                        }
+                        Behavior on y {
+                            MotionNumber { prefs: strip.prefs; token: "elementMove"; base: 175; curveName: "standardDecel" }
+                        }
+                        Behavior on color {
+                            MotionColor { prefs: strip.prefs; token: "elementMove"; base: 145; curveName: "expressiveFastEffects" }
+                        }
                     }
                 }
                 contentItem: Item {
+                    id: iconBox
+                    opacity: button.launchOpacity
+                    transform: Translate {
+                        x: button.launchVec.x * button.launchLift
+                        y: button.launchVec.y * button.launchLift
+                    }
                     Loader {
                         id: pinLogo
                         active:button.pin?.id==="apps" && strip.prefs.launcherIcon!=="auto"
@@ -236,10 +328,10 @@ Item {
                         fallback: button.pin?.symbol || "web_asset"
                         scale: button.down ? .95 : strip.apple ? 1 + button.bump*.135 : button.hovered ? 1.045 : 1
                         Behavior on scale {
-                            MotionNumber { prefs: strip.prefs; base: 140; curveName: "expressiveFastEffects" }
+                            MotionNumber { prefs: strip.prefs; token: "elementMove"; base: 140; curveName: "expressiveFastEffects" }
                         }
                         Behavior on y {
-                            MotionNumber { prefs: strip.prefs; base: 145; curveName: "expressiveDefaultSpatial" }
+                            MotionNumber { prefs: strip.prefs; token: "elementMove"; base: 145; curveName: "expressiveDefaultSpatial" }
                         }
                     }
                 }

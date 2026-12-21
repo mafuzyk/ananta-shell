@@ -73,6 +73,7 @@ Item {
         id: fadeBehavior
         MotionNumber {
             prefs: root.host?.profile
+            token: "elementMove"
             base: fadeBehavior.targetValue > 0 ? 135 : 85
             curveName: "expressiveFastEffects"
         }
@@ -124,6 +125,11 @@ Item {
                 border.width: 1
                 border.color: root.stroke
                 opacity: root.fade
+                scale: 0.97 + 0.03 * root.fade
+                transform: Translate {
+                    x: root.edge === "left" ? -4 * (1 - root.fade) : root.edge === "right" ? 4 * (1 - root.fade) : 0
+                    y: root.edge === "top" ? -4 * (1 - root.fade) : root.edge === "bottom" ? 4 * (1 - root.fade) : 0
+                }
 
                 TextMetrics {
                     id: metrics

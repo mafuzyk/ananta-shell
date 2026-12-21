@@ -461,7 +461,7 @@ Item {
         color: launcher.fieldColor
         border.width: 1
         border.color: launcher.query.length ? launcher.accentHi : launcher.hairline
-        Behavior on border.color { ColorAnimation { duration:launcher.prefs.millis(120) } }
+        Behavior on border.color { MotionColor { prefs:launcher.prefs; token:"elementMove"; base:120; curveName:"expressiveFastEffects" } }
         Accessible.role: Accessible.EditableText
         Accessible.name: startStyle ? I18n.t("Pesquisar aplicativos") : I18n.t("Pesquisar no menu")
 
@@ -586,7 +586,7 @@ Item {
             border.width: tile.active ? 1 : (tile.activeFocus || tile.visualFocus) ? 2 : 0
             border.color: tile.active ? Qt.alpha(launcher.accentHi, .72)
                 : (tile.activeFocus || tile.visualFocus) ? launcher.accentInk : "transparent"
-            Behavior on color { ColorAnimation { duration:launcher.prefs.millis(100) } }
+            Behavior on color { MotionColor { prefs:launcher.prefs; token:"elementMove"; base:100; curveName:"expressiveFastEffects" } }
         }
         contentItem: Item {
             readonly property real labelH: Math.max(15, Math.round(18 * launcher.k))
@@ -636,7 +636,7 @@ Item {
                 : categoryButton.hovered ? Qt.alpha(launcher.accentHi, .12) : "transparent"
             border.width: categoryButton.activeFocus || categoryButton.visualFocus ? 2 : 0
             border.color: categoryButton.active ? launcher.accentForeground : launcher.accentInk
-            Behavior on color { ColorAnimation { duration:launcher.prefs.millis(110) } }
+            Behavior on color { MotionColor { prefs:launcher.prefs; token:"elementMove"; base:110; curveName:"expressiveFastEffects" } }
         }
         contentItem: Item {
             Row {
@@ -709,7 +709,7 @@ Item {
             color: lockPill.hovered ? launcher.accentHi : Qt.alpha(launcher.accentHi, .13)
             border.width: lockPill.hovered ? 0 : lockPill.activeFocus || lockPill.visualFocus ? 2 : 1
             border.color: lockPill.activeFocus || lockPill.visualFocus ? launcher.accentInk : Qt.alpha(launcher.accentHi, .24)
-            Behavior on color { ColorAnimation { duration:launcher.prefs.millis(110) } }
+            Behavior on color { MotionColor { prefs:launcher.prefs; token:"elementMove"; base:110; curveName:"expressiveFastEffects" } }
         }
         contentItem: Item {
             clip: true
@@ -829,7 +829,7 @@ Item {
             color: suggestion.hovered ? Qt.alpha(launcher.ink, .055) : "transparent"
             border.width: suggestion.activeFocus || suggestion.visualFocus ? 2 : 0
             border.color: launcher.accentInk
-            Behavior on color { ColorAnimation { duration:launcher.prefs.millis(100) } }
+            Behavior on color { MotionColor { prefs:launcher.prefs; token:"elementMove"; base:100; curveName:"expressiveFastEffects" } }
         }
         contentItem: Item {
             Rectangle {
@@ -917,10 +917,17 @@ Item {
         y: launcher.safeTop + launcher.margin + (launcher.barTop ? 0 : launcher.freeH-launcher.panelH-2*launcher.margin)
         width: launcher.panelW
         height: launcher.panelH
-        scale: 1 - .028 * launcher.tools.retreat
-        transformOrigin: launcher.barTop ? Item.Top : launcher.kickoff ? Item.BottomLeft : Item.Bottom
+        readonly property bool anchored: launcher.tools.pointerOpen && launcher.tools.triggerAnchor.valid
+        readonly property var triggerShift: launcher.tools.triggerOffsetFor(x, y, width, height, 14)
+        scale: 1 - .022 * launcher.tools.retreat
+        transformOrigin: holder.anchored
+            ? launcher.tools.originFor(x, y, width, height, launcher.kickoff ? Item.BottomLeft : Item.Bottom)
+            : (launcher.barTop ? Item.Top : launcher.kickoff ? Item.BottomLeft : Item.Bottom)
         transform: Translate {
-            y: (launcher.barTop ? -1 : 1) * (launcher.kickoff ? 16 : 32) * launcher.tools.retreat
+            x: holder.anchored ? holder.triggerShift.x * launcher.tools.retreat
+                : (launcher.barLeft ? -12 : launcher.barRight ? 12 : 0) * launcher.tools.retreat
+            y: holder.anchored ? holder.triggerShift.y * launcher.tools.retreat
+                : (launcher.barTop ? -12 : launcher.barBottom ? 12 : 0) * launcher.tools.retreat
         }
 
         Rectangle {

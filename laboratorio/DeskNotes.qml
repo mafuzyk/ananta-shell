@@ -17,9 +17,11 @@ Rectangle {
     color:wall.surface;radius:Math.min(30,theme.curve)
     DeskLabel {theme:doc.theme;text:doc.tasks?I18n.t("Tarefas"):I18n.t("Notas");x:19;y:16;size:21;weight:595}
     DeskButton {
+        id:notepadBtn
         visible:!doc.tasks;theme:doc.theme;title:I18n.t("Bloco de notas");glyph:"notes"
         width:39;height:39;x:178;y:11;roundness:13
-        onClicked:doc.wall.host.tools.fromScreen("notepad",doc.wall.output)
+        onClicked: doc.wall.host.tools.fromTrigger ? doc.wall.host.tools.fromTrigger("notepad", doc.wall.output, notepadBtn)
+            : doc.wall.host.tools.fromScreen("notepad", doc.wall.output)
     }
     DeskButton {theme:doc.theme;title:doc.tasks?I18n.t("Adicionar tarefa"):I18n.t("Nova nota");glyph:"add";width:39;height:39;x:223;y:11;roundness:13;onClicked:doc.add()}
     ListView {

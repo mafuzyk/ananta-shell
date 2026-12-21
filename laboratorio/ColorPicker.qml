@@ -23,6 +23,37 @@ Controls.Popup {
     padding:width < 380 ? 14 : 21
     modal:true;focus:true
     closePolicy:Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
+    // Qt restores the pre-exit opacity after closing. Seed only a fresh open.
+    property bool freshOpen: true
+    onClosed: freshOpen = true
+    onAboutToShow: {
+        if (freshOpen) { opacity = 0; scale = 0.98 }
+        freshOpen = false
+    }
+    enter: Transition {
+        MotionNumber {
+            property: "opacity"; to: 1
+            prefs: picker.theme?.preferences || picker.theme?.model?.profile || null
+            token: "elementMove"; base: 165; curveName: "emphasizedDecel"
+        }
+        MotionNumber {
+            property: "scale"; to: 1
+            prefs: picker.theme?.preferences || picker.theme?.model?.profile || null
+            token: "elementMove"; base: 165; curveName: "emphasizedDecel"
+        }
+    }
+    exit: Transition {
+        MotionNumber {
+            property: "opacity"; to: 0
+            prefs: picker.theme?.preferences || picker.theme?.model?.profile || null
+            token: "elementMove"; base: 110; curveName: "emphasizedAccel"
+        }
+        MotionNumber {
+            property: "scale"; to: 0.99
+            prefs: picker.theme?.preferences || picker.theme?.model?.profile || null
+            token: "elementMove"; base: 110; curveName: "emphasizedAccel"
+        }
+    }
     function setColor(c:color):void {
         if(c.hsvHue>=0) hue=c.hsvHue
         saturation=c.hsvSaturation

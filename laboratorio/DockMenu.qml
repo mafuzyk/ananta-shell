@@ -74,12 +74,30 @@ PanelWindow {
     }
     Rectangle {
         id:card
+        property real reveal: actions.prefs.motion ? 0 : 1
+        Behavior on reveal {
+            MotionNumber {
+                prefs: actions.prefs
+                token: "elementMove"
+                base: 145
+                curveName: "emphasizedDecel"
+            }
+        }
+        Component.onCompleted: reveal = 1
         width:Math.min(popup.width-16,popup.picking ? 302 : 244)
         height:content.height+12
         x:Math.round(Math.max(8,Math.min(popup.width-width-8,
             popup.vertical ? (actions.edge==="left" ? popup.inset : popup.width-popup.inset-width) : popup.center.x-width/2)))
         y:Math.round(Math.max(8,Math.min(popup.height-height-8,
             popup.vertical ? popup.center.y-height/2 : (actions.edge==="top" ? popup.inset : popup.height-popup.inset-height))))
+        opacity: reveal
+        scale: 0.96 + 0.04 * reveal
+        transformOrigin: actions.edge === "top" ? Item.Top : actions.edge === "bottom" ? Item.Bottom :
+                         actions.edge === "left" ? Item.Left : Item.Right
+        transform: Translate {
+            x: actions.edge === "left" ? -6 * (1 - card.reveal) : actions.edge === "right" ? 6 * (1 - card.reveal) : 0
+            y: actions.edge === "top" ? -6 * (1 - card.reveal) : actions.edge === "bottom" ? 6 * (1 - card.reveal) : 0
+        }
         radius:14;color:popup.bg;border.color:Qt.alpha(popup.ink,.17)
         focus:true
         Keys.onEscapePressed:popup.handleEscape()

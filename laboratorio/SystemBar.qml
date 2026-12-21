@@ -100,7 +100,7 @@ Item {
             radius:strip.ubuntu?height/2:5
             color:button.down ? Qt.alpha(strip.ink,.24) : button.hovered || button.visualFocus ?
                     (strip.dark?"#30ffffff":"#9effffff"):"transparent"
-            Behavior on color { MotionColor { prefs:strip.prefs; base:100 } }
+            Behavior on color { MotionColor { prefs:strip.prefs; token:"elementMove"; base:100; curveName:"expressiveFastEffects" } }
         }
     }
     component MenuWords: Row {
@@ -124,10 +124,11 @@ Item {
         implicitWidth:Math.max(54,spaces.implicitWidth+24)
         implicitHeight:strip.h
         Tool {
+            id:activitiesButton
             anchors.fill:parent
             visible:!strip.sourceBar.workspaces.length
             Accessible.name:I18n.t("Atividades")
-            onClicked:strip.sourceBar.open("menu")
+            onClicked:strip.sourceBar.openFrom("menu",activitiesButton)
             contentItem:Item {
                 Rectangle {anchors.centerIn:parent;width:26;height:8;radius:4;color:strip.ink}
             }
@@ -152,7 +153,7 @@ Item {
                 Accessible.selected:!!space.active
                 onClicked:{
                     if (!strip.sourceBar.canSelect(spaceKey)) return
-                    if (strip.ubuntu && mark.space.active) strip.sourceBar.open("menu")
+                    if (strip.ubuntu && mark.space.active) strip.sourceBar.openFrom("menu",mark)
                     else strip.sourceBar.activateSpace(spaceKey)
                 }
                 contentItem:Item {
@@ -162,8 +163,8 @@ Item {
                         width:mark.hovered?11:9;height:width;radius:width/2
                         scale:.8+.2*mark.reveal
                         color:mark.space.urgent?"#fc9054":Qt.alpha(strip.ink,.42)
-                        Behavior on width { MotionNumber { prefs:strip.prefs; base:160; token:"elementMoveSmall" } }
-                        Behavior on color { MotionColor { prefs:strip.prefs } }
+                        Behavior on width { MotionNumber { prefs:strip.prefs; base:160; token:"elementMove"; curveName:"standardDecel" } }
+                        Behavior on color { MotionColor { prefs:strip.prefs; token:"elementMove"; base:150; curveName:"expressiveFastEffects" } }
                     }
                     Glyph {
                         anchors.horizontalCenter:parent.horizontalCenter
@@ -193,6 +194,7 @@ Item {
         }
     }
     component Status: Tool {
+        id:statusButton
         implicitWidth:icons.implicitWidth+(strip.ubuntu?22:strip.kde?12:15)
         Accessible.name:I18n.t("Controles rápidos")
         contentItem: Item {
@@ -224,7 +226,7 @@ Item {
                 }
             }
         }
-        onClicked:strip.sourceBar.open("controls")
+        onClicked:strip.sourceBar.openFrom("controls",statusButton)
         WheelHandler {
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel:e=>{
@@ -269,8 +271,8 @@ Item {
         Accessible.name:systemMenu?I18n.t("Menu do sistema"):(info?.name||key)+(label?" "+label:"")
         onClicked:{
             if(systemMenu) strip.openMenu("Sistema",cell)
-            else if(key==="active" && strip.sourceBar.nativeActions && !strip.tools.active) strip.tools.fromScreen("files",strip.sourceBar.output)
-            else strip.sourceBar.open(key)
+            else if(key==="active" && strip.sourceBar.nativeActions && !strip.tools.active) strip.tools.fromTrigger("files",strip.sourceBar.output,cell)
+            else strip.sourceBar.openFrom(key,cell)
         }
         contentItem:Item {
             Rectangle {
@@ -303,7 +305,8 @@ Item {
                         host:strip.host;theme:strip.theme
                         ink:strip.accent;neutral:strip.ink
                     }
-                    scale:cell.down?.88:1
+                    scale:cell.down ? 0.94 : 1
+                    Behavior on scale { MotionNumber { prefs:strip.prefs; token:"elementMove"; base:105; curveName:"expressiveFastEffects" } }
                 }
                 Glyph {
                     visible:!cell.menu && !cell.slim && !cell.clock && cell.key!=="active" && cell.key!=="avatar"

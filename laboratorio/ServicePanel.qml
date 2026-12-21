@@ -112,6 +112,8 @@ Item {
         radius:s.panelRadius
         color:s.backing
         border.color:s.lineColor
+        scale: 1 - 0.035 * panel.tools.retreat
+        transform: Translate { y: 10 * panel.tools.retreat }
         MouseArea {anchors.fill:parent}
         Column {
             id:body

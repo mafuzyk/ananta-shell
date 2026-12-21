@@ -188,12 +188,13 @@ Item {
         id:card
         objectName:"power-card"
         anchors.centerIn:parent
-        width:menu.confirming?440:menu.grid?505:384
+        width:menu.grid?505:384
         height:body.height+2*menu.pad
         radius:skin.material?32:skin.curve
         color:menu.ui.panelColor
         border.width:1;border.color:skin.material?Qt.alpha(menu.ui.ink,.12):skin.border
-        scale:Math.min(1.25,(menu.width-28)/width,(menu.height-28)/height,Math.max(1,menu.height/1200))
+        scale:Math.min(1.25,(menu.width-28)/width,(menu.height-28)/height,Math.max(1,menu.height/1200)) * (1 - 0.035 * menu.tools.retreat)
+        transform: Translate { y: 10 * menu.tools.retreat }
         MouseArea {anchors.fill:parent}
         Column {
             id:body
@@ -221,127 +222,157 @@ Item {
                     onClicked:menu.back()
                 }
             }
-            Grid {
-                id:choices
-                visible:!menu.confirming
-                columns:menu.columns;spacing:menu.gap
+            Item {
                 width:parent.width
-                Repeater {
-                    model:menu.entries
-                    Tile {
-                        id:option
-                        required property int index
-                        required property string modelData
-                        objectName:"power-"+modelData
-                        text:menu.titles[modelData]
-                        readonly property string reason:menu.info(modelData)
-                        readonly property int reasonHeight:reason ? 17 : 0
-                        Accessible.description:reason
-                        enabled:!menu.power.busy && (!menu.power.checking || !Rules.systemAction(modelData)) &&
-                                Rules.enabled(menu.power.states[modelData])
-                        selected:enabled && menu.index===index
-                        width:(choices.width-menu.gap*(menu.columns-1))/menu.columns
-                        height:menu.grid?(skin.mac?84:96):Math.max(48,skin.rowHeight+8)
-                        opacity:enabled?1:.72
-                        onClicked:menu.pick(index)
-                        contentItem:Item {
-                            Label {
-                                id:icon
-                                height:menu.grid?32:parent.height
-                                width:36
-                                x:menu.grid?(parent.width-width)/2:8
-                                y:menu.grid?(parent.height-height-22-option.reasonHeight)/2:0
-                                visible:option.modelData!=="logout"
-                                horizontalAlignment:Text.AlignHCenter
-                                font.family:menu.tools.theme.symbolFamily;font.pixelSize:menu.grid?27:22
-                                text:Rules.symbols[option.modelData]
-                                color:option.selected?menu.ui.accent:menu.ui.ink
-                            }
-                            ExitIcon {
-                                x:icon.x;y:icon.y;width:icon.width;height:icon.height
-                                ink:menu.ui.ink;size:menu.grid?24:19
-                                visible:option.modelData==="logout"
-                            }
-                            Label {
-                                id:caption
-                                x:menu.grid?3:50
-                                width:parent.width-x-3
-                                height:22
-                                y:menu.grid?icon.y+icon.height:(parent.height-height-option.reasonHeight)/2
-                                horizontalAlignment:menu.grid?Text.AlignHCenter:Text.AlignLeft
-                                minimumPixelSize:11;fontSizeMode:Text.HorizontalFit
-                                text:option.text
-                            }
-                            // Disabled buttons don't receive hover or keyboard focus.
-                            Label {
-                                objectName:"power-reason-"+option.modelData
-                                visible:!!option.reason
-                                x:caption.x;y:caption.y+caption.height
-                                width:caption.width;height:option.reasonHeight
-                                text:option.reason
-                                font.pixelSize:12;minimumPixelSize:10;fontSizeMode:Text.HorizontalFit
-                                horizontalAlignment:caption.horizontalAlignment
-                                Accessible.ignored:true
+                height:Math.max(options.height, confirmation.height)
+                Column {
+                    id:options
+                    width:parent.width;spacing:15
+                    visible:opacity > 0
+                    enabled:!menu.confirming
+                    opacity:menu.confirming ? 0 : 1
+                    Behavior on opacity {
+                        enabled:menu.prefs.motion
+                        MotionNumber { prefs: menu.prefs; token: "elementMove"; base: 150; curveName: "expressiveFastEffects" }
+                    }
+                    Grid {
+                        id:choices
+                        columns:menu.columns;spacing:menu.gap
+                        width:parent.width
+                        Repeater {
+                            model:menu.entries
+                            Tile {
+                                id:option
+                                required property int index
+                                required property string modelData
+                                objectName:"power-"+modelData
+                                text:menu.titles[modelData]
+                                readonly property string reason:menu.info(modelData)
+                                readonly property int reasonHeight:reason ? 17 : 0
+                                Accessible.description:reason
+                                enabled:!menu.power.busy && (!menu.power.checking || !Rules.systemAction(modelData)) &&
+                                        Rules.enabled(menu.power.states[modelData])
+                                selected:enabled && menu.index===index
+                                width:(choices.width-menu.gap*(menu.columns-1))/menu.columns
+                                height:menu.grid?(skin.mac?84:96):Math.max(48,skin.rowHeight+8)
+                                opacity:enabled?1:.72
+                                onClicked:menu.pick(index)
+                                contentItem:Item {
+                                    Label {
+                                        id:icon
+                                        height:menu.grid?32:parent.height
+                                        width:36
+                                        x:menu.grid?(parent.width-width)/2:8
+                                        y:menu.grid?(parent.height-height-22-option.reasonHeight)/2:0
+                                        visible:option.modelData!=="logout"
+                                        horizontalAlignment:Text.AlignHCenter
+                                        font.family:menu.tools.theme.symbolFamily;font.pixelSize:menu.grid?27:22
+                                        text:Rules.symbols[option.modelData]
+                                        color:option.selected?menu.ui.accent:menu.ui.ink
+                                    }
+                                    ExitIcon {
+                                        x:icon.x;y:icon.y;width:icon.width;height:icon.height
+                                        ink:menu.ui.ink;size:menu.grid?24:19
+                                        visible:option.modelData==="logout"
+                                    }
+                                    Label {
+                                        id:caption
+                                        x:menu.grid?3:50
+                                        width:parent.width-x-3
+                                        height:22
+                                        y:menu.grid?icon.y+icon.height:(parent.height-height-option.reasonHeight)/2
+                                        horizontalAlignment:menu.grid?Text.AlignHCenter:Text.AlignLeft
+                                        minimumPixelSize:11;fontSizeMode:Text.HorizontalFit
+                                        text:option.text
+                                    }
+                                    // Disabled buttons don't receive hover or keyboard focus.
+                                    Label {
+                                        objectName:"power-reason-"+option.modelData
+                                        visible:!!option.reason
+                                        x:caption.x;y:caption.y+caption.height
+                                        width:caption.width;height:option.reasonHeight
+                                        text:option.reason
+                                        font.pixelSize:12;minimumPixelSize:10;fontSizeMode:Text.HorizontalFit
+                                        horizontalAlignment:caption.horizontalAlignment
+                                        Accessible.ignored:true
+                                    }
+                                }
                             }
                         }
                     }
+                    Label {
+                        width:parent.width;visible:!!text
+                        wrapMode:Text.WordWrap;elide:Text.ElideNone
+                        color:menu.ui.faint;font.pixelSize:skin.textSize-1
+                        text:menu.fallback || menu.info(menu.entries[menu.index] || "")
+                    }
                 }
-            }
-            Label {
-                width:parent.width
-                visible:!!text
-                wrapMode:Text.WordWrap;elide:Text.ElideNone
-                color:menu.ui.faint;font.pixelSize:skin.textSize-1
-                text:menu.confirming?
-                    (Rules.sleeping(menu.chosen)?
-                         (menu.power.lockFirst?I18n.t("A Ananta vai bloquear a tela antes de suspender."):
-                             I18n.t("A sessão poderá voltar sem pedir senha."))
-                         :I18n.t("Salve seu trabalho. Os aplicativos serão fechados.")):
-                    menu.fallback || menu.info(menu.entries[menu.index] || "")
-            }
-            Label {
-                objectName:"power-hold-hint"
-                width:parent.width;visible:menu.confirming && menu.holdTime>0
-                height:Math.ceil(font.pixelSize*3)
-                wrapMode:Text.WordWrap;elide:Text.ElideNone
-                font.pixelSize:skin.textSize-1
-                color:menu.shortPress?menu.ui.error:menu.ui.faint
-                text:menu.fraction>=1?I18n.t("Solte para confirmar."):
-                    menu.shortPress?I18n.t("Clique curto. Segure até a barra encher e solte."):
-                    I18n.t("Segure o botão ou a tecla Enter por %1 s e solte.",[I18n.number(menu.holdTime/1000)])
-                Accessible.role:Accessible.StaticText
-                Accessible.name:text
-            }
-            Row {
-                id:actions
-                visible:menu.confirming
-                width:parent.width;height:44;spacing:10
-                readonly property real buttonWidth:(width-spacing)/2
-                Tile {
-                    objectName:"power-cancel"
-                    width:actions.buttonWidth;height:actions.height;selected:!menu.accepting
-                    text:I18n.t("Cancelar");onClicked:menu.back()
-                }
-                Tile {
-                    id:yes
-                    objectName:"power-confirm"
-                    width:actions.buttonWidth;height:actions.height;selected:menu.accepting
-                    text:!menu.holdTime?(menu.titles[menu.chosen] || ""):
-                         menu.fraction>=1?I18n.t("Solte para confirmar."):menu.holdLabel
-                    primary:true
-                    onPressed:menu.begin(0)
-                    onClicked:if (menu.heldKey===0) menu.finish()
-                    onCanceled:menu.cancelHold()
-                    Rectangle {
-                        visible:menu.holdTime>0
-                        anchors.horizontalCenter:parent.horizontalCenter
-                        anchors.bottom:parent.bottom;anchors.bottomMargin:5
-                        height:4;radius:2;width:Math.max(0,parent.width-34)
-                        color:Qt.alpha(menu.ui.accentText,.22)
-                        Rectangle {
-                            height:parent.height;radius:parent.radius
-                            width:parent.width*menu.fraction
-                            color:menu.ui.accentText
+                Column {
+                    id:confirmation
+                    anchors.verticalCenter:parent.verticalCenter
+                    width:parent.width
+                    spacing:15
+                    visible: opacity > 0
+                    enabled: menu.confirming
+                    opacity: menu.confirming ? 1 : 0
+                    Behavior on opacity {
+                        enabled: menu.prefs.motion
+                        MotionNumber { prefs: menu.prefs; token: "elementMove"; base: 150; curveName: "expressiveFastEffects" }
+                    }
+                    Label {
+                        width:parent.width
+                        visible:!!text
+                        wrapMode:Text.WordWrap;elide:Text.ElideNone
+                        color:menu.ui.faint;font.pixelSize:skin.textSize-1
+                        text:Rules.sleeping(menu.chosen)?
+                                 (menu.power.lockFirst?I18n.t("A Ananta vai bloquear a tela antes de suspender."):
+                                     I18n.t("A sessão poderá voltar sem pedir senha."))
+                                 :I18n.t("Salve seu trabalho. Os aplicativos serão fechados.")
+                    }
+                    Label {
+                        objectName:"power-hold-hint"
+                        width:parent.width;visible:menu.holdTime>0
+                        height:Math.ceil(font.pixelSize*3)
+                        wrapMode:Text.WordWrap;elide:Text.ElideNone
+                        font.pixelSize:skin.textSize-1
+                        color:menu.shortPress?menu.ui.error:menu.ui.faint
+                        text:menu.fraction>=1?I18n.t("Solte para confirmar."):
+                            menu.shortPress?I18n.t("Clique curto. Segure até a barra encher e solte."):
+                            I18n.t("Segure o botão ou a tecla Enter por %1 s e solte.",[I18n.number(menu.holdTime/1000)])
+                        Accessible.role:Accessible.StaticText
+                        Accessible.name:text
+                    }
+                    Row {
+                        id:actions
+                        width:parent.width;height:44;spacing:10
+                        readonly property real buttonWidth:(width-spacing)/2
+                        Tile {
+                            objectName:"power-cancel"
+                            width:actions.buttonWidth;height:actions.height;selected:!menu.accepting
+                            text:I18n.t("Cancelar");onClicked:menu.back()
+                        }
+                        Tile {
+                            id:yes
+                            objectName:"power-confirm"
+                            width:actions.buttonWidth;height:actions.height;selected:menu.accepting
+                            text:!menu.holdTime?(menu.titles[menu.chosen] || ""):
+                                 menu.fraction>=1?I18n.t("Solte para confirmar."):menu.holdLabel
+                            primary:true
+                            onPressed:menu.begin(0)
+                            onClicked:if (menu.heldKey===0) menu.finish()
+                            onCanceled:menu.cancelHold()
+                            Rectangle {
+                                visible:menu.holdTime>0
+                                anchors.horizontalCenter:parent.horizontalCenter
+                                anchors.bottom:parent.bottom;anchors.bottomMargin:5
+                                height:4;radius:2;width:Math.max(0,parent.width-34)
+                                color:Qt.alpha(menu.ui.accentText,.22)
+                                Rectangle {
+                                    height:parent.height;radius:parent.radius
+                                    width:parent.width*menu.fraction
+                                    color:menu.ui.accentText
+                                }
+                            }
                         }
                     }
                 }

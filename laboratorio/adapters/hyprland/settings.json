@@ -219,6 +219,7 @@
       "id": "effects", "title": "Efeitos", "help": "Movimento, sombra e desfoque", "icon": "blur_on",
       "fields": [
         {"id": "animations_enabled", "kind": "bool", "label": "Animações do Hyprland", "default": true, "path": "animations:enabled"},
+        {"id": "ananta_motion_preset", "kind": "choice", "label": "Perfil de movimento da Ananta", "help": "Curvas e molas alinhadas à shell", "default": "custom", "choices": [{"value": "custom", "label": "Personalizado"}, {"value": "ananta", "label": "Ananta (equilibrado)"}, {"value": "snappy", "label": "Ágil"}, {"value": "gentle", "label": "Suave"}, {"value": "reduced", "label": "Movimento reduzido"}]},
         {"id": "misc_animate_mouse_windowdragging", "kind": "bool", "label": "Animar ao arrastar janelas", "default": false, "path": "misc:animate_mouse_windowdragging"},
         {"id": "decoration_shadow_enabled", "kind": "bool", "label": "Sombras", "default": true, "path": "decoration:shadow:enabled"},
         {"id": "decoration_shadow_range", "kind": "range", "label": "Alcance da sombra", "default": 4, "path": "decoration:shadow:range", "min": 0, "max": 100, "unit": " px", "step": 1},

@@ -235,7 +235,16 @@ Item {
         x:view.leftGap;y:view.topGap
         width:parent.width-view.leftGap-view.rightGap
         height:parent.height-y-view.bottomGap
-        scale:1 + (view.mac ? .07 : -.075) * view.tools.retreat
+        readonly property bool anchored: view.tools.pointerOpen && view.tools.triggerAnchor.valid
+        readonly property var triggerShift: view.tools.triggerOffsetFor(x, y, width, height, 14)
+        scale: 1 - .022 * view.tools.retreat
+        transformOrigin: canvas.anchored ? view.tools.originFor(x, y, width, height, Item.Center) : Item.Center
+        transform: Translate {
+            x: canvas.anchored ? canvas.triggerShift.x * view.tools.retreat
+                : (view.prefs.vertical ? (view.prefs.barEdge === "left" ? -12 : 12) * view.tools.retreat : 0)
+            y: canvas.anchored ? canvas.triggerShift.y * view.tools.retreat
+                : (view.prefs.vertical ? 0 : (view.prefs.barEdge === "bottom" ? 12 : -12) * view.tools.retreat)
+        }
         Rectangle {
             id:search
             anchors.horizontalCenter:parent.horizontalCenter
@@ -447,7 +456,7 @@ Item {
                                     color:app.down?view.palette.down:app.chosen?view.palette.chosen:app.hovered?view.palette.hover:"transparent"
                                     border.width:app.chosen||app.activeFocus||app.visualFocus?2:0
                                     border.color:view.palette.accent
-                                    Behavior on color {ColorAnimation {duration:view.prefs.millis(100)}}
+                                    Behavior on color { MotionColor { prefs:view.prefs; token:"elementMove"; base:100; curveName:"expressiveFastEffects" } }
                                 }
                                 contentItem: Item {
                                     SystemIcon {
@@ -459,7 +468,7 @@ Item {
                                         fallback:app.modelData.symbol||"apps"
                                         skin:view.mac?"apple":"yaru"
                                         scale:app.down?.89:app.hovered && view.mac?1.05:1
-                                        Behavior on scale {MotionNumber {prefs:view.prefs;base:140;curveName:"expressiveFastSpatial"}}
+                                        Behavior on scale {MotionNumber {prefs:view.prefs;token:"elementMove";base:140;curveName:"expressiveFastSpatial"}}
                                     }
                                     Text {
                                         id:appLabel

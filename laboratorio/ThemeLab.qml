@@ -117,7 +117,7 @@ Item {
         Accessible.name: title
         opacity: enabled ? 1 : .52
         scale: down ? .965 : 1
-        Behavior on scale { MotionNumber { prefs:ui.preferences; token:"elementMoveFast" } }
+        Behavior on scale { MotionNumber { prefs:ui.preferences; token:"elementMove"; base:110; curveName:"expressiveFastEffects" } }
         Controls.ToolTip.visible: (hovered || visualFocus) && !pressed && label.length === 0
         Controls.ToolTip.delay: 650
         Controls.ToolTip.text: title
@@ -305,6 +305,34 @@ Item {
     property string page: "colors"
     property bool studioMode: false
     property string studioOrigin: "colors"
+    readonly property var pageOrder: ["looks","colors","bar","menu","lock","alerts","tuning","profiles","languages","session","shellUpdates","hyprland"]
+    property int tabDir: 1
+    property string prevPage: "colors"
+    property real tabProgress: 1
+    onPageChanged: {
+        const nextIdx = ui.pageOrder.indexOf(page)
+        const prevIdx = ui.pageOrder.indexOf(ui.prevPage)
+        if (nextIdx >= 0 && prevIdx >= 0 && nextIdx !== prevIdx)
+            ui.tabDir = nextIdx < prevIdx ? -1 : 1
+        else if (nextIdx >= 0 && prevIdx < 0)
+            ui.tabDir = 1
+        ui.prevPage = page
+        if (ui.preferences.motion) {
+            ui.tabProgress = 0
+            tabAnim.restart()
+        } else ui.tabProgress = 1
+    }
+    MotionNumber {
+        id: tabAnim
+        target: ui
+        property: "tabProgress"
+        from: 0
+        to: 1
+        prefs: ui.preferences
+        token: "elementMove"
+        base: 145
+        curveName: "expressiveFastEffects"
+    }
     readonly property var studioSkin: studioMode && preferences.settingsSkin!=="material" ? editorStyle : null
     readonly property var editor: studioSkin || ui
     // The desktop panel can stay dark even with a light Material palette.
@@ -407,11 +435,21 @@ Item {
         border.color: ui.studioSkin?.border || "#58e4dafa"
         transformOrigin: Item.TopLeft
         readonly property real fit: Math.min(boardDrag.availableWidth/width,boardDrag.availableHeight/height)
-        scale: boardDrag.maximized ? fit : Math.min(1,fit)
-        visible: opacity > 0
+        property real editorPresence: enabled ? 1 : 0
+        Behavior on editorPresence {
+            MotionNumber {
+                prefs: ui.preferences
+                token: "elementMove"
+                base: board.enabled ? 200 : 140
+                curveName: board.enabled ? "emphasizedDecel" : "emphasizedAccel"
+            }
+        }
+        readonly property real presentPhase: ui.model.editorVisible ? board.editorPresence : (ui.themed || ui.model.folderDialog ? 0 : (ui.model.settingsPresence ?? (board.enabled ? 1 : 0)))
+        visible: presentPhase > 0.001
         enabled: ui.model.expanded && !ui.model.folderDialog && !ui.themed
-        opacity: enabled ? 1 : 0
-        Behavior on opacity { MotionNumber { prefs:ui.preferences; token:"elementMoveFast" } }
+        opacity: presentPhase
+        scale: (boardDrag.maximized ? fit : Math.min(1,fit)) * (0.97 + 0.03 * presentPhase)
+        transform: Translate { y: 12 * (1 - board.presentPhase) }
         MouseArea { anchors.fill: parent }
         WindowDrag {
             id: boardDrag
@@ -567,6 +605,8 @@ Item {
             id: content
             x: 18; y: 80
             width: 946; height: 476
+            opacity: 0.84 + 0.16 * ui.tabProgress
+            transform: Translate { x: ui.tabDir * 10 * (1 - ui.tabProgress) }
             Loader {
                 id: colorPage
                 anchors.fill: parent
@@ -820,7 +860,7 @@ Item {
     Loader {
         id:otherSettings
         anchors.fill:parent
-        active:ui.themed && ui.model.expanded
+        active:ui.themed && (ui.model.expanded || ui.model.settingsPresence > 0.001)
         enabled:!ui.model.folderDialog
         visible:enabled
         sourceComponent: Component { SettingsWindow { objectName:"native-settings"; theme:ui; jay:jayEditor } }
@@ -842,8 +882,19 @@ Item {
     }
     Rectangle {
         id:saveWarning
-        visible:!!ui.preferences?.error && ui.model.expanded && !ui.model.folderDialog
         property bool confirming:false
+        property real warningPhase: (!!ui.preferences?.error && ui.model.expanded && !ui.model.folderDialog) ? 1 : 0
+        Behavior on warningPhase {
+            MotionNumber {
+                prefs: ui.preferences
+                token: "elementMove"
+                base: 150
+                curveName: "emphasizedDecel"
+            }
+        }
+        visible:warningPhase > 0.001
+        opacity:warningPhase
+        transform: Translate { y: 10 * (1 - saveWarning.warningPhase) }
         onVisibleChanged:if (!visible) confirming=false
         anchors.horizontalCenter:parent.horizontalCenter
         anchors.bottom:parent.bottom;anchors.bottomMargin:22

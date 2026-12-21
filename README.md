@@ -216,11 +216,11 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
 
 ### 5. Motion
 
-- [ ] Open panels from their triggers and let transitions reverse smoothly when you change direction.
-- [ ] Animate opening and closing of shell windows, dialogs and built-in apps (Settings, Studio, Notes, Notepad and popups) as well as tab and page transitions.
-- [ ] Animate notification and dock changes (including app-launch feedback and active-window indicators) while respecting reduced motion.
+- [x] Open panels from their triggers and let transitions reverse smoothly when you change direction. *(completed on `main`)*
+- [x] Animate opening and closing of shell windows, dialogs and built-in apps (Settings, Studio, Notes, Notepad and popups) as well as tab and page transitions. *(completed on `main`)*
+- [x] Animate notification and dock changes (including app-launch feedback and active-window indicators) while respecting reduced motion. *(completed on `main`)*
 - [ ] **Unified cross-compositor motion profile (without patching compositors):**
-  - [ ] **Hyprland:** curve and spring presets for app window open/close/move, workspaces and layers (`windowsIn`, `windowsOut`, `windowsMove`, `workspaces`, `layers`) aligned with `Motion.js`.
+  - [x] **Hyprland:** curve and spring presets for app window open/close/move, workspaces and layers (`windowsIn`, `windowsOut`, `windowsMove`, `workspaces`, `layers`) aligned with `Motion.js`. *(completed on `main`)*
   - [ ] **Niri, MangoWC and labwc:** mirror the same motion profile through native config APIs (`animations`/springs/`custom-shader`/`layer-rule` on Niri; `cubic-bezier` curves, `zoom`/`fade` and durations on MangoWC; shell-side `layer-shell` transitions and `rc.xml`/`autostart` config on labwc) to keep the feel as consistent as possible across supported compositors.
 
 ### 6. Performance and stability

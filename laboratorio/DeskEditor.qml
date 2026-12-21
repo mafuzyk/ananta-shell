@@ -78,16 +78,15 @@ FocusScope {
             else e.accepted=false
         } else e.accepted=false
     }
-    Rectangle {anchors.fill:parent;color:"#6603040a";MouseArea {anchors.fill:parent;onClicked:if (!editor.saving) editor.tools.dismiss()}}
+    Rectangle {anchors.fill:parent;color:"#6603040a";opacity:editor.tools.presence;MouseArea {anchors.fill:parent;onClicked:if (!editor.saving) editor.tools.dismiss()}}
     Rectangle {
         anchors.centerIn:parent;width:547;height:editor.timezone?527:414
         anchors.horizontalCenterOffset:(editor.leftInset-editor.rightInset)/2
         anchors.verticalCenterOffset:(editor.topInset-editor.bottomInset)/2
         scale:Math.min(1,(editor.width-24-editor.leftInset-editor.rightInset)/width,
-            (editor.height-24-editor.topInset-editor.bottomInset)/height)*(editor.arrived?1:.965)
-        opacity:editor.arrived?1:0
-        Behavior on opacity {NumberAnimation {duration:editor.prefs.millis(145)}}
-        Behavior on scale {NumberAnimation {duration:editor.prefs.millis(225);easing.type:Easing.OutCubic}}
+            (editor.height-24-editor.topInset-editor.bottomInset)/height)*(1-0.032*editor.tools.retreat)
+        opacity:editor.tools.presence
+        transform: Translate { y: 12 * editor.tools.retreat }
         radius:editor.theme.curve;color:Qt.alpha(editor.theme.panelColor,.996)
         border.width:1;border.color:Qt.alpha(editor.theme.accent,.2)
         MouseArea {anchors.fill:parent}

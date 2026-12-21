@@ -112,13 +112,18 @@ Item {
     MouseArea { anchors.fill:parent;onClicked:pop.tools.dismiss() }
     Item {
         id: anchor
-        transformOrigin: pop.prefs.barEdge === "left" ? Item.TopLeft :
+        readonly property bool anchored: pop.tools.pointerOpen && pop.tools.triggerAnchor.valid
+        readonly property var triggerShift: pop.tools.triggerOffsetFor(x, y, width, height, 14)
+        transformOrigin: pop.tools.originFor(x, y, width, height,
+            pop.prefs.barEdge === "left" ? Item.TopLeft :
             pop.ubuntu ? (pop.atBottom ? Item.Bottom : Item.Top) :
-                         (pop.atBottom ? Item.BottomRight : Item.TopRight)
+                         (pop.atBottom ? Item.BottomRight : Item.TopRight))
         scale: 1 - .042 * pop.tools.retreat
         transform: Translate {
-            x: pop.prefs.vertical ? (pop.prefs.barEdge === "left" ? -8 : 8) * pop.tools.retreat : 0
-            y: pop.prefs.vertical ? 0 : (pop.atBottom ? 8 : -8) * pop.tools.retreat
+            x: anchor.anchored ? anchor.triggerShift.x * pop.tools.retreat :
+                (pop.prefs.vertical ? (pop.prefs.barEdge === "left" ? -8 : 8) * pop.tools.retreat : 0)
+            y: anchor.anchored ? anchor.triggerShift.y * pop.tools.retreat :
+                (pop.prefs.vertical ? 0 : (pop.atBottom ? 8 : -8) * pop.tools.retreat)
         }
         width:pop.panelW*pop.ratio;height:pop.panelH*pop.ratio
         x:pop.leftInset+(pop.prefs.barEdge==="left"?0:pop.ubuntu?

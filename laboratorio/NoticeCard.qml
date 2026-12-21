@@ -47,9 +47,14 @@ Rectangle {
     readonly property real rightEdgeGap: Math.max(0, lines.x + lines.width - when.x + 8)
 
     implicitHeight: Math.max((topIcon?9:pad)+side, lines.y+lines.implicitHeight)+(choices.length?buttons.implicitHeight+10:0)+(s.mac?11:pad)
-    Behavior on implicitHeight { MotionNumber { prefs:card.s.prefs; token:"elementMove" } }
+    Behavior on implicitHeight {
+        MotionNumber { prefs: card.s.prefs; token: "elementMove"; base: 190; curveName: "standardDecel" }
+    }
     radius:s.cardRadius
     color:Qt.tint(s.paper, selected ? Qt.alpha(s.highlight,.095) : hover.containsMouse && (openable || canExpand) ? Qt.alpha(s.text,.038) : "transparent")
+    Behavior on color {
+        MotionColor { prefs: card.s.prefs; token: "elementMove"; base: 100; curveName: "expressiveFastEffects" }
+    }
     border.width:selected?2:banner || s.win || s.mac || s.kde ? 1 : 0
     border.color:selected?s.tint:card.s.metro?Qt.alpha(card.s.tint,.28):s.lineColor
     Accessible.role:Accessible.ListItem

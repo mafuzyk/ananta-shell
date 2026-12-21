@@ -134,6 +134,35 @@ Controls.Popup {
     modal: true
     focus: true
     closePolicy: recording ? Controls.Popup.CloseOnPressOutside : (Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside)
+    property bool freshOpen: true
+    onAboutToShow: {
+        if (freshOpen) { opacity = 0; scale = 0.98 }
+        freshOpen = false
+    }
+    enter: Transition {
+        MotionNumber {
+            property: "opacity"; to: 1
+            prefs: dlg.prefs
+            token: "elementMove"; base: 165; curveName: "emphasizedDecel"
+        }
+        MotionNumber {
+            property: "scale"; to: 1
+            prefs: dlg.prefs
+            token: "elementMove"; base: 165; curveName: "emphasizedDecel"
+        }
+    }
+    exit: Transition {
+        MotionNumber {
+            property: "opacity"; to: 0
+            prefs: dlg.prefs
+            token: "elementMove"; base: 110; curveName: "emphasizedAccel"
+        }
+        MotionNumber {
+            property: "scale"; to: 0.99
+            prefs: dlg.prefs
+            token: "elementMove"; base: 110; curveName: "emphasizedAccel"
+        }
+    }
 
     onOpened: {
         errorText = ""
@@ -155,6 +184,7 @@ Controls.Popup {
         Qt.callLater(() => (editingItem ? nameField : searchField).forceActiveFocus(Qt.TabFocusReason))
     }
     onClosed: {
+        freshOpen = true
         recording = false
         editingItem = null
         errorText = ""

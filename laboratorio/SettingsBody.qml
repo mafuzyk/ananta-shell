@@ -12,6 +12,9 @@ Item {
     readonly property var tuningPage: tuning.item
     readonly property var compositorPageItem: compositorView.item
     readonly property int launcherInset: launcherTabs.visible ? launcherTabs.y + launcherTabs.height + 4 : 0
+    property real pagePhase: 1
+    opacity: 0.84 + 0.16 * body.pagePhase
+    transform: Translate { x: body.view.navDirection * 10 * (1 - body.pagePhase) }
     function resetScroll():void {
         if (scroll) scroll.contentY=0
         if (collection) collection.resetScroll()
@@ -31,10 +34,23 @@ Item {
     }
     onPageChanged:{
         if(!scroll) return
-        if(view.prefs.motion) enter.restart()
+        if(view.prefs.motion) {
+            body.pagePhase=0
+            enter.restart()
+        } else body.pagePhase=1
         resetScroll()
     }
-    MotionNumber {id:enter;target:body;property:"opacity";from:.84;to:1;prefs:body.view.prefs;base:120;curveName:"expressiveFastEffects"}
+    MotionNumber {
+        id:enter
+        target:body
+        property:"pagePhase"
+        from:0
+        to:1
+        prefs:body.view.prefs
+        token:"elementMove"
+        base:145
+        curveName:"expressiveFastEffects"
+    }
     Loader {
         id:compositorView;anchors.fill:parent
         active:body.view.compositorPage

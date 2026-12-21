@@ -108,11 +108,14 @@ Item {
     readonly property int screenGap: Math.max(frame, prefs.barScreenGap ?? Looks.barGaps(prefs).barScreenGap)
     implicitHeight: vertical ? 0 : h + screenGap
     implicitWidth: vertical ? h + screenGap : 0
-    function open(key: string):void {
+    function open(key: string):void { openFrom(key, null) }
+    function openFrom(key: string, item: var):void {
         if (key==="agenda") key=setup.clockClick || key
         if (key==="agenda" && prefs.calendarSkin!=="material") key="calendar"
         const map = {dock:"menu",traffic:"system",active:"windows",avatar:"dashboard",wave:"now",battery:"energy"}
-        tools.fromScreen(map[key]||key,output)
+        const mapped = map[key]||key
+        if (item) tools.fromTrigger(mapped, output, item)
+        else tools.fromScreen(mapped, output)
     }
     function openNativeMenu(key: string):void {
         const start = prefs.barEdge==="right" ? (output?.width || host.wallpaperWidth)-prefs.inset-268 : prefs.inset
@@ -165,8 +168,8 @@ Item {
                             radius:spot.detailed?Math.min(15,width*.38):9
                             color:spot.space.urgent?bar.tertiary:
                                   spot.detailed?Qt.alpha(bar.ink,spot.hovered ? .17 : .07):bar.secondary
-                            Behavior on color { MotionColor { prefs:bar.prefs } }
-                            Behavior on diameter { MotionNumber { prefs:bar.prefs; base:160; token:"elementMoveSmall" } }
+                            Behavior on color { MotionColor { prefs:bar.prefs; token:"elementMove"; base:150; curveName:"expressiveFastEffects" } }
+                            Behavior on diameter { MotionNumber { prefs:bar.prefs; base:160; token:"elementMove"; curveName:"standardDecel" } }
                         }
                     }
                     contentItem:Text {
@@ -212,8 +215,9 @@ Item {
                 enabled: bar.prefs.motion
                 MotionNumber {
                     prefs: bar.prefs
-                    token: waveRoot.live ? "elementMoveEnter" : "elementMoveExit"
+                    token: "elementMove"
                     base: waveRoot.live ? 320 : 180
+                    curveName: waveRoot.live ? "emphasizedDecel" : "emphasizedAccel"
                 }
             }
             Row {
@@ -234,7 +238,7 @@ Item {
                         radius:1
                         color:bar.accent
                         opacity:.55 + .45 * local
-                        Behavior on height {NumberAnimation{duration:bar.prefs.millis(65); easing.type:Easing.OutCubic}}
+                        Behavior on height { MotionNumber { prefs:bar.prefs; token:"elementMove"; base:65; curveName:"standardDecel" } }
                     }
                 }
             }
@@ -242,7 +246,7 @@ Item {
                 anchors.centerIn:parent;visible:bar.vertical
                 font.family:bar.theme.symbolFamily;font.pixelSize:19;text:"graphic_eq";color:bar.accent
             }
-            MouseArea {anchors.fill:parent;onClicked:bar.open("now");cursorShape:Qt.PointingHandCursor}
+            MouseArea {anchors.fill:parent;onClicked:bar.openFrom("now", waveRoot);cursorShape:Qt.PointingHandCursor}
         }
     }
     Component {
@@ -309,7 +313,7 @@ Item {
             radius:bar.prefs.panelCurve==="square"?5:height/2
             color:press.emblem?bar.accent:press.hovered || press.visualFocus ? Qt.alpha(bar.ink,.13):"transparent"
             border.width:press.visualFocus?2:0; border.color:"white"
-            Behavior on color { ColorAnimation{duration:bar.prefs.motion?100:0} }
+            Behavior on color { MotionColor { prefs:bar.prefs; token:"elementMove"; base:100; curveName:"expressiveFastEffects" } }
         }
         contentItem:Item {
             Row {
@@ -328,8 +332,8 @@ Item {
                         host:bar.host; theme:bar.theme
                         ink:press.emblem?(bar.light?bar.theme.accent:bar.accentText):bar.accent
                         neutral:press.emblem?ink:bar.ink
-                        scale:press.down?.88:press.hovered?1.06:1
-                        Behavior on scale {NumberAnimation {duration:bar.prefs.millis(105);easing.type:Easing.OutCubic}}
+                        scale:press.down ? 0.94 : 1
+                        Behavior on scale { MotionNumber { prefs:bar.prefs; token:"elementMove"; base:105; curveName:"expressiveFastEffects" } }
                     }
                 }
                 Text {
@@ -365,7 +369,7 @@ Item {
         onClicked:{
             if (systemMenu) bar.openNativeMenu("Sistema")
             else if (itemId==="menubar") bar.openNativeMenu("Arquivo")
-            else bar.open(itemId)
+            else bar.openFrom(itemId, press)
         }
         onPressAndHold:bar.open("bar-editor")
         onHoveredChanged: press.hovered && !press.displayed ? bar.showTip(press, press.Accessible.name, 460) : bar.hideTip(press)

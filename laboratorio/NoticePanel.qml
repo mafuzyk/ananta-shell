@@ -32,15 +32,60 @@ Item {
         groups.forEach(group=>group.forEach((item,index)=>result.push({item, grouped:group.length>1, count:index===0?group.length:0})))
         return result
     }
+    readonly property var streamById: {
+        const map={}
+        for (const entry of stream) {
+            const item=entry?.item
+            if (item) map[String(item.id)]=item
+        }
+        return map
+    }
+    ListModel { id:streamModel }
     property bool keyboard:false
     property int selected:0
     property int activeAction:-1
     readonly property var current:stream[selected]?.item || null
     readonly property var actions:current?.actions.filter(a=>a.id!=="default") || []
+    function reconcileStream():void {
+        const rows=[]
+        const known={}
+        for (let i=0;i<stream.length;++i) {
+            const entry=stream[i]
+            const item=entry?.item
+            if (!item) continue
+            const noticeId=String(item.id)
+            if (known[noticeId]) continue
+            known[noticeId]=true
+            rows.push({noticeId:noticeId,grouped:!!entry.grouped,count:Math.max(0,Number(entry.count)||0)})
+        }
+        for (let i=streamModel.count-1;i>=0;--i) {
+            if (!known[streamModel.get(i).noticeId]) streamModel.remove(i,1)
+        }
+        for (let i=0;i<rows.length;++i) {
+            const want=rows[i]
+            let found=-1
+            for (let j=i;j<streamModel.count;++j) {
+                if (streamModel.get(j).noticeId===want.noticeId) {found=j;break}
+            }
+            if (found<0) {
+                streamModel.insert(i,want)
+                continue
+            }
+            if (found!==i) streamModel.move(found,i,1)
+            const row=streamModel.get(i)
+            if (row.grouped!==want.grouped) streamModel.setProperty(i,"grouped",want.grouped)
+            if (row.count!==want.count) streamModel.setProperty(i,"count",want.count)
+        }
+    }
     onStreamChanged: {
+        reconcileStream()
         selected=Math.max(0,Math.min(selected,stream.length-1))
         activeAction=-1
         if (asking) cancelClear()
+    }
+    Component.onCompleted: {
+        reconcileStream()
+        selected=Math.max(0,Math.min(selected,stream.length-1))
     }
     function cancelClear():void {
         pendingClear=""
@@ -122,12 +167,32 @@ Item {
         radius:s.panelRadius;color:s.backing
         border.width:1;border.color:s.metro ? Qt.alpha(s.tint, .38) : Qt.alpha(s.text, s.kde ? .29 : .16)
         clip:true
-        transformOrigin: s.centered ? (panel.atBottom ? Item.Bottom : Item.Top) :
+        Behavior on height {
+            enabled: panel.prefs.motion && panel.tools.page === "notices" && panel.tools.presence >= 0.99
+            MotionNumber { prefs: panel.prefs; token: "elementMove"; base: 180; curveName: "standardDecel" }
+        }
+        readonly property int fallbackOrigin: s.centered ? (panel.atBottom ? Item.Bottom : Item.Top) :
             panel.atLeft ? (panel.atBottom ? Item.BottomLeft : Item.TopLeft) :
                            (panel.atBottom ? Item.BottomRight : Item.TopRight)
+        readonly property var resolvedOrigin: panel.tools && typeof panel.tools.originFor === "function" ?
+            panel.tools.originFor(board.x, board.y, board.width, board.height, fallbackOrigin) : fallbackOrigin
+        readonly property var triggerVector: {
+            const fallback = {x: 0, y: (panel.atBottom ? 8 : -8) * panel.tools.retreat}
+            if (!panel.tools || typeof panel.tools.triggerOffsetFor !== "function") return fallback
+            const raw = panel.tools.triggerOffsetFor(board.x, board.y, board.width, board.height, 14)
+            if (!raw) return fallback
+            let x = Number(raw.x)
+            let y = Number(raw.y)
+            if (!isFinite(x) || !isFinite(y) || (Math.abs(x) < 0.001 && Math.abs(y) < 0.001)) return fallback
+            const length = Math.sqrt(x * x + y * y)
+            if (length > 14) {x = x * 14 / length;y = y * 14 / length}
+            return {x: x * panel.tools.retreat, y: y * panel.tools.retreat}
+        }
+        transformOrigin: resolvedOrigin === undefined || resolvedOrigin === null ? fallbackOrigin : resolvedOrigin
         scale: 1 - .04 * panel.tools.retreat
         transform: Translate {
-            y: (panel.atBottom ? 8 : -8) * panel.tools.retreat
+            x: board.triggerVector.x
+            y: board.triggerVector.y
         }
         MouseArea {anchors.fill:parent}
         Item {
@@ -200,28 +265,57 @@ Item {
             id:list
             x:s.gutter;y:panel.headerHeight;width:parent.width-2*x
             height:Math.max(0,parent.height-y-(panel.footerHeight || s.gutter))
-            model:panel.stream
+            model:streamModel
             clip:true;spacing:s.material?8:s.kde?3:6
             boundsBehavior:Flickable.StopAtBounds
             Controls.ScrollBar.vertical:Controls.ScrollBar {policy:Controls.ScrollBar.AsNeeded;width:6}
+            add: Transition {
+                enabled: panel.prefs.motion
+                ParallelAnimation {
+                    MotionNumber { property: "opacity"; from: 0; to: 1; prefs: panel.prefs; token: "elementMove"; base: 200; curveName: "emphasizedDecel" }
+                    MotionNumber { property: "scale"; from: 0.97; to: 1; prefs: panel.prefs; token: "elementMove"; base: 200; curveName: "emphasizedDecel" }
+                }
+            }
+            remove: Transition {
+                enabled: panel.prefs.motion
+                ParallelAnimation {
+                    MotionNumber { property: "opacity"; to: 0; prefs: panel.prefs; token: "elementMove"; base: 150; curveName: "emphasizedAccel" }
+                    MotionNumber { property: "x"; from: 0; to: panel.atLeft ? -22 : 22; prefs: panel.prefs; token: "elementMove"; base: 150; curveName: "emphasizedAccel" }
+                }
+            }
+            displaced: Transition {
+                enabled: panel.prefs.motion
+                MotionNumber { properties: "x,y"; prefs: panel.prefs; token: "elementMove"; base: 200; curveName: "standardDecel" }
+            }
+            move: Transition {
+                enabled: panel.prefs.motion
+                MotionNumber { properties: "x,y"; prefs: panel.prefs; token: "elementMove"; base: 200; curveName: "standardDecel" }
+            }
             delegate:Column {
                 id:entry
                 required property int index
-                required property var modelData
+                required property string noticeId
+                required property bool grouped
+                required property int count
+                readonly property var noticeData:panel.streamById[noticeId] || null
+                property var frozenData:null
+                readonly property var itemData:noticeData || frozenData
                 readonly property var notice:message
                 width:list.width
+                onNoticeDataChanged:if (noticeData) frozenData=noticeData
+                Component.onCompleted:if (noticeData) frozenData=noticeData
                 DeskLabel {
                     theme:s.theme
-                    visible:entry.modelData.count>1
+                    visible:entry.count>1
                     leftPadding:6;width:parent.width
                     height:31;size:13;weight:630;color:s.hint;font.family:s.uiFont
-                    text:(entry.modelData.item.app||I18n.t("Sistema"))+"  ·  "+entry.modelData.count
+                    text:((entry.itemData && entry.itemData.app)||I18n.t("Sistema"))+"  ·  "+entry.count
                 }
                 NoticeCard {
                     id:message
                     width:parent.width
-                    paletteStyle:s;message:entry.modelData.item
-                    grouped:entry.modelData.grouped
+                    paletteStyle:s;message:entry.itemData
+                    grouped:entry.grouped
                     selected:panel.keyboard && !panel.asking && panel.selected===entry.index && !panel.buttonFocus
                     currentAction:selected?panel.activeAction:-1
                     onInteract:{panel.selected=entry.index;panel.keyboard=false;panel.activeAction=-1}
@@ -229,7 +323,12 @@ Item {
             }
         }
         Column {
-            visible:panel.empty
+            id:emptyState
+            opacity:panel.empty ? 1 : 0
+            visible:opacity>0.001
+            Behavior on opacity {
+                MotionNumber { prefs: panel.prefs; token: "elementMove"; base: 160; curveName: "expressiveFastEffects" }
+            }
             width:Math.max(0,parent.width-2*s.gutter)
             y:panel.headerHeight+Math.max(0,(list.height-height)/2)
             anchors.horizontalCenter:parent.horizontalCenter

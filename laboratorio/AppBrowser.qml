@@ -393,7 +393,7 @@ Item {
                 : row.hovered ? browser.hoverColor : "transparent")
             border.width: (row.activeFocus || row.visualFocus) && !row.active ? 2 : 0
             border.color: browser.accentOnPaper
-            Behavior on color { ColorAnimation { duration:browser.prefs.millis(110) } }
+            Behavior on color { MotionColor { prefs:browser.prefs; token:"elementMove"; base:110; curveName:"expressiveFastEffects" } }
         }
         contentItem: Item {
             readonly property real iconSide: Math.max(28, Math.round(38 * browser.k))
@@ -473,7 +473,7 @@ Item {
                 : key.hovered ? browser.hoverColor : browser.chipColor)
             border.width: key.active ? 0 : key.activeFocus || key.visualFocus ? 2 : 1
             border.color: key.activeFocus || key.visualFocus ? browser.accentOnPaper : browser.hairline
-            Behavior on color { ColorAnimation { duration:browser.prefs.millis(110) } }
+            Behavior on color { MotionColor { prefs:browser.prefs; token:"elementMove"; base:110; curveName:"expressiveFastEffects" } }
         }
         contentItem: Item {
             Face {
@@ -511,7 +511,7 @@ Item {
                 : tile.hovered ? browser.hoverColor : browser.chipColor)
             border.width: tile.active ? 0 : tile.activeFocus || tile.visualFocus ? 2 : 1
             border.color: tile.activeFocus || tile.visualFocus ? browser.accentOnPaper : browser.hairline
-            Behavior on color { ColorAnimation { duration:browser.prefs.millis(110) } }
+            Behavior on color { MotionColor { prefs:browser.prefs; token:"elementMove"; base:110; curveName:"expressiveFastEffects" } }
         }
         contentItem: Item {
             Face {
@@ -559,7 +559,7 @@ Item {
                 : tile.hovered ? browser.hoverColor : browser.chipColor)
             border.width: tile.active ? 0 : tile.activeFocus || tile.visualFocus ? 2 : 1
             border.color: tile.activeFocus || tile.visualFocus ? browser.accentOnPaper : browser.hairline
-            Behavior on color { ColorAnimation { duration:browser.prefs.millis(100) } }
+            Behavior on color { MotionColor { prefs:browser.prefs; token:"elementMove"; base:100; curveName:"expressiveFastEffects" } }
         }
         contentItem: Item {
             Face {
@@ -641,8 +641,15 @@ Item {
         anchors.centerIn: parent
         width: browser.panelW
         height: browser.panelH
-        scale: 1 - .034 * browser.tools.retreat
-        transform: Translate { y: 22 * browser.tools.retreat }
+        readonly property bool anchored: browser.tools.pointerOpen && browser.tools.triggerAnchor.valid
+        readonly property var triggerShift: browser.tools.triggerOffsetFor(x, y, width, height, 14)
+        transformOrigin: anchored ? browser.tools.originFor(x, y, width, height, Item.Center) : Item.Center
+        scale: 1 - (browser.tools.pointerOpen ? 0.032 : 0.022) * browser.tools.retreat
+        transform: Translate {
+            x: holder.anchored ? holder.triggerShift.x * browser.tools.retreat : 0
+            y: holder.anchored ? holder.triggerShift.y * browser.tools.retreat
+                : (browser.tools.pointerOpen ? 16 : 10) * browser.tools.retreat
+        }
 
         Rectangle {
             id: panel
@@ -689,7 +696,7 @@ Item {
                     border.width: 1
                     border.color: (browser.query.length
                         ? browser.accentOnPaper : browser.hairline)
-                    Behavior on border.color { ColorAnimation { duration:browser.prefs.millis(130) } }
+                    Behavior on border.color { MotionColor { prefs:browser.prefs; token:"elementMove"; base:130; curveName:"expressiveFastEffects" } }
 
                     Symbol {
                         x: Math.round(17 * browser.k)
@@ -804,7 +811,7 @@ Item {
                             color: personalize.fill
                             border.width: personalize.activeFocus || personalize.visualFocus ? 2 : 0
                             border.color: personalize.fore
-                            Behavior on color { ColorAnimation { duration:browser.prefs.millis(120) } }
+                            Behavior on color { MotionColor { prefs:browser.prefs; token:"elementMove"; base:120; curveName:"expressiveFastEffects" } }
                         }
                         contentItem: Item {
                             Row {
@@ -849,7 +856,7 @@ Item {
                             color: close.fill
                             border.width: close.activeFocus || close.visualFocus ? 2 : 0
                             border.color: browser.accentOnPaper
-                            Behavior on color { ColorAnimation { duration:browser.prefs.millis(120) } }
+                            Behavior on color { MotionColor { prefs:browser.prefs; token:"elementMove"; base:120; curveName:"expressiveFastEffects" } }
                         }
                         contentItem: Item {
                             Symbol {

@@ -128,7 +128,7 @@ test("compositor settings wires pickingApp, return focus and layered Esc", () =>
     assert.match(flat(src), /function recordFor\(f: var\): void \{ if \(!ready \|\| !f \|\| !record\.parent\) return captureReturnFocus\(\)/)
     assert.match(flat(src), /function openCustomShortcutDialog\(existingItem: var\): void \{ if \(!ready \|\| !hyprland \|\| !customDialog\.parent\) return captureReturnFocus\(\)/)
     assert.match(flat(src), /onClosed: \{ panel\.colorField=null; panel\.restoreReturnFocus\(\) \}/)
-    assert.match(flat(src), /onClosed: \{ panel\.shortcut = null; panel\.pendingMeta = ""; panel\.heldKeys = \[\]; panel\.restoreReturnFocus\(\) \}/)
+    assert.match(flat(src), /onClosed: \{ freshOpen = true; panel\.shortcut = null; panel\.pendingMeta = ""; panel\.heldKeys = \[\]; panel\.restoreReturnFocus\(\) \}/)
     assert.match(flat(src), /onSaved: item => panel\.saveCustomShortcut\(item\) onClosed: panel\.restoreReturnFocus\(\)/)
     assert.match(flat(src), /studioDefaultApps\.closePicker\(\) pickingApp = false/)
     assert.match(src, /onAccepted:result=>\{if\(panel\.colorField\) panel\.change\(panel\.colorField\.id,String\(result\)\.slice\(-7\)\.toLowerCase\(\),true\)\}/)

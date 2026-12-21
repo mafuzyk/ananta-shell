@@ -290,3 +290,129 @@ test("ThemeLab nine-scheme selector wraps in two rows inside the 540x233 plate",
         }
     }
 })
+
+test("reduced and retargetMs respond to motion preference and remaining distance", () => {
+    assert.equal(motion.reduced(undefined), false)
+    assert.equal(motion.reduced({}), false)
+    assert.equal(motion.reduced({motion: true}), false)
+    assert.equal(motion.reduced({motion: false}), true)
+    assert.equal(motion.reduced({motion: 0}), true)
+    assert.equal(motion.reduced({motion: -1}), true)
+
+    assert.equal(motion.retargetMs(300, 0, 1, {}), 300)
+    assert.equal(motion.retargetMs(300, .4, 1, {}), 180)
+    assert.equal(motion.retargetMs(300, .95, 1, {}), 54)
+    assert.equal(motion.retargetMs(300, 1, 0, {}), 300)
+    assert.equal(motion.retargetMs(300, 0, 1, {animationSpeed: 200}), 150)
+    assert.equal(motion.retargetMs(300, 0, 1, {motion: false}), 0)
+    assert.equal(motion.retargetMs(300, 0, 1, {motion: 0}), 0)
+    for (const args of [
+        [0, 0, 1, {}], [-5, 0, 1, {}], [NaN, 0, 1, {}], [Infinity, 0, 1, {}],
+        [300, NaN, 1, {}], [300, 0, undefined, {}], [300, 0, Infinity, {}],
+        [undefined, 0, 1, {}], [null, 0, 1, {}], [true, 0, 1, {}],
+        [300, null, 1, {}], [300, 0, "", {}],
+    ]) {
+        assert.equal(motion.retargetMs(...args), 0, JSON.stringify(args))
+    }
+})
+
+test("triggerVector computes clamped travel toward the trigger and origin quadrants", () => {
+    const panel = {x: 0, y: 0, width: 100, height: 100}
+    const at = (x, y, width = 10, height = 10, maxTravel = 10) =>
+        motion.triggerVector({valid: true, x, y, width, height}, panel, "top", maxTravel)
+    const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`)
+
+    for (const bad of [
+        [null, panel], [{valid: false, x: 0, y: 0}, panel], [{valid: true, x: NaN, y: 0}, panel],
+        [{valid: true, x: 0, y: 0}, null], [{valid: true, x: 0, y: 0}, {x: 0, y: 0, width: 0, height: 10}],
+        [{valid: true, x: 0, y: 0}, {x: 0, y: 0, width: 10, height: 0}],
+    ]) {
+        assert.deepEqual(plain(motion.triggerVector(bad[0], bad[1], "top", 10)), {x: 0, y: 0, origin: ""})
+    }
+
+    const topLeft = at(0, 0, 0, 0)
+    assert.equal(topLeft.origin, "TopLeft")
+    close(topLeft.x, -Math.sqrt(50))
+    close(topLeft.y, -Math.sqrt(50))
+    close(Math.hypot(topLeft.x, topLeft.y), 10)
+
+    const top = at(45, 0, 10, 0)
+    assert.equal(top.origin, "Top")
+    close(top.x, 0)
+    close(top.y, -10)
+
+    const topRight = at(90, 0, 10, 0)
+    assert.equal(topRight.origin, "TopRight")
+    assert.ok(topRight.x > 0 && topRight.y < 0)
+    close(Math.hypot(topRight.x, topRight.y), 10)
+
+    const left = at(0, 45, 0, 10)
+    assert.equal(left.origin, "Left")
+    close(left.x, -10)
+    close(left.y, 0)
+
+    const right = at(90, 45, 10, 10)
+    assert.equal(right.origin, "Right")
+    close(right.x, 10)
+    close(right.y, 0)
+
+    const bottomLeft = at(0, 90, 10, 10)
+    assert.equal(bottomLeft.origin, "BottomLeft")
+    assert.ok(bottomLeft.x < 0 && bottomLeft.y > 0)
+    close(Math.hypot(bottomLeft.x, bottomLeft.y), 10)
+
+    const bottom = at(45, 90, 10, 10)
+    assert.equal(bottom.origin, "Bottom")
+    close(bottom.x, 0)
+    close(bottom.y, 10)
+
+    const bottomRight = at(90, 90, 10, 10)
+    assert.equal(bottomRight.origin, "BottomRight")
+    assert.ok(bottomRight.x > 0 && bottomRight.y > 0)
+    close(Math.hypot(bottomRight.x, bottomRight.y), 10)
+
+    const center = at(45, 45, 10, 10)
+    assert.deepEqual({x: center.x, y: center.y, origin: center.origin}, {x: 0, y: 0, origin: "Center"})
+
+    const near = motion.triggerVector({valid: true, x: 0, y: 0, width: 0, height: 0}, panel, "", undefined)
+    close(Math.hypot(near.x, near.y), 18)
+})
+
+test("compositorPreset exposes Hyprland and future compositor motion metadata", () => {
+    const names = ["custom", "ananta", "snappy", "gentle", "reduced"]
+    const leaves = ["windowsIn", "windowsOut", "windowsMove", "workspaces", "specialWorkspace",
+        "layersIn", "layersOut", "fadeIn", "fadeOut"]
+    const allowedCurves = new Set(["expressiveDefaultSpatial", "emphasizedDecel", "emphasizedAccel",
+        "expressiveEffects", "smoothSidebar"])
+    assert.deepEqual(Object.keys(plain(motion.COMPOSITOR_PRESETS)), names)
+    for (const name of names) {
+        const preset = motion.compositorPreset(name)
+        assert.ok(preset, name)
+        assert.deepEqual(plain(preset), plain(motion.COMPOSITOR_PRESETS[name]), name)
+        for (const leaf of leaves) {
+            const spec = preset.animations[leaf]
+            assert.ok(spec && typeof spec === "object", `${name} ${leaf}`)
+            assert.equal(preset[leaf], spec, `${name} ${leaf} alias`)
+            assert.ok(allowedCurves.has(spec.curve), `${name} ${leaf} curve`)
+            assert.ok(motion.curve(spec.curve), `${name} ${leaf} CURVES`)
+        }
+    }
+    assert.deepEqual(plain(motion.compositorPreset("ananta").spring), {stiffness: 340, damping: 32, mass: 1.0})
+    assert.deepEqual(plain(motion.compositorPreset("snappy").springs), {stiffness: 440, damping: 38, mass: 1.0})
+    assert.deepEqual(plain(motion.compositorPreset("gentle").spring), {stiffness: 260, damping: 28, mass: 1.0})
+    assert.equal(motion.compositorPreset("custom").spring, null)
+    assert.equal(motion.compositorPreset("reduced").spring, null)
+
+    const reduced = motion.compositorPreset("reduced")
+    for (const leaf of leaves) {
+        const spec = reduced.animations[leaf]
+        assert.ok(!["popin", "slide"].includes(spec.mode), `${leaf} must not move spatially`)
+        assert.ok(spec.duration <= 150, `${leaf} fast fade`)
+    }
+    assert.equal(reduced.animations.windowsMove.enabled, false)
+    assert.equal(reduced.animations.windowsMove.mode, "fade")
+    assert.equal(reduced.animations.windowsMove.duration, 0)
+    for (const bad of ["missing", "toString", "constructor", "__proto__", "", null, undefined, 12]) {
+        assert.equal(motion.compositorPreset(bad), null, String(bad))
+    }
+})

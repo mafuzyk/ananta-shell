@@ -126,6 +126,15 @@ FocusScope {
     property int selected: -1
     property string pending: ""
     property bool hidden: false
+    property real reveal: (prefs?.motion === false) ? 1 : 0
+    Behavior on reveal {
+        MotionNumber {
+            prefs: root.prefs
+            token: "elementMove"
+            base: 185
+            curveName: "emphasizedDecel"
+        }
+    }
 
     focus: true
     activeFocusOnTab: false
@@ -221,7 +230,7 @@ FocusScope {
         const cut = root.path.lastIndexOf("/")
         root.openFolder(cut <= 0 ? "/" : root.path.slice(0, cut))
     }
-    function reveal(target: string): void {
+    function revealPath(target: string): void {
         const clean = root.normalize(target)
         const cut = clean.lastIndexOf("/")
         if (cut < 0) return
@@ -332,6 +341,7 @@ FocusScope {
     onSelectedChanged: if (root.selected >= 0) Qt.callLater(root.ensureVisible)
     Component.onCompleted: {
         root.scheduleRefresh()
+        root.reveal = 1
         if (root.visible) Qt.callLater(root.takeFocus)
     }
 
@@ -423,7 +433,7 @@ FocusScope {
         opacity: enabled ? 1 : .42
         Accessible.name: act.hint
         scale: act.down && root.theme.animate ? .965 : 1
-        Behavior on scale { NumberAnimation { duration: root.theme.animate ? 105 : 0; easing.type: Easing.OutCubic } }
+        Behavior on scale { MotionNumber { prefs: root.prefs; token: "elementMove"; base: 105; curveName: "expressiveFastEffects" } }
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         background: Rectangle {
             radius: root.controlRadius
@@ -478,6 +488,9 @@ FocusScope {
         color: root.styled?visual.bg:root.theme.panelColor
         border.width: 1
         border.color: root.edge
+        opacity: root.reveal
+        scale: 0.97 + 0.03 * root.reveal
+        transform: Translate { y: 10 * (1 - root.reveal) }
         clip: true
         MouseArea {
             anchors.fill: parent
@@ -698,7 +711,7 @@ FocusScope {
                                 }
                             }
                             onClicked: {
-                                if (railRow.modelData.recent) root.reveal(railRow.modelData.path)
+                                if (railRow.modelData.recent) root.revealPath(railRow.modelData.path)
                                 else root.openFolder(railRow.modelData.path)
                             }
                         }

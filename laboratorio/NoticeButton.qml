@@ -22,6 +22,10 @@ Controls.AbstractButton {
     property int iconSize:18
     readonly property var s:paletteStyle
     opacity: enabled ? 1 : 0.48
+    scale: button.down && button.enabled ? 0.96 : 1
+    Behavior on scale {
+        MotionNumber { prefs: button.s.prefs; token: "elementMove"; base: 105; curveName: "expressiveFastEffects" }
+    }
     implicitWidth: caption ? messageLabel.implicitWidth + (glyph?iconSize+6:0) + (s.kde?18:24) : height
     implicitHeight: s.mac ? 28 : 31
     hoverEnabled:true

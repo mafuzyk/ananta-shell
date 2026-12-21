@@ -47,6 +47,7 @@ Item {
     property var overlay:null
     property string dialog:""
     property real entry:0
+    property int navDirection:1
 
     SettingsStyle { id:visual;theme:view.theme }
     function external():void {
@@ -57,11 +58,24 @@ Item {
         forwardStack=[]
         body.resetScroll()
     }
-    function change(dest:string,field:string):void {
+    function change(dest:string,field:string,directionOverride):void {
         dialog=""
+        const fromCurrent=current
         const hypr=dest==="hyprland" || dest.startsWith("hypr/")
         if ((!hasJay && Catalog.compositorOnly(dest)) || (hypr && !hyprGroups)) dest="session"
         const group=hasJay && jay.groups.find(g=>g.id===dest)
+        let targetNav=dest
+        if (hypr && hyprGroups) {
+            const groupId=dest==="hyprland" ? (nativeEditor.group.id || "windows") : dest.slice(5)
+            targetNav="hypr/"+groupId
+        }
+        if (directionOverride === -1 || directionOverride === 1) navDirection=directionOverride
+        else {
+            const fromIdx=navigation.findIndex(item=>item.id===fromCurrent)
+            const toIdx=navigation.findIndex(item=>item.id===targetNav)
+            if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) navDirection=toIdx < fromIdx ? -1 : 1
+            else if (toIdx >= 0) navDirection=1
+        }
         if (hypr && hyprGroups) {
             if (dest!=="hyprland") nativeEditor.selectGroup(dest.slice(5))
             if (field && nativeEditor.group.id==="shortcuts") nativeEditor.keyGroup="Todos"
@@ -107,7 +121,8 @@ Item {
             forwardStack=stack.slice(0,-1)
             backStack=backStack.concat(current)
         }
-        change(dest,"")
+        navDirection = reverse ? -1 : 1
+        change(dest,"",navDirection)
     }
     function applyCompositor():void {
         if (nativeEditor?.ready && nativeEditor.validKeys(nativeEditor.values)) nativeEditor.request("save")
@@ -142,10 +157,18 @@ Item {
     }
 
     Component.onCompleted: {
-        if(prefs.motion) show.restart()
-        else entry=1
+        if (prefs.motion) entry=1
+        else {
+            entryBehavior.enabled=false
+            entry=1
+            entryBehavior.enabled=true
+        }
     }
-    MotionNumber {id:show;target:view;property:"entry";from:0;to:1;prefs:view.prefs;token:"elementMoveEnter"}
+    Behavior on entry {
+        id: entryBehavior
+        MotionNumber { prefs:view.prefs; token:"elementMove"; base:200; curveName:"emphasizedDecel" }
+    }
+    readonly property real present: view.host.desktopMode ? (view.host.settingsPresence ?? view.entry) : view.entry
     MouseArea {anchors.fill:parent;onClicked:view.finishOverlay()}
     Item {
         id:box
@@ -154,8 +177,9 @@ Item {
         width:view.maximized?view.workWidth:Math.min(naturalWidth,view.workWidth)
         height:view.maximized?view.workHeight:Math.min(naturalHeight,view.workHeight)
         x:move.frameX
-        y:move.frameY+(1-view.entry)*11
-        scale:view.k;transformOrigin:Item.TopLeft;opacity:view.entry
+        y:move.frameY
+        scale:view.k*(0.975+0.025*view.present);transformOrigin:Item.TopLeft;opacity:view.present
+        transform: Translate { y: 12 * (1 - view.present) }
         MouseArea {anchors.fill:parent}
         RectangularShadow {
             anchors.fill:parent;radius:visual.radius

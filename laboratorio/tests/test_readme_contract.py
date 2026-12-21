@@ -146,6 +146,32 @@ class ReadmeContract(unittest.TestCase):
         self.assertIn("### 4. Detalhes dos temas", self.pt)
         self.assertIn("### 4. Theme details", self.en)
 
+    def test_phase5_motion_is_complete(self):
+        pt_prefixes = (
+            "- [x] Abrir cada painel a partir do botão que o acionou",
+            "- [x] Animar abertura e fechamento das janelas",
+            "- [x] Animar as mudanças nas notificações e na dock",
+            "  - [x] **Hyprland:** presets de curvas e molas",
+        )
+        en_prefixes = (
+            "- [x] Open panels from their triggers",
+            "- [x] Animate opening and closing of shell windows",
+            "- [x] Animate notification and dock changes",
+            "  - [x] **Hyprland:** curve and spring presets",
+        )
+        for prefix in pt_prefixes:
+            bullet = next((line for line in self.pt.splitlines() if line.startswith(prefix)), None)
+            self.assertIsNotNone(bullet, prefix)
+            self.assertTrue(bullet.endswith("*(concluído em `main`)*"), bullet)
+        for prefix in en_prefixes:
+            bullet = next((line for line in self.en.splitlines() if line.startswith(prefix)), None)
+            self.assertIsNotNone(bullet, prefix)
+            self.assertTrue(bullet.endswith("*(completed on `main`)*"), bullet)
+        self.assertIn("- [ ] **Perfil de movimento unificado entre compositores", self.pt)
+        self.assertIn("- [ ] **Unified cross-compositor motion profile", self.en)
+        self.assertIn("  - [ ] **Niri, MangoWC e labwc:**", self.pt)
+        self.assertIn("  - [ ] **Niri, MangoWC and labwc:**", self.en)
+
 
 if __name__ == "__main__":
     unittest.main()

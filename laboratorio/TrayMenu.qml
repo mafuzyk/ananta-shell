@@ -47,8 +47,9 @@ Item {
         target: root
         property: "reveal"
         prefs: root.host?.profile
-        token: "elementMoveFast"
+        token: "elementMove"
         base: 135
+        curveName: "expressiveFastEffects"
         from: 0
         to: 1
     }
@@ -340,6 +341,10 @@ Item {
                              root.edge === "left" ? Item.Left : Item.Right
             scale: 0.98 + 0.02 * root.reveal
             opacity: root.reveal
+            transform: Translate {
+                x: root.edge === "left" ? -6 * (1 - root.reveal) : root.edge === "right" ? 6 * (1 - root.reveal) : 0
+                y: root.edge === "top" ? -6 * (1 - root.reveal) : root.edge === "bottom" ? 6 * (1 - root.reveal) : 0
+            }
             radius: root.outerRadius
             color: root.panel
             border.width: 1
@@ -374,7 +379,8 @@ Item {
                         color: backArea.pressed ? Qt.alpha(root.accent, 0.26) :
                             backArea.containsMouse ? Qt.alpha(root.ink, 0.075) : "transparent"
                         Behavior on color {
-                            ColorAnimation { duration: root.animated ? Motion.ms(90, root.host?.profile) : 0; easing.type: Easing.OutCubic }
+                            enabled: root.animated
+                            MotionColor { prefs: root.host?.profile; token: "elementMove"; base: 90; curveName: "expressiveFastEffects" }
                         }
                     }
                     Row {
@@ -564,7 +570,8 @@ Item {
                             border.width: row.activeRow && root.keyboardMode ? 2 : 0
                             border.color: root.accent
                             Behavior on color {
-                                ColorAnimation { duration: root.animated ? Motion.ms(90, root.host?.profile) : 0; easing.type: Easing.OutCubic }
+                                enabled: root.animated
+                                MotionColor { prefs: root.host?.profile; token: "elementMove"; base: 90; curveName: "expressiveFastEffects" }
                             }
                         }
                         contentItem: Item {

@@ -13,25 +13,6 @@ Item {
     readonly property var items: tools.sequence
     readonly property var target: items[tools.current] || null
     readonly property bool entered: tools.page==="windows" && tools.presence>=.995
-    readonly property bool motion:tools.prefs.motion
-    property bool shown:false
-    property real enterScale:shown || !motion ? 1 : .92
-    Behavior on enterScale { enabled: switcher.shown; MotionNumber { prefs: switcher.tools.prefs; token: "elementMoveEnter" } }
-    Component.onCompleted: {
-        if (tools.page==="windows" && motion) Qt.callLater(function(){ if (switcher.tools.page==="windows") switcher.shown=true })
-        else shown = tools.page==="windows" || !motion
-    }
-    Connections {
-        target: switcher.tools
-        function onPageChanged() {
-            if (switcher.tools.page==="windows" && switcher.motion) {
-                switcher.shown=false
-                Qt.callLater(function(){ if (switcher.tools.page==="windows") switcher.shown=true })
-            } else {
-                switcher.shown = switcher.tools.page==="windows" || !switcher.motion
-            }
-        }
-    }
     readonly property bool compact: tools.prefs.titleOnly
     readonly property int previewExtra: tools.previewMode ? Math.max(0,Math.min(64,Math.round(height*.22)-82)) : 0
     readonly property int cardWidth: tools.previewMode ? 205 : 155
@@ -79,10 +60,9 @@ Item {
         width: Math.max(385, Math.min(switcher.columns,switcher.items.length)*switcher.cell + 26)
         height: switcher.items.length > 0 ? (switcher.compact ? 135 : 222+switcher.previewExtra) : 97
         visible: switcher.tools.page==="windows" || switcher.tools.presented==="windows"
-        opacity: switcher.shown || !switcher.motion ? 1 : 0
-        Behavior on opacity { MotionNumber { prefs: switcher.tools.prefs; token: "elementMoveFast" } }
-        scale: switcher.scaleFactor*switcher.enterScale*(1-.036*switcher.tools.retreat)
-        transform: Translate { y: 9*switcher.tools.retreat }
+        opacity: switcher.tools.presence
+        scale: switcher.scaleFactor * (1 - 0.025 * switcher.tools.retreat)
+        transform: Translate { y: 8 * switcher.tools.retreat }
         radius: 36
         color: Qt.alpha(switcher.plate,.978)
         border.width: 1
@@ -160,8 +140,8 @@ Item {
                         width: 69; height: 69
                         y: (card.selected?17:21) + switcher.previewExtra/2
                         scale:card.selected?1.06:1
-                        Behavior on y { MotionNumber { prefs:switcher.tools.prefs; token:"elementMoveFast" } }
-                        Behavior on scale { MotionNumber { prefs:switcher.tools.prefs; token:"elementMoveFast" } }
+                        Behavior on y { MotionNumber { prefs:switcher.tools.prefs; token:"elementMove"; base:150; curveName:"expressiveFastEffects" } }
+                        Behavior on scale { MotionNumber { prefs:switcher.tools.prefs; token:"elementMove"; base:150; curveName:"expressiveFastEffects" } }
                         Image {
                             id: app
                             anchors.fill: parent; anchors.margins: 2

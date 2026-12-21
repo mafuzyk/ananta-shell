@@ -32,6 +32,9 @@ Item {
     property real pressY: 0
     property real wheelAccum: 0
     readonly property real diameter: Math.min(width-24,height-137,515*prefs.size/100)
+    readonly property bool pointerAnchored: tools.pointerOpen && tools.triggerAnchor.valid
+    readonly property real edgeX: prefs.vertical ? (prefs.barEdge === "left" ? -12 : 12) : 0
+    readonly property real edgeY: prefs.vertical ? 0 : (prefs.barEdge === "bottom" ? 12 : -12)
     readonly property var matches:!visible?[]:query.trim()?tools.finder.search(query):prefs.apps
     readonly property var choices: {
         if (!browsing) return prefs.menu
@@ -154,7 +157,13 @@ Item {
             : (selected < 0 ? I18n.t("Todos os apps") : (current?.id === "apps" ? I18n.t("Ver todos") : I18n.t("Selecionar")))
         retreat: launcher.tools.retreat
         pointerMotion: launcher.pointer
-        scale: 1 - .038 * retreat
+        readonly property var triggerShift: launcher.tools.triggerOffsetFor(x, y, width, height, 14)
+        transformOrigin: launcher.pointerAnchored ? launcher.tools.originFor(x, y, width, height, Item.Center) : Item.Center
+        scale: 1 - .022 * launcher.tools.retreat
+        transform: Translate {
+            x: launcher.pointerAnchored ? petals.triggerShift.x * launcher.tools.retreat : launcher.edgeX * launcher.tools.retreat
+            y: launcher.pointerAnchored ? petals.triggerShift.y * launcher.tools.retreat : launcher.edgeY * launcher.tools.retreat
+        }
     }
     MouseArea {
         id: track
@@ -202,6 +211,13 @@ Item {
         radius: launcher.theme.curve
         border.width: 1; border.color: Qt.alpha(launcher.accentOnPaper,.4)
         color: launcher.paper
+        readonly property var triggerShift: launcher.tools.triggerOffsetFor(x, y, width, height, 14)
+        transformOrigin: launcher.pointerAnchored ? launcher.tools.originFor(x, y, width, height, Item.Center) : Item.Center
+        scale: 1 - .022 * launcher.tools.retreat
+        transform: Translate {
+            x: launcher.pointerAnchored ? results.triggerShift.x * launcher.tools.retreat : launcher.edgeX * launcher.tools.retreat
+            y: launcher.pointerAnchored ? results.triggerShift.y * launcher.tools.retreat : launcher.edgeY * launcher.tools.retreat
+        }
         MouseArea { anchors.fill: parent }
         Text {
             x: 25; y: 21; font.family: launcher.theme.symbolFamily; font.features: ({"liga":1})

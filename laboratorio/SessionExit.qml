@@ -73,7 +73,7 @@ Item {
             color: choice.selected ? panel.theme.accent : Qt.alpha(panel.theme.ink, choice.hovered ? .18 : .09)
             border.color: panel.theme.accent
             border.width: choice.hovered ? 1 : 0
-            Behavior on color { ColorAnimation { duration: panel.tools.prefs.millis(100) } }
+            Behavior on color { MotionColor { prefs: panel.tools.prefs; token: "elementMove"; base: 100; curveName: "expressiveFastEffects" } }
         }
         contentItem: Text {
             horizontalAlignment: Text.AlignHCenter
@@ -95,6 +95,7 @@ Item {
         border.width: 1
         border.color: Qt.alpha(panel.theme.accent, .28)
         scale: 1 - .04 * panel.tools.retreat
+        transform: Translate { y: 10 * panel.tools.retreat }
         MouseArea { anchors.fill: parent }
         Column {
             id: content

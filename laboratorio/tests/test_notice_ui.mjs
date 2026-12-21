@@ -187,3 +187,85 @@ test("NoticeButton hover follows highlight luminance instead of a fixed lighten"
     assert.ok(looks.luminance(evaluate(darkHighlight)) > looks.luminance(darkHighlight))
     assert.ok(looks.luminance(evaluate(lightHighlight)) < looks.luminance(lightHighlight))
 })
+
+test("NoticePanel keeps a keyed stream model with animated add/remove/move transitions", () => {
+    assert.match(panel, /ListModel\s*\{\s*id:streamModel\s*\}/)
+    assert.match(panel, /readonly property var streamById:/)
+    assert.match(panel, /function reconcileStream\(\):void/)
+    assert.match(panel, /onStreamChanged:\s*\{\s*reconcileStream\(\)/)
+    assert.match(panel, /Component\.onCompleted:\s*\{\s*reconcileStream\(\)/)
+    assert.match(panel, /model:streamModel/)
+    assert.doesNotMatch(panel, /streamModel\.clear\s*\(/)
+    assert.match(panel, /streamModel\.remove\(i,1\)/)
+    assert.match(panel, /streamModel\.move\(found,i,1\)/)
+    assert.match(panel, /streamModel\.insert\(i,want\)/)
+    assert.match(panel, /streamModel\.setProperty\(i,"grouped",want\.grouped\)/)
+    assert.match(panel, /streamModel\.setProperty\(i,"count",want\.count\)/)
+    assert.match(panel, /required property string noticeId/)
+    assert.match(panel, /required property bool grouped/)
+    assert.match(panel, /required property int count/)
+    assert.match(panel, /readonly property var noticeData:panel\.streamById\[noticeId\] \|\| null/)
+    assert.match(panel, /property var frozenData:null/)
+    assert.match(panel, /onNoticeDataChanged:if \(noticeData\) frozenData=noticeData/)
+
+    for (const name of ["add", "remove", "displaced", "move"]) {
+        assert.match(panel, new RegExp(name + ":\\s*Transition\\s*\\{\\s*enabled:\\s*panel\\.prefs\\.motion"))
+    }
+    assert.match(panel, /property: "opacity"; from: 0; to: 1; prefs: panel\.prefs; token: "elementMove"; base: 200; curveName: "emphasizedDecel"/)
+    assert.match(panel, /property: "scale"; from: 0\.97; to: 1; prefs: panel\.prefs; token: "elementMove"; base: 200; curveName: "emphasizedDecel"/)
+    assert.match(panel, /property: "opacity"; to: 0; prefs: panel\.prefs; token: "elementMove"; base: 150; curveName: "emphasizedAccel"/)
+    assert.match(panel, /property: "x"; from: 0; to: panel\.atLeft \? -22 : 22; prefs: panel\.prefs; token: "elementMove"; base: 150; curveName: "emphasizedAccel"/)
+    assert.equal((panel.match(/MotionNumber \{ properties: "x,y"; prefs: panel\.prefs; token: "elementMove"; base: 200; curveName: "standardDecel" \}/g) || []).length, 2)
+})
+
+test("NoticePanel smooths board resize, empty-state cross-fade and origin-aware retreat", () => {
+    assert.match(panel, /Behavior on height \{\s*enabled: panel\.prefs\.motion && panel\.tools\.page === "notices" && panel\.tools\.presence >= 0\.99\s*MotionNumber \{ prefs: panel\.prefs; token: "elementMove"; base: 180; curveName: "standardDecel" \}/)
+    assert.match(panel, /opacity:panel\.empty \? 1 : 0\s*visible:opacity>0\.001\s*Behavior on opacity \{\s*MotionNumber \{ prefs: panel\.prefs; token: "elementMove"; base: 160; curveName: "expressiveFastEffects" \}/)
+    assert.match(panel, /panel\.tools\.originFor\(board\.x, board\.y, board\.width, board\.height, fallbackOrigin\)/)
+    assert.match(panel, /panel\.tools\.triggerOffsetFor\(board\.x, board\.y, board\.width, board\.height, 14\)/)
+    const body = panel.split('readonly property var triggerVector: {')[1].split('\n        }')[0]
+    const offset = new Function('panel', 'board', body)
+    for (const retreat of [1, 0.5, 0.001, 0]) {
+        const tools = {retreat, triggerOffsetFor: () => ({x: 30, y: 40})}
+        const {x, y} = offset({tools}, {})
+        assert.ok(Math.abs(Math.hypot(x, y) - 14 * retreat) < 1e-6)
+    }
+    assert.match(panel, /\(panel\.atBottom \? 8 : -8\) \* panel\.tools\.retreat/)
+    assert.match(panel, /if \(length > 14\) \{x = x \* 14 \/ length;y = y \* 14 \/ length\}/)
+    assert.match(panel, /transformOrigin:\s*resolvedOrigin === undefined \|\| resolvedOrigin === null \? fallbackOrigin : resolvedOrigin/)
+})
+
+test("NoticeBanner reveals and exits interruptibly with a non-blocking exit mask", () => {
+    assert.match(banner, /property var displayedMessage: null/)
+    assert.match(banner, /readonly property var shownMessage: message \|\| displayedMessage/)
+    assert.match(banner, /readonly property bool activeOverlay: !!message \|\| \(!!displayedMessage && reveal > 0\.001\)/)
+    assert.match(banner, /property bool showing: false/)
+    assert.match(banner, /property real reveal: showing \? 1 : 0/)
+    assert.match(banner, /Behavior on reveal \{\s*MotionNumber \{\s*prefs: toast\.host\.profile\s*token: "elementMove"\s*base: toast\.showing \? 230 : 150\s*curveName: toast\.showing \? "emphasizedDecel" : "emphasizedAccel"/)
+    assert.match(banner, /if \(!showing\) Qt\.callLater\(\(\) => \{ if \(toast\.message\) toast\.showing = true \}\)/)
+    assert.match(banner, /showing = false\s*feed\.hold\(false\)\s*if \(!toast\.host\.profile\.motion\) displayedMessage = null/)
+    assert.match(banner, /onRevealChanged:\s*\{\s*if \(!message && reveal <= 0\.001\) displayedMessage = null/)
+    assert.match(banner, /Item \{ id: emptyMask; width: 0; height: 0; visible: false \}/)
+    assert.match(banner, /readonly property Item target: message \? cardBox : emptyMask/)
+    assert.match(banner, /visible: activeOverlay/)
+    assert.match(banner, /message: toast\.shownMessage/)
+    assert.match(banner, /visible:toast\.setup\.noticeProgress!==false && !!toast\.shownMessage/)
+    assert.match(banner, /opacity: toast\.reveal/)
+    assert.match(banner, /scale: 0\.97 \+ 0\.03 \* toast\.reveal/)
+    assert.match(banner, /x: !toast\.host\.profile\.motion \|\| toast\.centered \? 0 : \(toast\.atLeft \? -18 : 18\) \* \(1 - toast\.reveal\)/)
+    assert.match(banner, /y: !toast\.host\.profile\.motion \|\| !toast\.centered \? 0 : \(toast\.atBottom \? 18 : -18\) \* \(1 - toast\.reveal\)/)
+    assert.match(banner, /visual\.materialDark/)
+})
+
+test("NoticeCard and NoticeButton use crisp, interruptible motion", () => {
+    assert.match(card, /Behavior on implicitHeight \{\s*MotionNumber \{ prefs: card\.s\.prefs; token: "elementMove"; base: 190; curveName: "standardDecel" \}/)
+    assert.match(card, /Behavior on color \{\s*MotionColor \{ prefs: card\.s\.prefs; token: "elementMove"; base: 100; curveName: "expressiveFastEffects" \}/)
+    assert.match(button, /scale: button\.down && button\.enabled \? 0\.96 : 1/)
+    assert.match(button, /Behavior on scale \{\s*MotionNumber \{ prefs: button\.s\.prefs; token: "elementMove"; base: 105; curveName: "expressiveFastEffects" \}/)
+    for (const [source, label] of [[panel, "NoticePanel.qml"], [banner, "NoticeBanner.qml"],
+        [card, "NoticeCard.qml"], [button, "NoticeButton.qml"]]) {
+        assert.doesNotMatch(source, /#ffb4a[ab]|#ffc9c2/i, label)
+        assert.doesNotMatch(source, /\bproperty color on[A-Z]/, label)
+        assert.doesNotMatch(source, /Easing\.OutCubic/, label)
+    }
+})

@@ -33,7 +33,7 @@ Item {
     readonly property var style: skin.ui
     readonly property color ink: style.ink
     readonly property color accent: style.accent
-    readonly property color onAccent: style.accentText
+    readonly property color accentInk: style.accentText
     readonly property color secondary: Qt.alpha(ink, .74)
     readonly property color tile: Qt.alpha(ink, .079)
     readonly property color plate: Qt.alpha(style.panelColor, .985)
@@ -242,7 +242,7 @@ Item {
         property bool filled: false
         property bool flat: false
         property bool chosen: false
-        property color tint: filled ? ui.onAccent : ui.ink
+        property color tint: filled ? ui.accentInk : ui.ink
         // Mouse toggles should leave Enter bound to the default action.
         // Keyboard users can still Tab to and activate each control.
         focusPolicy: Qt.TabFocus
@@ -252,7 +252,7 @@ Item {
         implicitWidth: text ? pair.implicitWidth + 28 : 40
         opacity: enabled ? 1 : .47
         scale: down && ui.tools.prefs.motion ? .96 : 1
-        Behavior on scale { NumberAnimation { duration: ui.tools.prefs.millis(90) } }
+        Behavior on scale { MotionNumber { prefs: ui.tools.prefs; token: "elementMove"; base: 90; curveName: "expressiveFastEffects" } }
         Controls.ToolTip.visible: (hovered || visualFocus) && !pressed && !!hint && (!text || hint !== text)
         Controls.ToolTip.delay: 410
         Controls.ToolTip.text: hint
@@ -364,9 +364,17 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         y: ui.screenMode ? Math.max(0, (ui.height - height*ui.fit-32)/2 + Math.min(ui.height*.24, (ui.height-height*ui.fit)/2-4)) :
             (ui.height - height*ui.fit)/2
-        transformOrigin: Item.Top
+        readonly property bool anchored: ui.tools.pointerOpen && ui.tools.triggerAnchor.valid
+        readonly property var triggerShift: ui.tools.triggerOffsetFor(x, y, width, height, 14)
+        transformOrigin: panel.anchored ? ui.tools.originFor(x, y, width, height, Item.Top) : Item.Top
         scale: ui.fit * (1 - ui.tools.retreat * .034)
-        Behavior on height { NumberAnimation { duration: ui.tools.prefs.millis(180); easing.type: Easing.OutCubic } }
+        transform: Translate {
+            x: panel.anchored ? panel.triggerShift.x * ui.tools.retreat :
+                (ui.tools.prefs.vertical ? (ui.tools.prefs.barEdge === "left" ? -12 : 12) * ui.tools.retreat : 0)
+            y: panel.anchored ? panel.triggerShift.y * ui.tools.retreat :
+                (ui.tools.prefs.vertical ? 0 : (ui.tools.prefs.barEdge === "bottom" ? 12 : -12) * ui.tools.retreat)
+        }
+        Behavior on height { MotionNumber { prefs: ui.tools.prefs; token: "elementMove"; base: 180; curveName: "standardDecel" } }
         MouseArea { anchors.fill: parent }
         RowLayout {
             id: head
@@ -519,7 +527,7 @@ Item {
                     Rectangle {
                         x: 12; y: 8; rotation: 19
                         width: 75; height: 73; radius: 20; color: ui.accent
-                        Icon { anchors.centerIn: parent; color: ui.onAccent; text: "content_paste"; font.pixelSize: 40 }
+                        Icon { anchors.centerIn: parent; color: ui.accentInk; text: "content_paste"; font.pixelSize: 40 }
                     }
                 }
                 Label {
@@ -574,7 +582,7 @@ Item {
                         selectByMouse: true
                         placeholderText: ui.history.paused || ui.history.excluded ? I18n.t("Histórico pausado") : I18n.t("Buscar no histórico")
                         placeholderTextColor: ui.secondary
-                        selectionColor: ui.accent; selectedTextColor: ui.onAccent
+                        selectionColor: ui.accent; selectedTextColor: ui.accentInk
                         Accessible.name: placeholderText
                         background: null
                         onTextChanged: ui.current = 0

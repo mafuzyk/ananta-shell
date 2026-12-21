@@ -612,7 +612,7 @@ def differential(stack, output, hypr, shell, owner, wait, step):
 
 
 def validate(stack, instance, output, hypr, delta=False, video=False):
-    state = ROOT/"state/jay-preview"
+    state = ROOT/"state/ananta/editor"
     state.mkdir(parents=True)
     profile = state/"shell.json"
     profile.write_text(json.dumps(dict(version=1, language="pt-BR", barEdge="top",

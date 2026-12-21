@@ -136,7 +136,7 @@ def run_case(root,stack):
     runtime=root/"runtime"
     base=root/"prefix"
     origin,store,a,b,c=stage(root,base)
-    prefs=root/"state/jay-preview/shell.json"
+    prefs=root/"state/ananta/editor/shell.json"
     prefs.parent.mkdir()
     pin=b'{"language":"en","angle":19,"size":94}\n'
     prefs.write_bytes(pin)

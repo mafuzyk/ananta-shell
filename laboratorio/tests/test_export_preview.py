@@ -115,7 +115,7 @@ class ExportPreviewTests(unittest.TestCase):
             "root": root, "lab": lab, "bin": bin_dir, "cache": cache, "rogue": rogue,
             "matugen": matugen, "image": image_path, "module": module,
             "log": root / "matugen.log", "rogue_log": root / "rogue.log",
-            "destination": cache / "jay-preview" / "dashboard.html",
+            "destination": cache / "ananta" / "preview" / "dashboard.html",
         }
 
     def run_cli(self, sb, args, *, matugen="default", resolve=None, env=None) -> CliResult:
@@ -275,7 +275,7 @@ class ExportPreviewTests(unittest.TestCase):
         sb = self.make_sandbox()
         first = self.run_cli(sb, [sb["image"], "monochrome", "fixa", json.dumps(HOLD), "{}", "light"])
         self.assertEqual(first.code, 0, first.stderr)
-        folder = sb["cache"] / "jay-preview"
+        folder = sb["cache"] / "ananta" / "preview"
         self.assertEqual(stat.S_IMODE(folder.stat().st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(sb["destination"].stat().st_mode), 0o600)
         self.assertEqual([item.name for item in folder.iterdir()], ["dashboard.html"])
@@ -386,7 +386,7 @@ class ExportPreviewTests(unittest.TestCase):
         sb = self.make_sandbox()
         first = self.run_cli(sb, [sb["image"], "neutral", "auto", json.dumps(HOLD)])
         self.assertEqual(first.code, 0, first.stderr)
-        folder = sb["cache"] / "jay-preview"
+        folder = sb["cache"] / "ananta" / "preview"
         before = sb["destination"].read_text(encoding="utf-8")
         module = sb["module"]
         with mock.patch.object(module.os, "replace", side_effect=OSError("falha simulada")):
@@ -407,7 +407,7 @@ class ExportPreviewTests(unittest.TestCase):
             env={"XDG_CACHE_HOME": "relativo", "HOME": str(home)},
         )
         self.assertEqual(result.code, 0, result.stderr)
-        destination = home / ".cache" / "jay-preview" / "dashboard.html"
+        destination = home / ".cache" / "ananta" / "preview" / "dashboard.html"
         self.assertEqual(result.stdout, str(destination) + "\n")
         self.assertTrue(destination.is_file())
         self.assertEqual(stat.S_IMODE(destination.parent.stat().st_mode), 0o700)

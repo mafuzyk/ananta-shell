@@ -1861,7 +1861,7 @@ def verificar_fluxos(env, qs, pid, processo, jay, capturas, tamanho):
     passo("profile-include-jay")
     passo("profile-save")
     verificar("perfil salvo e inspecionado", count=1, ready=True, selectedTheme="fluent")
-    monitor = Path(env["XDG_STATE_HOME"]) / "jay-preview"
+    monitor = Path(env["XDG_STATE_HOME"]) / "ananta/editor"
     arquivos = list((monitor / "perfis").glob("*/perfil.toml"))
     if len(arquivos) != 1:
         raise Falha("a GUI não gravou exatamente um perfil TOML")
@@ -2127,7 +2127,7 @@ def executar_interno(args) -> int:
         config.write_text(prefix + texto_config(str(qs)), encoding="utf-8")
         os.chmod(config, 0o600)
 
-        estado_dir = raiz / "state" / "jay-preview"
+        estado_dir = raiz / "state" / "ananta" / "editor"
         estado_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         perfil = estado_dir / "shell.json"
         if not args.boas_vindas:

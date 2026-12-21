@@ -480,3 +480,17 @@ test("fullscreen belongs to the visible workspace on each output, independent of
     desktop.windows[0].fullscreen=false
     assert.deepEqual(flags(),[false,false])
 })
+
+test("compositor editor and session adapter registry are decoupled from Jay naming",()=>{
+    const root=new URL("../",import.meta.url)
+    const session=readFileSync(new URL("SessionContext.qml",root),"utf8")
+    const registry=session.match(/readonly property var adapterRegistry:\s*\(\{([\s\S]*?)\}\)/)
+    assert.ok(registry,"adapterRegistry missing")
+    assert.match(registry[1],/\bhyprland\s*:\s*"adapters\/hyprland\/Adapter\.qml"/)
+    assert.match(registry[1],/\bjay\s*:\s*"adapters\/jay\/Adapter\.qml"/)
+    assert.match(session,/adapterRegistry\[data\.backend\]/)
+    assert.equal(existsSync(new URL("CompositorSettings.qml",root)),true)
+    assert.equal(existsSync(new URL("SettingsCompositor.qml",root)),true)
+    assert.equal(existsSync(new URL("JaySettings.qml",root)),false)
+    assert.equal(existsSync(new URL("SettingsJay.qml",root)),false)
+})

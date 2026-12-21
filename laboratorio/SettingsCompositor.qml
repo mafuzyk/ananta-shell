@@ -397,7 +397,7 @@ Item {
                 hint: page.editor.hint
                 primary: true
                 enabled: page.editor.ready && (page.editor.modified > 0 || !page.editor.exists)
-                onClicked: page.view.applyJay()
+                onClicked: page.view.applyCompositor()
             }
         }
     }

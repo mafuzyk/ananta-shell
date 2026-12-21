@@ -190,7 +190,7 @@ def run():
                 shutil.copyfile(LAB / name, app / name)
             shutil.copyfile(LAB/"clipboard.py", app/"clip_worker.py")
             shutil.copyfile(LAB/"tests/clip_fixture.py", app/"clipboard.py")
-            profile = root/"state/jay-preview/shell.json"
+            profile = root/"state/ananta/editor/shell.json"
             profile.parent.mkdir(mode=0o700, exist_ok=True)
             profile.write_text(json.dumps({"version":1,"reduceMotion":True,"deviceOptions":{"clipHyprland":True}}))
             env.update(ANANTA_CLIP_IMAGES="1",ANANTA_TEST_PARENT=str(os.getpid()))
@@ -246,7 +246,7 @@ def run():
                 env.pop("ANANTA_TEST_VIDEO",None)
             code = (LAB / "tests" / (probe + ".qml")).read_text()
             if probe == "PresetProbe":
-                profile = root / "state/jay-preview/shell.json"
+                profile = root / "state/ananta/editor/shell.json"
                 profile.unlink(missing_ok=True)
                 for marker in app.glob("ready-*"):
                     marker.unlink()
@@ -258,7 +258,7 @@ def run():
                         '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180">'
                         f'<rect width="320" height="180" fill="{color}"/></svg>')
             if probe == "WriteProbe":
-                profile = root / "state/jay-preview/shell.json"
+                profile = root / "state/ananta/editor/shell.json"
                 profile.parent.mkdir(mode=0o700, exist_ok=True)
                 profile.write_text(json.dumps({"version":1,"notes":["Original","B"],"reduceMotion":True,
                                                "deviceOptions":{"noteAutosave":False}}))
@@ -368,7 +368,7 @@ def run():
                      "Cannot override", "is not defined", "SyntaxError", "QML Connections:")):
                 raise RuntimeError(f"{probe} exit {result.returncode}\n"+log[:2400] + "\n…\n" + log[-2400:])
             if probes[0][0]=="DesktopProbe" and (not short or index==5):
-                current=json.loads((root/"state/jay-preview/shell.json").read_text())
+                current=json.loads((root/"state/ananta/editor/shell.json").read_text())
                 assert current.get("deviceOptions",{}).get("frameOutputs")=="VO-Other", (probe, index)
             print("[ok]", probe, *[line.partition("PANELS_OK")[2] for line in log.splitlines() if "PANELS_OK" in line], flush=True)
         if os.environ.get("ANANTA_ICONS_TEST")=="1":
@@ -376,7 +376,7 @@ def run():
             assert log.count("list")==len(probes),log
             for theme in ("Violet","Ocean"):
                 assert log.count(theme+":128")>=len(probes) and log.count(theme+":6")>=len(probes),log
-            state=json.loads((root/"state/jay-preview/shell.json").read_text())
+            state=json.loads((root/"state/ananta/editor/shell.json").read_text())
             assert not state.get("deviceOptions",{}).get("appIconTheme")
             assert "appIconTheme" not in state.get("tuning",{})
             return
@@ -387,7 +387,7 @@ def run():
         if short or any(os.environ.get(f"ANANTA_{mode}_TEST")=="1"
                         for mode in ("WIDGET","LAUNCHER","WRITES","WALLPAPER","CLIP")):
             return
-        state = json.loads((root / "state/jay-preview/shell.json").read_text())
+        state = json.loads((root / "state/ananta/editor/shell.json").read_text())
         assert state["deviceOptions"].get("searchFolder1")==str(folder)
         assert "searchFolder1" not in state.get("tuning", {})
         if os.environ.get("ANANTA_SEARCH_TEST")=="1":

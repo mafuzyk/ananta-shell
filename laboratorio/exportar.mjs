@@ -65,7 +65,7 @@ export function build([file, style, mode, current, settings = '{}', tone = '']) 
     const html = base.replace('<!-- wallpaper-slot -->', () => source)
         .replace('const nativeSeed=null;', () => 'const nativeSeed=' + JSON.stringify(seed).replaceAll('<', '\\u003c') + ';')
     const home = process.env.XDG_CACHE_HOME || ''
-    const folder = join(isAbsolute(home) ? home : join(homedir(), '.cache'), 'jay-preview')
+    const folder = join(isAbsolute(home) ? home : join(homedir(), '.cache'), 'ananta', 'preview')
     mkdirSync(folder, {recursive: true, mode: 0o700})
     const next = mkdtempSync(join(folder, '.export-'))
     const destination = join(folder, 'dashboard.html')

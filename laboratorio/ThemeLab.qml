@@ -318,7 +318,8 @@ Item {
     }
     readonly property bool themed: preferences.settingsSkin!=="material" && !studioMode
     readonly property bool hasHyprland: !!model.compositor?.hyprlandDesktop
-    readonly property bool jayPage: page==="jay" || page==="hyprland"
+    readonly property bool compositorPage: page==="jay" || page==="hyprland"
+    readonly property bool jayPage: compositorPage
     // Keep the instance used by Jay profile import/export separate. The active
     // compositor's editor survives changes between the five settings skins.
     readonly property var nativeEditor: hyprEditor.item || jayEditor
@@ -536,7 +537,7 @@ Item {
                     objectName:ui.hasHyprland ? "hyprland-tab" : "jay-tab"
                     visible: ui.hasHyprland || ui.model.session || jayEditor.backendAvailable
                     symbol: "tune"; title: ui.hasHyprland ? "Hyprland" : "Jay"; label: active ? title : ""
-                    active: ui.jayPage; plain: true
+                    active: ui.compositorPage; plain: true
                     onClicked: ui.studioSkin ? ui.showSettings("jay") : ui.selectPage("jay")
                 }
             }
@@ -783,7 +784,7 @@ Item {
                 active: ui.page === "shellUpdates" && !ui.themed && ui.model.expanded
                 sourceComponent: Component { ShellUpdatePage { theme: ui; skin:ui.studioSkin } }
             }
-            JaySettings {
+            CompositorSettings {
                 id: jayEditor
                 anchors.fill: parent
                 visible: ui.page==="jay"
@@ -794,7 +795,7 @@ Item {
                 anchors.fill:parent
                 active:ui.hasHyprland || ui.keepPreviewEditor
                 visible:ui.page==="hyprland"
-                sourceComponent:Component { JaySettings { theme:ui; hyprland:true } }
+                sourceComponent:Component { CompositorSettings { theme:ui; compositor:"hyprland"; hyprland:true } }
             }
             Loader {
                 active:ui.hasHyprland && !!hyprEditor.item

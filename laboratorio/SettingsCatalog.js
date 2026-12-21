@@ -59,9 +59,12 @@ function entry(id,skin) {
     return {id:id,label:id==="workbench" ? editorLabel(skin) : labels[skin]?.[id] || data[0],glyph:data[1],tint:data[2],
             icon:data[3][0]==="-"?"preferences"+data[3]:"preferences-desktop-"+data[3]}
 }
-// Clock formatting belongs to the shell even without the native Jay clock editor.
-function jayOnly(id) {
+// Clock formatting belongs to the shell even without the native compositor clock editor.
+function compositorOnly(id) {
     return ["input","shortcuts","monitors","windows","spaces","theme","system","keyboard"].includes(id)
+}
+function jayOnly(id) {
+    return compositorOnly(id)
 }
 function nav(skin, t = s => s, hasJay = true, hyprGroups = null) {
     const ids = (sidebar[skin] || sidebar.fluent).slice()
@@ -70,7 +73,7 @@ function nav(skin, t = s => s, hasJay = true, hyprGroups = null) {
     ids.splice(ids.indexOf("bar")+1,0,"modules")
     ids.splice(ids.indexOf("menu")+1,0,"launcherIcon")
     if (hyprGroups) ids.splice(ids.indexOf("session")+1,0,"hyprland",...hyprGroups.map(g=>"hypr/"+g.id))
-    return ids.filter(id => hasJay || !jayOnly(id)).map(id => {
+    return ids.filter(id => hasJay || !compositorOnly(id)).map(id => {
         const item = id[0] === "#" ? {id:"",label:id.slice(1),header:true} : entry(id,skin)
         item.label = t(item.label)
         return item
@@ -203,7 +206,7 @@ function pages(skin,hasJay = true) {
     if (!hasJay) {
         for (const blocks of Object.values(sections))
             for (const block of blocks)
-                block.items=block.items.filter(item=>item.kind!=="link" || !jayOnly(item.id))
+                block.items=block.items.filter(item=>item.kind!=="link" || !compositorOnly(item.id))
     }
     return sections
 }
@@ -220,7 +223,7 @@ function indexOfSettings(skin,sections,groups,t = s => s,hasJay = true,hyprGroup
             terms:normalized(terms.concat(terms.map(word=>t(word)),field).join(" "))})
     }
     for(const id of Object.keys(entries)) {
-        if (!hasJay && jayOnly(id)) continue
+        if (!hasJay && compositorOnly(id)) continue
         if (id==="session") add(id,entry(id,skin).label,["Monitores","Janelas","Espaços"].map(t).join(" "))
         else if (id==="shellUpdates") add(id,entry(id,skin).label,"ananta shell update upgrade version rollback github atualizar versão reverter")
         else if (id==="menu") add(id,entry(id,skin).label,"personalizar personalização customização lançador menu radial customize customization personalization launcher")

@@ -29,7 +29,7 @@ Scope {
     }
     FileView {
         id:personal
-        path:Quickshell.env("XDG_STATE_HOME")+"/jay-preview/shell.json"
+        path:Quickshell.env("XDG_STATE_HOME")+"/ananta/editor/shell.json"
         onLoaded:{ root.localSettings=JSON.parse(text()); I18n.language=root.localSettings.language }
     }
     property var localSettings:({})

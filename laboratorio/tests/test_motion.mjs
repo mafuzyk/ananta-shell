@@ -191,7 +191,7 @@ test("Novos tokens seguem Caelestia e respeitam movimento e velocidade", () => {
 })
 
 test("Superfícies principais usam MotionNumber/MotionColor em vez de OutCubic ad-hoc", () => {
-    for (const file of ["AppDock.qml", "AppStrip.qml", "ConnectionPicker.qml", "ShellTip.qml", "SettingsButton.qml", "JaySettings.qml", "HyprPreviewCard.qml"]) {
+    for (const file of ["AppDock.qml", "AppStrip.qml", "ConnectionPicker.qml", "ShellTip.qml", "SettingsButton.qml", "CompositorSettings.qml", "HyprPreviewCard.qml"]) {
         const qml = readFileSync(new URL("../" + file, import.meta.url), "utf8")
         assert.doesNotMatch(qml, /Easing\.OutCubic/, file)
         assert.match(qml, /Motion(?:Number|Color)/, file)

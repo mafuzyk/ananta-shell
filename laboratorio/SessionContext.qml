@@ -18,8 +18,13 @@ Scope {
     readonly property string backend: identity.backend
     readonly property string role: identity.role
     readonly property bool identityValid: identity.identityValid
+    readonly property var adapterRegistry: ({
+        hyprland: "adapters/hyprland/Adapter.qml",
+        jay: "adapters/jay/Adapter.qml"
+    })
+    readonly property bool hasCompositor: identityValid && backend !== "none"
     readonly property int generation: epoch
-    readonly property bool canUseJay: identityValid && backend==="jay"
+    readonly property bool canUseJay: backend==="jay" && hasCompositor
     readonly property bool requested: Quickshell.env("JAY_SHELL_SESSION")==="1" ||
         !!Quickshell.env("ANANTA_SESSION_BACKEND")
     // A data-only observer must never turn an editor into a layer-shell desktop.
@@ -106,13 +111,13 @@ Scope {
     function accept(data:var):void {
         if (surface.retired || data?.version!==1 || data.identityValid!==true ||
             !Number.isInteger(data.generation) || data.generation<1 || data.generation>2147483645 ||
-            !["jay","hyprland"].includes(data.backend) || !["lab","managed","attached"].includes(data.role)) {
+            !Object.prototype.hasOwnProperty.call(adapterRegistry, data.backend) || !["lab","managed","attached"].includes(data.role)) {
             disconnectAdapter("unverified")
             return
         }
         epoch=data.generation
         identity=data
-        const file=data.backend==="jay"?"adapters/jay/Adapter.qml":"adapters/hyprland/Adapter.qml"
+        const file=adapterRegistry[data.backend]
         adapter.setSource(Qt.resolvedUrl(file),{sessionContext:ctx})
     }
     Component.onCompleted: if (requested) {

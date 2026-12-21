@@ -81,7 +81,7 @@ Scope {
     property string language: "pt-BR"
     property string error: ""
     readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") ||
-        Quickshell.env("HOME") + "/.local/state") + (host.dailyRequested ? "/ananta/daily" : "/jay-preview")
+        Quickshell.env("HOME") + "/.local/state") + (host.dailyRequested ? "/ananta/daily" : "/ananta/editor")
     property string folder: host.distro.backgrounds || Quickshell.shellPath("paisagem")
     property var recent: []
     property int count: 8

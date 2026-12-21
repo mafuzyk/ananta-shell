@@ -458,7 +458,7 @@ def run(g,stack,instance,output,hypr):
         g.require(login_check("Held")==b"b false","A espera de suspensão ficou retida.")
         g.require(settings("read")["values"]["theme_border_width"]==baseline,"O valor inicial não voltou.")
         print("[ok] Duas alterações do editor restituídas ao retornar. Preferências continuam salvas.")
-        g.require(not (ROOT/"state/jay-preview").exists(),"Perfil do editor alterado.")
+        g.require(not (ROOT/"state/ananta/editor").exists() and not (ROOT/"state/jay-preview").exists(),"Perfil do editor alterado.")
         print("[ok] Volta explícita. Mesmos PIDs, janela, texto e pilha de desfazer. Perfil do Jay intacto.")
         supervisor=launch("crash")
         g.until("nova entrada",supervisor,switched,21)

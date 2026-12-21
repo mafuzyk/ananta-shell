@@ -42,7 +42,6 @@ import re
 import stat
 import sys
 import tempfile
-import threading
 import traceback
 from pathlib import Path
 
@@ -54,6 +53,8 @@ _HERE = Path(__file__).resolve().parent
 for _extra in (_HERE / "vendor", _HERE):
     if _extra.is_dir() and str(_extra) not in sys.path:
         sys.path.insert(0, str(_extra))
+
+import ananta_state  # noqa: E402
 
 try:  # pragma: no cover - depende do ambiente
     import tomlkit
@@ -96,48 +97,26 @@ class ProfileLockBusy(JayError):
 
 
 def _state_home() -> Path:
-    raw = os.environ.get("XDG_STATE_HOME")
-    if raw:
-        return Path(raw).expanduser()
-    return Path.home() / ".local" / "state"
+    return ananta_state.state_home()
 
 
 def config_path() -> Path:
-    if (os.environ.get("ANANTA_DAILY") == "1" and os.environ.get("ANANTA_SESSION_BACKEND") == "hyprland"
-            and os.environ.get("ANANTA_SESSION_ROLE") == "attached" and "MAFU_NESTED" not in os.environ):
+    if ananta_state.is_daily_hyprland():
         return _state_home() / "ananta/daily" / CONFIG_NAME
     return _state_home() / APP_DIR / CONFIG_NAME
-
-
-_writer = threading.local()
 
 
 @contextmanager
 def profile_lock():
     """Serialize revision checks and writes, including nested profile transactions."""
     directory = config_path().parent
-    owner = (os.getpid(), directory)
-    if getattr(_writer, "owner", None) == owner:
-        yield
-        return
-    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-    previous = getattr(_writer, "owner", None)
     try:
-        fd = os.open(directory / "profile.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    except OSError as exc:
-        raise JayError("não consegui bloquear as operações de perfis") from exc
-    try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise ProfileLockBusy("outra operação de perfis está em andamento; tente novamente") from exc
-        except OSError as exc:
-            raise JayError("não consegui bloquear as operações de perfis") from exc
-        _writer.owner = owner
-        yield
-    finally:
-        _writer.owner = previous
-        os.close(fd)
+        with ananta_state.profile_lock(directory):
+            yield
+    except ananta_state.StateLockBusy as exc:
+        raise ProfileLockBusy(str(exc)) from exc
+    except ananta_state.StateLockError as exc:
+        raise JayError(str(exc)) from exc
 
 
 def backup_path() -> Path:

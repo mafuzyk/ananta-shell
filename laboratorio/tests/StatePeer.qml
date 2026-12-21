@@ -28,7 +28,7 @@ ShellRoot {
     LocalState { id: saved; owner: peer }
     FileView {
         id: state
-        path: peer.isolated ? peer.root + "/state/jay-preview/shell.json" : ""
+        path: peer.isolated ? peer.root + "/state/ananta/editor/shell.json" : ""
         onLoaded: {
             if (!peer.isolated) return
             const raw = text(), data = JSON.parse(raw)

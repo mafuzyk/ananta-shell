@@ -25,12 +25,13 @@ Item {
         }
         return result
     }
-    readonly property var navigation: Catalog.nav(visual.name,s=>I18n.t(s),hasJay,hyprGroups ? (jayPage?hyprGroups:[]) : null)
+    readonly property var navigation: Catalog.nav(visual.name,s=>I18n.t(s),hasJay,hyprGroups ? (compositorPage?hyprGroups:[]) : null)
     readonly property string current: theme.page==="hyprland" && hyprGroups ? "hypr/"+(nativeEditor.group.id || "windows") :
-        theme.jayPage ? (jay.group.id || "windows") : theme.page
+        theme.compositorPage ? (jay.group.id || "windows") : theme.page
     readonly property string section: current === "favorites" ? "menu" : current
     readonly property string title: I18n.t(Catalog.entry(section,visual.name).label)
-    readonly property bool jayPage: theme.jayPage
+    readonly property bool compositorPage: theme.compositorPage
+    readonly property bool jayPage: compositorPage
     readonly property bool interacting: !!body.collection?.editing || sidebar.interacting || !!body.tuningPage?.interacting || !!overlay || !!dialog
     readonly property bool keysEnabled: visible && enabled && !host.tools.page &&
         !host.tools.recording && !host.folderDialog && !overlay && !dialog
@@ -59,7 +60,7 @@ Item {
     function change(dest:string,field:string):void {
         dialog=""
         const hypr=dest==="hyprland" || dest.startsWith("hypr/")
-        if ((!hasJay && Catalog.jayOnly(dest)) || (hypr && !hyprGroups)) dest="session"
+        if ((!hasJay && Catalog.compositorOnly(dest)) || (hypr && !hyprGroups)) dest="session"
         const group=hasJay && jay.groups.find(g=>g.id===dest)
         if (hypr && hyprGroups) {
             if (dest!=="hyprland") nativeEditor.selectGroup(dest.slice(5))
@@ -108,9 +109,10 @@ Item {
         }
         change(dest,"")
     }
-    function applyJay():void {
+    function applyCompositor():void {
         if (nativeEditor?.ready && nativeEditor.validKeys(nativeEditor.values)) nativeEditor.request("save")
     }
+    function applyJay():void { applyCompositor() }
     function close(reset:bool):void {
         if (host.tools.recording) return
         if (reset) theme.page="colors"
@@ -129,7 +131,7 @@ Item {
     Timer {id:unmark;interval:2200;onTriggered:view.highlight=""}
     Shortcut {enabled:view.keysEnabled;sequence:"Ctrl+F";onActivated:body.tuningPage?body.tuningPage.find():body.collection?body.collection.find():sidebar.find()}
     Shortcut {enabled:view.keysEnabled;sequence:"Ctrl+W";onActivated:view.close(true)}
-    Shortcut {enabled:view.keysEnabled && view.jayPage && view.nativeEditor?.modified>0;sequence:"Ctrl+S";onActivated:view.applyJay()}
+    Shortcut {enabled:view.keysEnabled && view.compositorPage && view.nativeEditor?.modified>0;sequence:"Ctrl+S";onActivated:view.applyCompositor()}
     Shortcut {enabled:view.keysEnabled && !sidebar.interacting;sequence:"Alt+Left";onActivated:view.travel(true)}
     Shortcut {enabled:view.keysEnabled && !sidebar.interacting;sequence:"Alt+Right";onActivated:view.travel(false)}
     Shortcut {

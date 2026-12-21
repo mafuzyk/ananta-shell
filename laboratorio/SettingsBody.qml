@@ -14,12 +14,12 @@ Item {
     function resetScroll():void {
         if (scroll) scroll.contentY=0
         if (collection) collection.resetScroll()
-        if (jayView.status===Loader.Ready) jayView.item.resetScroll()
+        if (compositorView.status===Loader.Ready) compositorView.item.resetScroll()
     }
     function revealField():void {
         if (!view.highlight) return
         if (tuning.item) { tuning.item.reveal(view.highlight);return }
-        if (jayView.status===Loader.Ready) { jayView.item.revealField();return }
+        if (compositorView.status===Loader.Ready) { compositorView.item.revealField();return }
         for (let i=0;i<groups.count;i++) {
             const line=groups.itemAt(i)?.find(view.highlight)
             if (!line) continue
@@ -35,9 +35,9 @@ Item {
     }
     MotionNumber {id:enter;target:body;property:"opacity";from:.84;to:1;prefs:body.view.prefs;base:120;curveName:"expressiveFastEffects"}
     Loader {
-        id:jayView;anchors.fill:parent
-        active:body.view.jayPage
-        sourceComponent:Component{SettingsJay {view:body.view}}
+        id:compositorView;anchors.fill:parent
+        active:body.view.compositorPage
+        sourceComponent:Component{SettingsCompositor {view:body.view}}
     }
     Loader {
         id: session
@@ -131,7 +131,7 @@ Item {
         id:scroll
         anchors.fill:parent
         anchors.topMargin:body.launcherInset
-        visible:!body.view.jayPage && !profiles.active && !session.active && !shellUpdates.active && !tuning.active && !modules.active && !favorites.active && !logo.active
+        visible:!body.view.compositorPage && !profiles.active && !session.active && !shellUpdates.active && !tuning.active && !modules.active && !favorites.active && !logo.active
         boundsBehavior:Flickable.StopAtBounds
         clip:true
         contentWidth:width

@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Controls
 import "Looks.js" as Looks
 
-// Interactive live preview card shared by JaySettings (Studio) and SettingsJay
+// Interactive live preview card shared by CompositorSettings (Studio) and SettingsCompositor
 // (themed Settings window). Reflects the draft values in real time.
 Rectangle {
     id: card
@@ -480,7 +480,7 @@ Rectangle {
         }
     }
 
-    // Compact summary column (right side of SettingsJay banner)
+    // Compact summary column (right side of SettingsCompositor banner)
     Column {
         visible: card.compact
         x: stage.x + stage.width + 14

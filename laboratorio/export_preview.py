@@ -25,6 +25,7 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import binaries  # noqa: E402
+import ananta_state  # noqa: E402
 
 STYLES = (
     "tonal-spot",
@@ -179,20 +180,7 @@ load_base = load_template
 
 
 def cache_folder(env: dict[str, str] | None = None) -> Path:
-    source = os.environ if env is None else env
-    home = source.get("XDG_CACHE_HOME") or ""
-    if home and os.path.isabs(home):
-        base = Path(home)
-    else:
-        home_dir = source.get("HOME") or ""
-        if home_dir:
-            base = Path(home_dir) / ".cache"
-        else:
-            try:
-                base = Path.home() / ".cache"
-            except RuntimeError:
-                base = Path(tempfile.gettempdir()) / ".cache"
-    return base / "jay-preview"
+    return ananta_state.preview_cache_dir(env)
 
 
 def render(base: str, data: bytes, mime: str, style: str, follow: bool,

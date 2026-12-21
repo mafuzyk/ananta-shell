@@ -20,6 +20,7 @@ _HERE = str(Path(__file__).resolve().parent)
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import binaries
+import ananta_state
 from installer_i18n import detect
 import jay_config as config
 import shell_profile as profiles
@@ -351,6 +352,11 @@ def main() -> int:
         except (OSError, ValueError, RuntimeError) as error:
             raise config.JayError("Não foi possível verificar a sessão atual do Hyprland.") from error
     if not (args.janela or args.sessao or args.preparar):
+        if not args.hyprland:
+            try:
+                ananta_state.migrate_legacy_state(env)
+            except OSError:
+                pass
         os.execvpe(qs_bin,[qs_bin,"-n","-p",str(HERE)],env)
     if args.preparar:
         print(prepare())

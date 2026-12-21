@@ -103,7 +103,7 @@ def verify(root,lab,env):
     imports='import QtTest as QtTest\nimport "WindowProbe.js" as WindowProbe\n'
     shell.write_text(original.replace("import QtQuick\n","import QtQuick\n"+imports)
                      .replace("    id: root\n","    id: root\n"+PROBE))
-    state=root/"state/jay-preview"
+    state=root/"state/ananta/editor"
     profile=state/"shell.json"
     profile.write_text(json.dumps({"version":1,"language":"en","barEdge":"top","settingsTheme":"material",
         "welcomeSeen":True,"reduceMotion":True,"includeBackdrop":False,"city":{"name":"Sample","lat":0,"lon":0}}))

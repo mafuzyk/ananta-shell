@@ -89,13 +89,13 @@ class Schema(unittest.TestCase):
     def test_color_picker_lowercases_before_hypr_validation(self):
         root=ADAPTER.parents[1]
         picker=(root/"ColorPicker.qml").read_text(encoding="utf-8")
-        settings=(root/"JaySettings.qml").read_text(encoding="utf-8")
+        settings=(root/"CompositorSettings.qml").read_text(encoding="utf-8")
         self.assertIn("picker.accepted(hex.text.toLowerCase())",picker)
         self.assertIn('String(result).slice(-7).toLowerCase()',settings)
 
     def test_settings_and_color_picker_drop_hardcoded_dark_surfaces(self):
         root=ADAPTER.parents[1]
-        for name in ("JaySettings.qml","ColorPicker.qml"):
+        for name in ("CompositorSettings.qml","ColorPicker.qml"):
             text=(root/name).read_text(encoding="utf-8")
             for literal in ("#101013","#15151d","#1b1b22","#202026","#ffb4af","#ffbeb3"):
                 self.assertNotIn(literal,text,name+" "+literal)

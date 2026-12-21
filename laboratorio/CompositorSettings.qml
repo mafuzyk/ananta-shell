@@ -12,6 +12,7 @@ Item {
     id: panel
     required property var theme
     property bool hyprland: false
+    property string compositor: hyprland ? "hyprland" : "jay"
     // A temporary shell swap observes the current compositor. Reserving the
     // right to edit settings must not replay a previous launch's overrides.
     readonly property string entryOperation: hyprland && (!theme.model.dailyRequested ||

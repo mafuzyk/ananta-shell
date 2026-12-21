@@ -100,7 +100,7 @@ class UiTest(unittest.TestCase):
 
     def test_native_and_guard_changes_wait_for_login(self):
         for name in ("bindings.py","jay.json","DesktopRuntime.qml","SessionGuard.qml","shell.qml","LocalState.qml",
-                     "JaySettings.qml","DesktopTools.qml","NewWidget.qml","LockView.qml","ClipHistory.qml",
+                     "CompositorSettings.qml","DesktopTools.qml","NewWidget.qml","LockView.qml","ClipHistory.qml",
                      "SessionExit.qml","session_exit.py","session.py","power_actions.py"):
             with self.subTest(name=name):
                 file=self.folder/name
@@ -211,3 +211,12 @@ class UiTest(unittest.TestCase):
         self.assertNotIn("## Try it in a window", en)
         self.assertIn("- [x] **Congelar e marcar como legado:**", pt)
         self.assertIn("- [x] **Freeze and mark legacy:**", en)
+
+    def test_readmes_document_ananta_paths_and_stage2_done(self):
+        pt = (LAB.parent / "README.pt-BR.md").read_text(encoding="utf-8")
+        en = (LAB.parent / "README.md").read_text(encoding="utf-8")
+        for text in (pt, en):
+            self.assertIn("~/.local/state/ananta/editor/", text)
+            self.assertIn("~/.cache/ananta/preview/dashboard.html", text)
+        self.assertIn("- [x] **Desacoplar código e caminhos compartilhados:**", pt)
+        self.assertIn("- [x] **Decouple shared code and paths:**", en)

@@ -165,15 +165,15 @@ Run `~/.local/bin/ananta-hyprland help` for the full list. Existing Portuguese c
 <details>
 <summary>Where settings live and how to run the tests</summary>
 
-The Hyprland session stores its settings in `~/.local/state/ananta/daily/shell.json`. The standalone editor and dedicated Jay session use `~/.local/state/jay-preview/`. The exported palette preview lives at `~/.cache/jay-preview/dashboard.html` and prepared videos at `~/.cache/ananta/wallpapers/`. Ananta respects `XDG_STATE_HOME` and `XDG_CACHE_HOME`.
+The Hyprland session stores its settings in `~/.local/state/ananta/daily/shell.json`. The standalone editor and legacy Jay session use `~/.local/state/ananta/editor/` (with automatic one-way migration from the legacy `jay-preview/shell.json`, if present; `jay-preview/config.toml` is kept intact). The exported palette preview lives at `~/.cache/ananta/preview/dashboard.html` and prepared videos at `~/.cache/ananta/wallpapers/`. Ananta respects `XDG_STATE_HOME` and `XDG_CACHE_HOME`.
 
 ```mermaid
 flowchart LR
     H[Hyprland] --> D[Daily session]
-    J[Jay] --> P[Dedicated session]
+    J[Jay] --> P["Standalone editor (legacy Jay)"]
     J --> W[Windowed preview]
     D --> A[ananta/daily]
-    P --> B[jay-preview]
+    P --> B[ananta/editor]
     W --> C[Temporary profile]
 ```
 
@@ -218,7 +218,7 @@ We check off each item when it ships and link to the release notes. The phases b
 Jay is not yet mature enough for the daily-driver experience and tight integration Ananta targets. Instead of maintaining two diverging paths, Jay support will be phased out in safe stages:
 
 - [x] **Freeze and mark legacy:** stop adding Jay features, mark the Jay preview/session mode as deprecated in docs, and drop `--with-jay` from the recommended installer path. *(completed on `main`)*
-- [ ] **Decouple shared code and paths:** make the native compositor editor compositor-agnostic (`JaySettings.qml`/`SettingsJay.qml` and `SessionContext`) and migrate shared state/cache directories (`~/.local/state/jay-preview` and `~/.cache/jay-preview`) to Ananta-owned paths without breaking Hyprland users.
+- [x] **Decouple shared code and paths:** make the native compositor editor compositor-agnostic (`CompositorSettings.qml`/`SettingsCompositor.qml` and `SessionContext`) and migrate shared state/cache directories (`~/.local/state/ananta/editor` and `~/.cache/ananta/preview`) to Ananta-owned paths without breaking Hyprland users. *(completed on `main`)*
 - [ ] **Remove Jay-only backend, session and tests:** remove `sessao/ananta-jay`, `laboratorio/adapters/jay/`, `jay.json`, `jay_config.py`, `bindings.py`, `session.py`, Jay-only profile export fields, the `jay` package bundle and Jay-only test harnesses (`validar_jay.py`, `atalhos_jay.py`, etc.).
 
 ### 4. Theme details

@@ -36,6 +36,7 @@ for _extra in (_HERE / "vendor", _HERE):
         sys.path.insert(0, str(_extra))
 
 import tomlkit  # noqa: E402
+import ananta_state  # noqa: E402
 import jay_config  # noqa: E402
 
 PROFILE_FORMAT = "mafu-shell-profile"
@@ -256,7 +257,11 @@ class ProfileBusy(ProfileError):
 
 
 def state_dir() -> Path:
-    return jay_config.config_path().parent
+    try:
+        ananta_state.migrate_legacy_state()
+    except OSError:
+        pass
+    return ananta_state.state_dir()
 
 
 def shell_json_path() -> Path:
@@ -338,11 +343,11 @@ def _json_bytes(value: dict) -> bytes:
 @contextmanager
 def _profile_transaction():
     try:
-        with jay_config.profile_lock():
+        with ananta_state.profile_lock(state_dir()):
             yield
-    except jay_config.JayError as exc:
-        if isinstance(exc, getattr(jay_config, "ProfileLockBusy", ())):
-            raise ProfileBusy("outra operação está usando as preferências; tente novamente") from exc
+    except ananta_state.StateLockBusy as exc:
+        raise ProfileBusy("outra operação está usando as preferências; tente novamente") from exc
+    except ananta_state.StateLockError as exc:
         raise ProfileError(str(exc)) from exc
 
 

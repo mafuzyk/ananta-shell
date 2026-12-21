@@ -62,7 +62,7 @@ function makeSandbox({base = BASE_HTML} = {}) {
     return {
         root, lab, bin, cache, script, image,
         log: join(root, "matugen.log"),
-        destination: join(cache, "jay-preview", "dashboard.html"),
+        destination: join(cache, "ananta", "preview", "dashboard.html"),
         path: [bin, dirname(process.execPath), "/usr/bin", "/bin"].join(":"),
         cleanup() { rmSync(root, {recursive: true, force: true}) }
     }
@@ -180,8 +180,8 @@ test("five-argument CLI build keeps compatibility and uses settingsTone for ligh
         assert.deepEqual(Object.keys(seed.schemes), NINE)
         for (const style of NINE) assert.deepEqual(seed.schemes[style], expectedPalette(style, "light"), style)
         assertMatugenArgs(readLog(sb), {tone: "light", config: join(sb.lab, "matugen.toml"), image: sb.image})
-        // Atomic output: only dashboard.html in jay-preview, no leftover .export-* dirs.
-        const folder = join(sb.cache, "jay-preview")
+        // Atomic output: only dashboard.html in ananta/preview, no leftover .export-* dirs.
+        const folder = join(sb.cache, "ananta", "preview")
         assert.deepEqual(readdirSync(folder), ["dashboard.html"])
         assert.equal(statSync(folder).mode & 0o777, 0o700)
         assert.equal(statSync(sb.destination).mode & 0o777, 0o600)

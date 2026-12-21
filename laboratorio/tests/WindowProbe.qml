@@ -47,6 +47,9 @@ ShellRoot {
         readonly property bool previewMode:false
         readonly property real presence:1
         readonly property real retreat:0
+        readonly property bool pointerOpen:false
+        function triggerOffsetFor() { return {x:0,y:0} }
+        function originFor(x,y,w,h,fallback) { return fallback }
         property bool recording:false
         property string page:""
         property string held:""

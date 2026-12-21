@@ -13,7 +13,7 @@ Rectangle {
     readonly property color ink: dark ? "#ffffff" : "#172035"
     readonly property int inset: Math.round(width*.074)
     readonly property int gap: Math.max(5, Math.round(height*.009))
-    readonly property int pitch: Math.max(64, Math.floor(Math.min(width/8.5,height*.18,205)))
+    readonly property int pitch: Layout.tilePitch(width,height)
     readonly property int rows: 4
     readonly property real split: .36
     readonly property var pinned: Layout.pack((prefs.menu || []).filter(a=>a.id!=="blank" && a.id!=="dashboard"),rows)
@@ -30,6 +30,8 @@ Rectangle {
     readonly property var tiles: pinned.concat(sections.map(t=>Object.assign({},t,{x:t.x+dashX})),
         browser.apps.map((item,i)=>({x:appsX+Math.floor(i/rows),y:i%rows,w:1,h:1,item})))
     property int cursor: 0
+    property bool keyboardNavigation: false
+    readonly property var currentTile: cells.itemAt(cursor)?.item ?? null
     property string tab: ""
     color: dark ? "#16152f" : "#e8eff9"
     function reveal():void {
@@ -42,6 +44,7 @@ Rectangle {
         if (browser.apps.length) { cursor=firstApp; reveal() }
     }
     function activate(i:int,pointer:bool):void {
+        keyboardNavigation=!pointer
         const t=tiles[i]
         if (!t) return
         if (i>=firstApp) browser.openApp(i-firstApp,pointer)
@@ -62,6 +65,7 @@ Rectangle {
         } else if ([Qt.Key_Return,Qt.Key_Enter,Qt.Key_Space].includes(k)) {
             if (!e.isAutoRepeat) activate(cursor,false)
         } else return false
+        keyboardNavigation=true
         reveal()
         return true
     }
@@ -77,7 +81,7 @@ Rectangle {
         Text {
             text:start.host.user; textFormat:Text.PlainText; color:start.ink
             width:Math.min(implicitWidth,start.width*.21); elide:Text.ElideRight
-            font.pixelSize:Math.round(start.height*.028); font.weight:350
+            font.pixelSize:Math.round(start.height*.028); font.weight:start.height<640?400:350
             anchors.verticalCenter:parent.verticalCenter
         }
         Repeater {
@@ -104,11 +108,13 @@ Rectangle {
         width:parent.width; y:start.height*.16; height:parent.height-y
         contentWidth:Math.max(width,2*start.inset+(start.appsX+Math.ceil(start.browser.apps.length/start.rows))*start.pitch)
         contentHeight:height; boundsBehavior:Flickable.StopAtBounds
+        onMovementStarted:start.keyboardNavigation=false
         flickableDirection:Flickable.HorizontalFlick
         Controls.ScrollBar.horizontal:Controls.ScrollBar {}
         WheelHandler {
             target:null; acceptedDevices:PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel:event=>{
+                start.keyboardNavigation=false
                 const d=event.pixelDelta.x || event.pixelDelta.y || (event.angleDelta.x || event.angleDelta.y)*start.pitch/120
                 strip.contentX=Math.max(0,Math.min(strip.contentWidth-strip.width,strip.contentX-d))
                 event.accepted=true
@@ -118,11 +124,13 @@ Rectangle {
             model:[[0,I18n.t("Favoritos"),start.pinned.length],[start.dashX,"Dashboard",true],[start.appsX,I18n.t("Aplicativos"),start.browser.apps.length]]
             delegate:Text {
                 required property var modelData
-                visible:!!modelData[2];x:start.inset+modelData[0]*start.pitch
-                text:modelData[1];color:start.ink;font.pixelSize:Math.round(start.height*.029);font.weight:350
+                visible:!!modelData[2]
+                x:start.inset+Math.max(modelData[0]*start.pitch,modelData[0]===start.appsX?strip.contentX:0)
+                text:modelData[1];color:start.ink;font.pixelSize:Math.round(start.height*.029);font.weight:start.height<640?400:350
             }
         }
         Repeater {
+            id:cells
             model:start.tiles
             delegate:Loader {
                 id:cell
@@ -136,8 +144,11 @@ Rectangle {
         }
     }
     Text {
-        visible:!start.tab; x:start.inset; anchors.bottom:parent.bottom; anchors.bottomMargin:12
-        text:start.browser.errorText; color:start.ink; textFormat:Text.PlainText
+        visible:!start.tab && !start.browser.metroSearch
+        x:start.inset; width:start.width-2*x; anchors.bottom:parent.bottom; anchors.bottomMargin:12
+        text:start.browser.errorText || (start.keyboardNavigation && start.currentTile?.clippedLabel ? start.currentTile.fullLabel : "")
+        color:start.ink; textFormat:Text.PlainText; elide:Text.ElideRight
+        font.family:start.browser.theme.family; font.pixelSize:Math.max(13,Math.round(start.pitch*.09))
     }
     Loader {
         id:dashboard

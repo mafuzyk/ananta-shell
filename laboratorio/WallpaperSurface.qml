@@ -23,7 +23,8 @@ Item {
     readonly property string videoKey: videoSource.length ? videoSource + "\n" + videoQuality : ""
     readonly property bool videoDiscard: !!host.guard?.locked || !!host.guard?.secure ||
         ["lock-preview","wallpaper"].includes(host.tools.page) ||
-        (host.tools.page === "menu" && ["SpaceLauncher","Overview"].includes(host.tools.menuView)) ||
+        (host.tools.page === "menu" && (["SpaceLauncher","Overview"].includes(host.tools.menuView) ||
+            host.tools.currentMenu?.startScreen === true)) ||
         (fullscreen && setup.pauseVideoWhenFullscreen!==false) ||
         (setup.pauseVideoWallpaperOnBattery!==false && !!host.tools.energy?.onBattery)
     readonly property bool videoActive: visible && videoKey.length > 0 && host.profile.motion && !videoDiscard

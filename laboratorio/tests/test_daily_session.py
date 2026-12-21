@@ -1,6 +1,7 @@
 """Local tests only. No login, desktop, IPC or service is contacted."""
 from pathlib import Path
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -471,6 +472,66 @@ class StandaloneAndFallbackTests(unittest.TestCase):
             with self.assertRaises(daily.Refused) as ctx:
                 daily.validate_standalone_owners(pair)
             self.assertIn(expected, str(ctx.exception))
+
+    def test_exhaustion_does_not_renew_the_budget_via_systemd(self):
+        session = daily.StandaloneSession.__new__(daily.StandaloneSession)
+        session.recovery = daily.RecoveryState()
+        for now in (1, 3, 6):
+            session.recovery.failure(now)
+        session.child = Mock(pid=10)
+        session.child.poll.return_value = 1
+        session.lock = Mock(running=False)
+        session.stopping = False
+        session.watch = lambda: session.loop(None, None)
+        with patch.object(daily, 'StandaloneSession', return_value=session), patch.object(daily.os,'umask'):
+            self.assertEqual(daily.main(['_session']), 75)
+
+    def test_recovery_serves_status_while_locked_and_defers_restart(self):
+        session = daily.StandaloneSession.__new__(daily.StandaloneSession)
+        session.recovery = daily.RecoveryState()
+        session.child = Mock(pid=10)
+        session.child.poll.return_value = 1
+        session.lock = Mock(monitor=None, running=True)
+        session.stopping = False
+        session.start_ui = Mock(side_effect=lambda: setattr(session, 'stopping', True))
+        server, stream = Mock(), Mock()
+        stream.channels.return_value = ()
+        stream.receive.return_value = (False, False)
+        from unittest.mock import MagicMock
+        channel = MagicMock()
+        server.accept.return_value = (channel, None)
+        channel.getsockopt.return_value = daily.struct.pack('3i', 1, os.getuid(), 1)
+        channel.recv.return_value = b'diagnostics'
+        clock = [0]
+        def select(*args):
+            clock[0] += .5
+            self.assertLess(clock[0], 5)
+            session.start_ui.assert_not_called()
+            if clock[0] >= 2:
+                session.lock.running = False
+            return [server], [], []
+        with patch.object(daily.time, 'monotonic', side_effect=lambda:clock[0]), \
+                patch.object(daily.time, 'sleep', side_effect=AssertionError('blocked control socket')), \
+                patch.object(daily.select_module, 'select', side_effect=select):
+            session.loop(server, stream)
+        session.start_ui.assert_called_once()
+        self.assertGreaterEqual(clock[0], 2)
+        status = json.loads(channel.send.call_args_list[0].args[0])
+        self.assertFalse(status['ready'])
+        self.assertEqual(status['shell']['serviceState'], 'waiting')
+        self.assertEqual(status['shell']['restartCount'], 1)
+
+    def test_recovery_diagnostics_do_not_relay_private_shell_payload(self):
+        session = daily.StandaloneSession.__new__(daily.StandaloneSession)
+        session.recovery = daily.RecoveryState()
+        session.status = Mock(return_value={'ready':True, 'notes':'private', 'stats':{
+            'serviceState':'waiting','restartCount':1,'lastFailure':100,'nextRetryAt':1100,'url':'secret'}})
+        result = json.loads(session.diagnostics())
+        self.assertEqual(result['stats'],dict(serviceState='waiting',restartCount=1,lastFailure=100,nextRetryAt=1100))
+        self.assertEqual(result['shell']['serviceState'],'healthy')
+        self.assertNotIn('notes',result)
+        session.status.return_value = {}
+        self.assertFalse(json.loads(session.diagnostics())['ready'])
 
     def test_standalone_session_runs_without_end4_or_lua(self):
         self._bind_sock(self.root / "wayland-1")

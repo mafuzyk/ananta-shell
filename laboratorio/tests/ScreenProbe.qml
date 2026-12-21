@@ -26,6 +26,8 @@ Item {
         readonly property var active:null
         readonly property bool recording:false
         readonly property real retreat:0
+        readonly property bool pointerOpen:false
+        function triggerOffsetFor() { return {x:0,y:0} }
         property string page:"clipboard"
         readonly property string presented:page
         readonly property var clip:items

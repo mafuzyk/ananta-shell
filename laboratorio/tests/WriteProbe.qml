@@ -41,6 +41,10 @@ ShellRoot {
     DesktopProfile { id:prefs; host:test }
     QtObject {
         id: controller
+        readonly property real presence:1
+        readonly property real retreat:0
+        readonly property bool pointerOpen:false
+        function triggerOffsetFor() { return {x:0,y:0} }
         readonly property var host: test
         readonly property var prefs: test.profile
         readonly property var theme: themeStub

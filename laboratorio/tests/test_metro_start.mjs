@@ -6,6 +6,15 @@ const source=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8')
 const layout=vm.createContext({})
 vm.runInContext(source('MetroLayout.js').replace('.pragma library',''),layout)
 
+test('Metro keeps four rows and a readable label at the supported desktop sizes',()=>{
+    for (const [width,height] of [[800,600],[1366,768],[1920,1080],[3840,2160]]) {
+        const pitch=layout.tilePitch(width,height)
+        assert.ok(pitch>=101)
+        assert.ok(height*.208+4*pitch<=height-30)
+        assert.ok(2*width*.074+6.72*pitch<=width+8)
+    }
+})
+
 test('Metro groups pack variable spans without overlapping or dropping entries',()=>{
     for(const rows of [3,4,5,6]) for(const count of [0,1,8,12,24]) {
         const items=Array.from({length:count},(_,i)=>({id:String(i)}))

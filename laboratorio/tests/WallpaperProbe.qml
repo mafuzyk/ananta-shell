@@ -24,7 +24,7 @@ ShellRoot {
     }
     QtObject { id: gate; property bool locked:false; property bool secure:false }
     QtObject { id: energy; property bool onBattery:false }
-    QtObject { id: controller; property string page:""; property string menuView:""; property var energy: energy }
+    QtObject { id: controller; property string page:""; property string menuView:""; property var energy: energy; property var currentMenu:null }
     Window {
         id: plate
         width: 1152; height: 744; visible: true
@@ -127,6 +127,14 @@ ShellRoot {
                     reset(); --test.step
                     return
                 }
+                if (controller.menuView === "Overview") {
+                    controller.menuView = "AppBrowser"
+                    controller.currentMenu = {startScreen:true}
+                    controller.page = "menu"
+                    reset(); --test.step
+                    return
+                }
+                controller.currentMenu = null
                 controller.menuView = ""
                 prefs.motion = false
                 reset(); ++test.step

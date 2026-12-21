@@ -1,6 +1,7 @@
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 try:
@@ -10,6 +11,38 @@ except ModuleNotFoundError:
 
 
 class MeasurePerformanceTests(unittest.TestCase):
+    def test_failure_does_not_discard_partial_samples(self):
+        first = {'ticks':1,'rss_bytes':4096,'pids':[1]}
+        with patch.object(measure,'process_tree_usage',side_effect=[first,ProcessLookupError('missing statm')]):
+            result=measure.measure_command('labwc','idle',['sleep','10'],interval=.01)
+        self.assertEqual(result['status'],'failed')
+        self.assertEqual(result['reason'],'missing statm')
+        self.assertEqual(result['usage'][0]['rss_bytes'],4096)
+        self.assertIsNone(result['usage'][1]['rss_bytes'])
+
+    def test_timed_command_missing_binary(self):
+        self.assertEqual(measure.run_command_timed(['/absent/probe'])['status'],'unavailable')
+
+    def test_early_exit_is_not_a_complete_measurement(self):
+        result=measure.measure_command('niri','idle',['true'],duration=10,interval=.01)
+        self.assertEqual(result['status'],'failed')
+        self.assertIn('early',result['reason'])
+
+    def test_missing_process_is_not_reported_as_idle(self):
+        with tempfile.TemporaryDirectory() as root:
+            with self.assertRaises(ProcessLookupError):
+                measure.process_tree_usage(12, proc_root=Path(root))
+
+    def test_measurement_deadline_is_a_normal_stop(self):
+        report = measure.measure_command('labwc', 'idle', ['sleep','5'], duration=.06, interval=.02)
+        self.assertEqual(report['status'], 'ok')
+        self.assertIsNone(report['usage'][0]['cpu'])
+
+    def test_missing_program_preserves_backend_report(self):
+        report = measure.measure_command('niri', 'idle', ['/nonexistent/absent'])
+        self.assertEqual(report['status'], 'unavailable')
+        self.assertIn('reason', report)
+
     def test_process_tree_reads_cpu_and_rss_from_proc(self):
         with tempfile.TemporaryDirectory() as root:
             proc = Path(root)

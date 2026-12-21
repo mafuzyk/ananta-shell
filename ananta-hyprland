@@ -157,7 +157,7 @@ _installer_language "$@"
 case "${1:-}" in
     --help|-h|ajuda|help|"")
         if [[ $backend != hyprland ]]; then
-            printf '%s\n' "Ananta Shell · $backend" "  $launcher start | status | stop | settings | doctor [--json]" \
+            printf '%s\n' "Ananta Shell · $backend" "  $launcher start | status [--json] | stop | settings | doctor [--json]" \
                 "  $launcher enable | disable | repair | update | rollback | version | uninstall" \
                 "  $launcher action menu|controls|notices|settings|compositor|power-menu"
             exit 0
@@ -175,7 +175,7 @@ Ananta Shell para Hyprland
   version                  Mostra a versão e o identificador dos arquivos
   settings                 Abre os ajustes da Ananta
   start [--brightness]     Inicia a Ananta no Hyprland
-  status | stop            Mostra o estado ou encerra a Ananta
+  status [--json] | stop   Mostra o estado ou encerra a Ananta
   enable | disable         Configura ou remove o início automático
   repair                   Configura ou repara a sessão Hyprland
   check                    [end4-pC] Confere se a sessão end4-pC aceita a troca
@@ -203,7 +203,7 @@ Ananta Shell for Hyprland
   version                  Show the version and the file identifier
   settings                 Open Ananta Settings
   start [--brightness]     Start Ananta on Hyprland
-  status | stop            Show status or stop Ananta
+  status [--json] | stop   Show status or stop Ananta
   enable | disable         Set up or remove automatic startup
   repair                   Set up or repair the Hyprland session
   check                    [end4-pC] Check whether an end4-pC session accepts the swap

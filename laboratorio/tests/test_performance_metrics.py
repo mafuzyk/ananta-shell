@@ -58,6 +58,18 @@ class PerformanceMetricsTests(unittest.TestCase):
             loaded = json.loads(path.read_text())
         self.assertEqual(loaded, report)
 
+    def test_report_preserves_other_files_and_last_valid_result(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'report.json'
+            other = Path(folder) / 'unrelated'
+            other.write_text('keep')
+            path.with_name('.report.json.tmp').symlink_to(other)
+            metrics.write_report(path, {'version': 1})
+            self.assertEqual(other.read_text(), 'keep')
+            with self.assertRaises(ValueError):
+                metrics.write_report(path, {'cpu': float('nan')})
+            self.assertEqual(json.loads(path.read_text()), {'version': 1})
+
 
 if __name__ == '__main__':
     unittest.main()

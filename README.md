@@ -257,10 +257,12 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
 ### 6. Performance and stability
 
 - [x] Add a metrics contract, an isolated per-compositor runner, and bounded shell recovery with backoff. *(initial foundation completed in `main`)*
-- [ ] Run the same measurements on Hyprland, Niri, MangoWC and labwc.
+- [x] Run the same measurements on Hyprland, Niri, MangoWC and labwc in the private phase-six prefix. The long Hyprland/Niri/MangoWC run and the 10-second labwc run are in `/tmp/opencode/phase6-performance.json`; the matched short trial is in `/tmp/opencode/phase6-trial.json`. MangoWC requires the compatible wlroots library used by the trial.
 
-- [ ] Measure idle CPU use, memory over long sessions and launch times for the launcher and settings.
-- [ ] Reduce wallpaper resource use and recover from service failures without restarting the desktop.
+- [x] Measure idle CPU use, long-session memory and launcher/settings open times. The runner includes the process tree and marks invalid samples unavailable.
+- [x] Release the wallpaper decoder when the Metro Start screen covers the display and recover failed services without restarting the desktop.
+- [x] Expose `status --json` with shell and metrics-monitor states, attempts and recovery deadlines.
+- [ ] Confirm locking, portals, multiple monitors and physical brightness control in real logins.
 
 ### 7. Visual editing
 

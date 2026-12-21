@@ -15,7 +15,7 @@ def stage(root):
     app = root / "controls"
     app.mkdir(mode=0o700)
     for pattern in ("*.qml", "*.js", "icons/*.svg", "icons/ananta.png", "tuning.json", "adapters/*/*.qml", "adapters/*/*.js",
-                    "binaries.py", "local_video.py", "wallpaper_video.py", "launcher_files.py", "desktop_launch.py", "share_code.py", "palette_export.py", "calendar_events.py", "shell_profile.py", "screenshot.py", "capture_ink.py", "fontes/*.woff2", "vendor/tomlkit/**/*.py"):
+                    "ananta_state.py", "binaries.py", "local_video.py", "wallpaper_video.py", "launcher_files.py", "desktop_launch.py", "share_code.py", "palette_export.py", "calendar_events.py", "shell_profile.py", "screenshot.py", "capture_ink.py", "fontes/*.woff2", "vendor/tomlkit/**/*.py"):
         for source in LAB.glob(pattern):
             if source.name == "shell.qml":
                 continue
@@ -191,7 +191,7 @@ def run():
             shutil.copyfile(LAB/"clipboard.py", app/"clip_worker.py")
             shutil.copyfile(LAB/"tests/clip_fixture.py", app/"clipboard.py")
             profile = root/"state/ananta/editor/shell.json"
-            profile.parent.mkdir(mode=0o700, exist_ok=True)
+            profile.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             profile.write_text(json.dumps({"version":1,"reduceMotion":True,"deviceOptions":{"clipHyprland":True}}))
             env.update(ANANTA_CLIP_IMAGES="1",ANANTA_TEST_PARENT=str(os.getpid()))
             probes=[("ClipProbe",i) for i in range(12)]
@@ -205,7 +205,7 @@ def run():
         elif os.environ.get("ANANTA_WALLPAPER_TEST") == "1":
             probes = [("WallpaperProbe", 0)] + [("PresetProbe", i) for i in range(7)]
         elif os.environ.get("ANANTA_WIDGET_TEST")=="1":
-            probes = [("SurfaceProbe", 4)]
+            probes = [("SurfaceProbe", 4), ("StatsRecoveryProbe", 0)]
         elif not short:
             check_qr_encoder(app, env)
             probes.extend([("LightProbe", 0), ("TypeProbe", 0),
@@ -214,11 +214,24 @@ def run():
                            ("SurfaceProbe", 3), ("SurfaceProbe", 1), ("SurfaceProbe", 5), ("SurfaceProbe", 4),
                            ("SurfaceProbe", 6)])
         for probe, index in probes:
+            # The previous probe already exited and its stdout was checked.
+            # Discard its private Quickshell logs before starting another engine.
+            shutil.rmtree(root/'runtime/quickshell',ignore_errors=True)
             cache_dir = Path(env["XDG_CACHE_HOME"])
             shutil.rmtree(cache_dir, ignore_errors=True)
             cache_dir.mkdir(mode=0o700, exist_ok=True)
             env["ANANTA_PROBE_INDEX"] = str(index)
             env["XDG_DATA_DIRS"] = env["XDG_DATA_HOME"]
+            if probe=='StatsRecoveryProbe':
+                (app/'system_stats.py').write_text('''import pathlib, time
+count = pathlib.Path(__file__).with_name('attempts')
+n = int(count.read_text())+1 if count.exists() else 1
+count.write_text(str(n))
+if n<=4:
+    raise SystemExit(1)
+print('{"cpu":23}',flush=True)
+time.sleep(20)
+''')
             if probe == "SurfaceProbe" and index == 5:
                 # Give all launcher layouts the same long list, without
                 # discovering or executing any applications on the host.
@@ -259,7 +272,7 @@ def run():
                         f'<rect width="320" height="180" fill="{color}"/></svg>')
             if probe == "WriteProbe":
                 profile = root / "state/ananta/editor/shell.json"
-                profile.parent.mkdir(mode=0o700, exist_ok=True)
+                profile.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
                 profile.write_text(json.dumps({"version":1,"notes":["Original","B"],"reduceMotion":True,
                                                "deviceOptions":{"noteAutosave":False}}))
             if probe == "ClipProbe":
@@ -313,6 +326,8 @@ def run():
                             shutil.copyfile(p, dest / p.name)
                 raise RuntimeError((exc.output or b"").decode(errors="replace")[-3000:]) from exc
             log = result.stdout.decode(errors="replace")
+            if probe=='StatsRecoveryProbe' and 'PANELS_OK' in log:
+                assert (app/'attempts').read_text()=='5'
             if probe == "ClipProbe" and "PANELS_OK" in log:
                 mode=json.loads(profile.read_text()).get("deviceOptions",{}).get("clipAutoStart","off")
                 assert mode==["images","images","text","text","off","off","text","text","text","text","text","text"][index],mode

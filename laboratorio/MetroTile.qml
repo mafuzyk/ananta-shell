@@ -12,6 +12,8 @@ Controls.AbstractButton {
     readonly property bool selected: menu.cursor===position
     readonly property bool photo: app.id==="wallpaper" && !!host.activePath
     readonly property bool installed: position>=menu.firstApp
+    readonly property bool clippedLabel: label.truncated || detail.truncated
+    readonly property string fullLabel: app.name+(value?" · "+value:"")
     readonly property string value: {
         switch(app.id) {
         case "dashboard": return menu.prefs.minutes(host.now)
@@ -24,9 +26,10 @@ Controls.AbstractButton {
         }
     }
     padding:0; hoverEnabled:true; focusPolicy:Qt.NoFocus
-    Accessible.name:app.name+(value?" · "+value:"")
+    Accessible.name:fullLabel
+    Accessible.focused:selected && menu.keyboardNavigation
     onClicked:{menu.cursor=position;menu.activate(position,true)}
-    Controls.ToolTip.visible:hovered && (label.truncated || detail.truncated)
+    Controls.ToolTip.visible:hovered && clippedLabel
     Controls.ToolTip.text:Accessible.name; Controls.ToolTip.delay:450
     HoverHandler { cursorShape:Qt.PointingHandCursor }
     TapHandler {
@@ -83,7 +86,7 @@ Controls.AbstractButton {
             y:art.beside?art.y+(art.height-height)/2:parent.pad*.6
             horizontalAlignment:art.beside?Text.AlignLeft:Text.AlignRight
             text:button.value;color:"white";textFormat:Text.PlainText;elide:Text.ElideRight
-            font.pixelSize:Math.round(button.menu.pitch*(art.beside?.21:.125));font.weight:350
+            font.pixelSize:Math.round(button.menu.pitch*(art.beside?.21:.125));font.weight:art.beside?350:400
             fontSizeMode:Text.HorizontalFit;minimumPixelSize:12
         }
         Text {

@@ -902,13 +902,13 @@ Item {
                     id: toolsRow
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    height: parent.height
+                    height: personalize.height
                     spacing: browser.gap
 
                     Controls.AbstractButton {
                         id: personalize
                         width: personalizeLabel.visible ? personalizeRow.implicitWidth + Math.round(30 * browser.k) : personalize.height
-                        height: Math.min(parent.height, Math.max(36, Math.round(46 * browser.k)))
+                        height: Math.min(browser.headH, Math.max(36, Math.round(46 * browser.k)))
                         padding: 0
                         hoverEnabled: true
                         focusPolicy: Qt.StrongFocus
@@ -967,7 +967,7 @@ Item {
                             : close.hovered ? browser.hoverColor : browser.chipColor
                         readonly property color fore: Looks.fitAccent(browser.textColor, fill, 5.5)
                         Accessible.name: I18n.t("Fechar o seletor de aplicativos")
-                        onClicked: browser.tools.dismiss()
+                        onClicked: browser.metroSearch ? browser.dismissOrReset() : browser.tools.dismiss()
                         Keys.onReturnPressed: click()
                         Keys.onEnterPressed: click()
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
@@ -1194,6 +1194,7 @@ Item {
         id: metroPane
         anchors.fill:parent
         active:browser.startScreen
+        enabled:!browser.metroSearch
         sourceComponent:MetroStart { browser:metroPane.browserRoot }
         readonly property var browserRoot: browser
     }

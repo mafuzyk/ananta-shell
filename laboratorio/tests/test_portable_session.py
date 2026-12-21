@@ -19,6 +19,13 @@ import user_install
 
 
 class SessionTests(unittest.TestCase):
+    def test_portable_supervisors_have_independent_recovery_state(self):
+        env = dict(ANANTA_SESSION_PID='123', XDG_RUNTIME_DIR='/tmp/isolated')
+        first = portable_session.PortableSession(env)
+        second = portable_session.PortableSession(env)
+        first.recovery.failure(1)
+        self.assertNotEqual(first.recovery.status(1), second.recovery.status(1))
+
     def test_endpoint_is_bound_to_display_and_process(self):
         env = dict(XDG_RUNTIME_DIR='/run/user/1000', ANANTA_SESSION_BACKEND='labwc',
                    ANANTA_SESSION_PID='123', WAYLAND_DISPLAY='wayland-1')

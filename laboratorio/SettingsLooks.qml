@@ -119,7 +119,10 @@ Column {
             Catalog.toggle("widgetGlass",I18n.t("Vidro nos widgets"),"blur_on"),
             Catalog.toggle("includeZones","Usar fusos do preset end4","public","Com a opção desligada, seus relógios mantêm as cidades escolhidas.")])
     }
-    DesktopAppPicker { width:parent.width; prefs:gallery.prefs; ink:gallery.skin.ink }
+    DesktopAppPicker {
+        width:parent.width; prefs:gallery.prefs; ink:gallery.skin.ink; surface:gallery.skin.button
+        accent:gallery.skin.accent; accentText:gallery.skin.accentText
+    }
     Row {
         visible:!gallery.view.dialog
         spacing:6

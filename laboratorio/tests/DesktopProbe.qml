@@ -65,6 +65,11 @@ ShellRoot {
     function iconUrl(id:string):string { return "" }
     QtObject {
         id:controller
+        readonly property real presence:1
+        readonly property real retreat:0
+        readonly property bool pointerOpen:false
+        function triggerOffsetFor() { return {x:0,y:0} }
+        function originFor(x,y,w,h,fallback) { return fallback }
         property string page:""
         readonly property string presented:page
         readonly property string contentPage:presented
@@ -261,7 +266,7 @@ ShellRoot {
                 if (!panel || panel.radius || (vertical ? panel.height!==plate.height : panel.width!==plate.width))
                     return test.fail("dock did not fill "+prefs.dockSide)
                 if ((vertical ? dock.width : dock.height)!==prefs.dockWidth) return test.fail("bar depth")
-                if (skin==="yaru" && !Qt.colorEqual(panel.color,Qt.alpha("#131313",prefs.barAlpha/100)))
+                if (skin==="yaru" && !Qt.colorEqual(panel.color,Qt.alpha(prefs.darkFor(skin)?"#131313":"#f6f5f4",prefs.barAlpha/100)))
                     return test.fail("Ubuntu dock tint "+panel.color)
                 if (prefs.dockStyle==="rail") {
                     const last=test.find(dock,"dock-item-menu")

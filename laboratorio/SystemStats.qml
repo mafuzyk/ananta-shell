@@ -30,9 +30,19 @@ Scope {
     // A quick reopen can still use the previous reading for the remainder
     // of its normal 1.5 s interval. Never hold the process open just in case.
     property double sampledAt: 0
+    property int restartCount: 0
+    property bool exhausted: false
+    property int consecutiveSamples: 0
+    property double lastFailure: 0
+    readonly property var diagnostics: ({
+        serviceState: !active ? "inactive" : exhausted ? "exhausted" : retry.running && restartCount ? "waiting" :
+            restartCount ? "recovering" : ready ? "healthy" : "starting",
+        restartCount, lastFailure:lastFailure || null,
+        nextRetryAt: retry.running && restartCount ? lastFailure+retry.interval : null
+    })
     readonly property int intervalMs: 1500
     function start(): void {
-        if (!monitor || monitor.running || !active) return
+        if (!monitor || monitor.running || !active || exhausted || retry.running) return
         const age = Date.now() - sampledAt
         if (age >= 0 && age < intervalMs) {
             retry.interval = intervalMs - age
@@ -43,6 +53,10 @@ Scope {
     }
 
     function stop(): void {
+        lastFailure = 0
+        restartCount = 0
+        consecutiveSamples = 0
+        exhausted = false
         if (retry)
             retry.stop()
         if (monitor && monitor.running)
@@ -65,7 +79,7 @@ Scope {
         } catch (error) {
             return
         }
-        if (!payload || typeof payload !== "object" || Array.isArray(payload))
+        if (!active || !payload || typeof payload !== "object" || Array.isArray(payload))
             return
 
         metrics.cpu = metric(payload.cpu, -1, -1, 100)
@@ -82,6 +96,10 @@ Scope {
         metrics.cpuName = typeof payload.cpuName === "string" ? payload.cpuName : ""
         sampledAt = Date.now()
         metrics.ready = true
+        if (consecutiveSamples < 4 && ++consecutiveSamples === 4) {
+            restartCount = 0
+            lastFailure = 0
+        }
 
         const point = {
             cpu: metrics.cpu,
@@ -150,7 +168,16 @@ Scope {
         }
         onExited: (code, status) => {
             if (root.active) {
-                retry.interval = 5000
+                root.lastFailure = Date.now()
+                root.consecutiveSamples = 0
+                root.sampledAt = 0
+                metrics.ready = false
+                if (root.restartCount >= 3) {
+                    root.exhausted = true
+                    return
+                }
+                retry.interval = 1000 * Math.pow(2,root.restartCount)
+                root.restartCount++
                 retry.restart()
             }
         }

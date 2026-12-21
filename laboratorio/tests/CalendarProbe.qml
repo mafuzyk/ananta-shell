@@ -36,6 +36,9 @@ Item {
         readonly property var host:fakeHost
         readonly property var theme:probe.tools.theme
         readonly property real retreat:0
+        readonly property bool pointerOpen:false
+        function triggerOffsetFor() { return {x:0,y:0} }
+        function originFor(x,y,w,h,fallback) { return fallback }
         readonly property var prefs:probe.prefs
         readonly property var output:probe.tools.output
         property string last:""

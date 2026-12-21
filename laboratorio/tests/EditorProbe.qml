@@ -62,6 +62,9 @@ ShellRoot {
         readonly property bool animate:false
         function dynamicAccent(light:bool):color {return light?"#493b96":"#c1bfff"}
         readonly property bool jayPage:false
+        readonly property bool compositorPage:false
+        readonly property bool portablePage:false
+        readonly property string portableBackend:""
         readonly property bool hasHyprland:false
         readonly property var nativeEditor:null
         property string page:"modules"
@@ -119,6 +122,7 @@ ShellRoot {
                     id: menu
                     Keys.onPressed: event => { menu.press(event); event.accepted=true }
                     tools:({prefs:test.profile,theme:colors,retreat:0,error:"",action:test.tools.action,
+                        pointerOpen:false,triggerOffsetFor:()=>({x:0,y:0}),
                             finder:{
                                 search:query=>query.length>1 ? [] :
                                     Array.from({length:18},(_,i)=>({id:"app:"+(i+1),name:"Item "+(i+1)})),

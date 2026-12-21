@@ -1,5 +1,11 @@
 .pragma library
 
+function tilePitch(width, height) {
+    // Keep the dashboard in view on 4:3 displays and reserve a footer for
+    // keyboard navigation, including the full name of a truncated tile.
+    return Math.max(64, Math.floor(Math.min(width / 7.85, height * .18, 205)))
+}
+
 // Work in tile units. Scan each four-column group in reading order.
 function pack(items, rows) {
     const occupied = new Set(), tiles = []

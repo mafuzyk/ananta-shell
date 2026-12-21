@@ -87,6 +87,7 @@ class PortableSession(daily.StandaloneSession):
         self.pid = int(env["ANANTA_SESSION_PID"])
         self.hardware = self.stopping = False
         self.child = None
+        self.recovery = daily.RecoveryState()
         self.lock = WaylandLock(env) if env.get("XDG_SESSION_ID") or env["XDG_RUNTIME_DIR"] == f"/run/user/{os.getuid()}" else DisplayOnly()
 
     def verify(self):
@@ -126,7 +127,8 @@ def main(argv):
     backend, command, *args = argv
     command = {"servir":"start", "estado":"status", "voltar":"stop", "fixar":"enable",
                "desfazer":"disable", "reparar":"repair", "personalizar":"settings"}.get(command, command)
-    if len(args) != int(command == "action"):
+    diagnostics = command == 'status' and args == ['--json']
+    if not diagnostics and len(args) != int(command == "action"):
         return 2
     if command in ("enable", "disable", "repair"):
         print(user_install.configure_portable(os.environ, backend, enable=command != "disable"))
@@ -149,6 +151,11 @@ def main(argv):
         request = "estado" if command == "status" else "voltar"
     else:
         return 2
+    if diagnostics:
+        reply = daily.control(env, 'diagnostics')
+        daily.require(reply.startswith('{'), 'O supervisor atual não oferece diagnóstico JSON.')
+        print(reply)
+        return 0
     reply = daily.control(env, request)
     print(reply)
     return 0 if reply in ("pronta", "parada", "ok") else 1

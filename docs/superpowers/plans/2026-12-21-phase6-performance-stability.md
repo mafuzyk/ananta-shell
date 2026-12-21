@@ -60,7 +60,7 @@
 - [ ] Implementar cenários `idle`, `launcher`, `settings` e `long_session`, com o mesmo warm-up e duração em cada backend.
 - [ ] Coletar CPU/memória do processo da shell e seus filhos, além dos tempos de abertura via IPC.
 - [ ] Adicionar `contrato --performance` opt-in, sem executar compositores no contrato puro.
-- [ ] Executar uma rodada real com `ANANTA_TEST_PREFIX` e salvar relatório em `/tmp/opencode/phase6-performance.json`.
+- [x] Executar uma rodada real com `ANANTA_TEST_PREFIX` e salvar relatório em `/tmp/opencode/phase6-performance.json`.
 - [ ] Commitar `feat: add isolated compositor performance runner`.
 
 ### Task 3: Otimização guiada por baseline

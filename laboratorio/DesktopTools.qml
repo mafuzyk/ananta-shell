@@ -512,7 +512,13 @@ Scope {
             Quickshell.execDetached(useDolphin ? ["dolphin","trash:/"] : ["xdg-open","trash:///"])
             return
         }
-        if (key === "search") { open("search",pointer); return }
+        if (key === "search") {
+            if (prefs.lookId==="system:windows81" && prefs.launcherMode==="grid") {
+                if (page!=="menu" || workspaceMenu) open("menu",pointer)
+                if (page==="menu" && currentMenu?.startScreen) currentMenu.searchRequested=true
+            } else open("search",pointer)
+            return
+        }
         if (key === "menubar") { open("desktop-menu",pointer); return }
         if (key === "wallpaper") { open("wallpaper",pointer); return }
         if (key === "wallpaper-random") { prefs.cycleWallpaper(1, true); return }

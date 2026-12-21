@@ -49,6 +49,10 @@ class Refused(RuntimeError):
     """Only fixed, local diagnostics should cross the control socket."""
 
 
+class RecoveryExhausted(Refused):
+    """The service manager must not replenish a spent UI restart budget."""
+
+
 def require(condition, message):
     if not condition:
         raise Refused(message)
@@ -864,6 +868,25 @@ class StandaloneSession:
             pass
         return {}
 
+    def diagnostics(self):
+        data = self.status()
+        now = time.monotonic()
+        recovery = self.recovery.status(now)
+        shell = {'serviceState':recovery['state'], 'restartCount':recovery['restartCount']}
+        offset = time.time() - now
+        for key in ('lastFailure','nextRetryAt'):
+            stamp = recovery[key]
+            shell[key] = None if stamp is None else round((stamp+offset)*1000)
+        stats = data.get('stats')
+        if not isinstance(stats,dict) or stats.get('serviceState') not in (
+                'inactive','starting','healthy','waiting','recovering','exhausted'):
+            stats = {'serviceState':'unavailable'}
+        safe = {'serviceState':stats['serviceState']}
+        for key in ('restartCount','lastFailure','nextRetryAt'):
+            number = stats.get(key)
+            safe[key] = number if type(number) is int and 0 <= number <= 2**53 else None
+        return json.dumps(dict(ready=data.get('ready') is True,shell=shell,stats=safe)).encode('ascii')
+
     def start_ui(self):
         validate_standalone_owners(owners(self.env))
         self.env["ANANTA_DAILY_LOCK"] = self.lock.session
@@ -883,7 +906,7 @@ class StandaloneSession:
             return status
 
         result = wait_for(ready, 12, "A Ananta não confirmou o desktop, os atalhos, a bandeja ou as notificações.")
-        self.recovery.success()
+        self.recovery.ready(time.monotonic())
         return result
 
     def stop_ui(self):
@@ -898,21 +921,29 @@ class StandaloneSession:
     def loop(self, server, stream):
         failures = 0
         next_check = time.monotonic() + 24
+        retry_at = None
         while not self.stopping:
             self.lock.tick(self.call)
-            if self.child.poll() is not None:
-                if self.lock.running:
-                    raise Refused("A interface encerrou durante o bloqueio.")
-                retry = self.recovery.failure(time.monotonic())
-                if retry is None:
-                    raise Refused("A interface falhou três vezes; recuperação interrompida.")
-                time.sleep(retry["delay"])
-                self.start_ui()
-                continue
-            if time.monotonic() >= next_check:
+            down = self.child.poll() is not None
+            if down:
+                # Keep servicing the locker and control socket throughout backoff.
+                if retry_at is None:
+                    retry = self.recovery.failure(time.monotonic())
+                    retry_at = retry['next_retry_at'] if retry else float('inf')
+                if not self.lock.running:
+                    if retry_at == float('inf'):
+                        raise RecoveryExhausted('Três reinícios falharam; recuperação interrompida.')
+                    if time.monotonic() >= retry_at:
+                        self.start_ui()
+                        retry_at = None
+                        failures = 0
+                        next_check = time.monotonic() + 24
+                        continue
+            elif time.monotonic() >= next_check:
                 next_check = time.monotonic() + 4
                 report = self.status()
                 if report.get("desktop") and report.get("ready"):
+                    self.recovery.confirm_stable(time.monotonic())
                     failures = 0
                 elif not self.lock.running:
                     failures += 1
@@ -920,12 +951,13 @@ class StandaloneSession:
             monitor = self.lock.monitor.stdout if self.lock.monitor else None
             readable = select_module.select(
                 [server, stream.listener, *([monitor] if monitor else []), *stream.channels()],
-                [], [], .1 if self.lock.running else .4,
+                [], [], .1 if down or self.lock.running else .4,
             )[0]
             if monitor in readable:
                 self.lock.tick(self.call)
             pulse, _changed = stream.receive(readable, self.child.pid)
-            if pulse:
+            if pulse and not down:
+                self.recovery.confirm_stable(time.monotonic())
                 failures = 0
                 next_check = time.monotonic() + 24
             if server in readable:
@@ -937,9 +969,13 @@ class StandaloneSession:
                         if uid != os.getuid():
                             continue
                         request = channel.recv(64)
-                        if request == b"estado":
+                        if request == b"diagnostics":
+                            reply = self.diagnostics()
+                        elif request == b"estado":
                             data = self.status()
                             reply = b"pronta" if data.get("ready") else b"iniciando"
+                        elif down:
+                            reply = b"ocupada"
                         elif request.startswith(b"action:") and self.env.get("ANANTA_SESSION_BACKEND") in ("niri", "mangowc", "labwc"):
                             action = request[7:]
                             if self.lock.running or action not in (b"menu", b"controls", b"notices", b"settings", b"compositor", b"power-menu", b"lock", b"windows", b"dashboard", b"clipboard"):
@@ -1132,7 +1168,7 @@ def control(env,command):
         _,uid,_=struct.unpack("3i",sock.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))
         require(uid==os.getuid(),"Supervisor incorreto.")
         sock.send(command.encode())
-        return sock.recv(128).decode("ascii")
+        return sock.recv(1024 if command=='diagnostics' else 128).decode("ascii")
 
 
 def supervisor_command(source, hardware, subcommand="_watch"):
@@ -1179,6 +1215,9 @@ def detached(source,hardware,subcommand="_watch"):
 def main(argv):
     os.umask(0o077)
     allowed_cmds = ("testar","estado","voltar","verificar","fixar","desfazer","servir","_watch","_login","_session")
+    diagnostics = argv == ['estado','--json']
+    if diagnostics:
+        argv = ['estado']
     brilho_cmds = ("testar","servir","_watch","_login","_session")
     if not argv or argv[0] not in allowed_cmds or (
             argv[1:] and (argv[1:]!=["--brilho"] or argv[0] not in brilho_cmds)):
@@ -1203,13 +1242,17 @@ def main(argv):
     elif command in ("estado","voltar","fixar"):
         env=desktop_env(os.environ, standalone=True)
         try:
-            reply=control(env,"versao" if command=="fixar" else command)
+            reply=control(env,"diagnostics" if diagnostics else "versao" if command=="fixar" else command)
         except ConnectionRefusedError:
             if command=="voltar":
                 _cleanup_stale_endpoint(address(env))
             raise Refused("A Ananta não está em execução nesta sessão.") from None
         except FileNotFoundError:
             raise Refused("A Ananta não está em execução nesta sessão.") from None
+        if diagnostics:
+            require(reply.startswith('{'),"O supervisor atual não oferece diagnóstico JSON.")
+            print(reply)
+            return 0
         if reply=="ocupada":
             raise Refused("A Ananta está ocupada. Aguarde as operações em andamento, desbloqueie a tela "
                           "se necessário e salve os rascunhos antes de tentar de novo.")
@@ -1244,7 +1287,11 @@ def main(argv):
         print("Ananta ativa em modo independente. Para encerrar, use ananta-hyprland stop")
     elif command=="_session":
         task=StandaloneSession(os.environ,hardware=hw)
-        task.watch()
+        try:
+            task.watch()
+        except RecoveryExhausted as error:
+            print(error, flush=True)
+            return 75
     else:
         task=Handoff(os.environ,hardware=hw,login=command=="_login")
         if command=="verificar":

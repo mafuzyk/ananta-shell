@@ -200,7 +200,7 @@ ShellRoot {
                     observation.snapshot.phase==="ready" && (root.portableDaily || dailyKeys.item?.ready===true) && dailyLink.item?.online===true,
                 tray:root.dailyTray, trayCount:dailyWatcher.item?.items.length ?? 0, notices:messageCenter.canReceive,
                 settings:root.portableDaily ? !!lab.portableEditor.revision : !!editor?.hyprland && !!editor?.ready,
-                locked:lockService.locked
+                locked:lockService.locked, stats:telemetry.diagnostics
             })
         }
         // This only suppresses the UI while the external session locker runs.

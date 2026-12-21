@@ -154,7 +154,7 @@ def fixture(mode):
                 for p in LAB.glob(ext):
                     if p.name!="shell.qml":
                         shutil.copyfile(p,lab/p.name)
-            for name in ("workspace.py","focus_window.py","settings.py","settings.json","hypr_bindings.py","hypr_values.py"):
+            for name in ("workspace.py","focus_window.py","settings.py","settings.json","hypr_bindings.py","hypr_values.py","hypr_motion.py"):
                 shutil.copyfile(LAB/"adapters/hyprland"/name,adapter/name)
             probe="tests/WindowProbe.qml" if mode=="windows" else "tests/WorkspaceProbe.qml"
             shutil.copyfile(LAB/probe,lab/"shell.qml")

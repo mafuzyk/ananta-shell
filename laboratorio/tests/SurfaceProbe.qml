@@ -148,6 +148,9 @@ ShellRoot {
         readonly property var recent:[]
         readonly property bool previewMode:false
         readonly property real retreat:0
+        readonly property bool pointerOpen:false
+        function triggerOffsetFor() { return {x:0,y:0} }
+        function originFor(x,y,w,h,fallback) { return fallback }
         property string error:""
         readonly property var prefs:test.profile
         readonly property var host:test

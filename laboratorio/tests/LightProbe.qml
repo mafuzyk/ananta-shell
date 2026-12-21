@@ -20,6 +20,8 @@ ShellRoot {
     readonly property string presented: page
     readonly property bool videoMode: false
     readonly property real retreat: 0
+    readonly property bool pointerOpen:false
+    function triggerOffsetFor() { return {x:0,y:0} }
     readonly property var output: ({name: "VO-1"})
     readonly property var devices: [d]
     readonly property var screencast: ({available: false})

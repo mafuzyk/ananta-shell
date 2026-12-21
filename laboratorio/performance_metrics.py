@@ -5,7 +5,8 @@ import json
 import math
 import os
 import statistics
-from dataclasses import asdict, dataclass
+import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Mapping
 
@@ -80,6 +81,12 @@ def compare(reports: Iterable[Mapping], *, backends=('hyprland', 'niri', 'mangow
 def write_report(path: str | os.PathLike, report: Mapping) -> None:
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name('.' + target.name + '.tmp')
-    temporary.write_text(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + '\n')
-    os.replace(temporary, target)
+    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=target.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            json.dump(report, stream, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False)
+            stream.write('\n')
+            stream.close()
+            os.replace(temporary, target)
+        finally:
+            temporary.unlink(missing_ok=True)

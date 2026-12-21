@@ -15,6 +15,25 @@ class ServiceRecoveryTests(unittest.TestCase):
         self.assertEqual(state.failure(13), {'attempt': 3, 'delay': 4, 'next_retry_at': 17})
         self.assertIsNone(state.failure(17))
 
+    def test_brief_ready_signal_does_not_reset_crash_loop(self):
+        state = RecoveryState()
+        for attempt, now in enumerate((0, 5, 12), 1):
+            retry = state.failure(now)
+            self.assertEqual(retry['attempt'],attempt)
+            state.ready(retry['next_retry_at'])
+            state.confirm_stable(retry['next_retry_at']+1)
+            self.assertEqual(state.status(now+5)['state'],'recovering')
+        self.assertIsNone(state.failure(20))
+
+    def test_full_stability_period_renews_retry_budget(self):
+        state = RecoveryState()
+        state.failure(0)
+        state.ready(10)
+        state.confirm_stable(69)
+        self.assertEqual(state.status(69)['restartCount'],1)
+        state.confirm_stable(70)
+        self.assertEqual(state.status(70)['state'],'healthy')
+
     def test_success_clears_failure_state(self):
         state = RecoveryState(max_attempts=3, base_delay=1)
         state.failure(10)

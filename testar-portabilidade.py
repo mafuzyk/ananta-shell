@@ -14,7 +14,7 @@ import time
 
 HERE=Path(__file__).resolve()
 LAB=HERE.parent/"laboratorio"
-MODES={"icons":(224,48),"updates":(224,48),"hyprland":(288,48),"hyprland-real":(1024,128),"hyprland-daily":(896,128),"hyprland-delta":(832,128),"hyprland-video":(768,112),"contrato":(256,48),"interface":(224,48),"mesa":(144,48),"busca":(224,48),"widgets":(224,48)}
+MODES={"icons":(224,48),"updates":(224,48),"hyprland":(288,48),"hyprland-real":(1024,128),"hyprland-daily":(896,128),"hyprland-delta":(832,128),"hyprland-video":(768,112),"contrato":(256,48),"interface":(224,48),"mesa":(192,48),"busca":(224,48),"widgets":(224,48)}
 MODES["lancador"]=(224,48)
 MODES["gravacao"]=(160,48)
 MODES["wallpaper"]=(224,48)
@@ -179,8 +179,15 @@ def main():
     parser.add_argument("--render-node",help="opt-in para renderização em monitor virtual. Exemplo: /dev/dri/renderD128")
     parser.add_argument("--capturas",type=Path,help="nova pasta para as capturas do Hyprland privado")
     parser.add_argument("--puro",action="store_true",help="Executa só o contrato sem systemd-run/cgroup.")
+    parser.add_argument("--performance",type=Path,metavar="JSON",help="Mede quatro sessões descartáveis com ANANTA_TEST_PREFIX.")
     parser.add_argument("--isolado",action="store_true",help=argparse.SUPPRESS)
     args=parser.parse_args()
+    if args.performance:
+        if args.modo!='contrato' or args.puro or args.isolado or args.render_node or args.capturas:
+            parser.error('Use contrato --performance JSON sem outros modos.')
+        if not os.environ.get('ANANTA_TEST_PREFIX'):
+            parser.error('Defina ANANTA_TEST_PREFIX para os compositores de teste.')
+        return subprocess.call([PY,'-B',str(LAB/'measure_performance.py'),'--backend','all','--output',str(args.performance)])
     if args.puro and args.modo != "contrato":
         parser.error("--puro exige o modo contrato.")
     if args.puro and (args.isolado or args.render_node or args.capturas):
@@ -241,4 +248,4 @@ def main():
 
 
 if __name__=="__main__":
-    main()
+    raise SystemExit(main())

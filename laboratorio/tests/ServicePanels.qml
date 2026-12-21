@@ -70,6 +70,8 @@ ShellRoot {
     QtObject {
         id:controller
         readonly property real retreat:0
+        function triggerOffsetFor() { return {x:0,y:0} }
+        function originFor(x,y,w,h,fallback) { return fallback }
         readonly property var prefs:preferences
         readonly property var host:test
         readonly property var theme:colors

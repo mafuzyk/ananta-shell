@@ -84,16 +84,38 @@ GAPS = {
 }
 PROVIDERS = {"quickshell": "qs", "hyprland": "Hyprland", "hyprlock": "hyprlock",
              "matugen": "matugen", "ffmpeg-free": "ffmpeg", "curl": "curl"}
-DISTRO_ALIASES = {"endeavouros": "arch", "cachyos": "arch", "manjaro": "arch", "garuda": "arch",
-                  "aeryn": "aerynos"}
-MANAGER_PROBES = (("moss", "aerynos"), ("pacman", "arch"), ("dnf", "fedora"), ("apt-get", "ubuntu"))
+DISTRO_ALIASES = {
+    "endeavouros": "arch", "cachyos": "arch", "manjaro": "arch", "garuda": "arch",
+    "artix": "arch", "arcolinux": "arch", "archcraft": "arch", "archlinux": "arch",
+    "aeryn": "aerynos",
+    "debian": "ubuntu", "linuxmint": "ubuntu", "pop": "ubuntu",
+    "elementary": "ubuntu", "zorin": "ubuntu", "neon": "ubuntu",
+    "nobara": "fedora", "bazzite": "fedora", "ultramarine": "fedora",
+}
+MANAGER_PROBES = (
+    ("moss", "aerynos"),
+    ("pacman", "arch"),
+    ("dnf", "fedora"),
+    ("dnf5", "fedora"),
+    ("apt-get", "ubuntu"),
+    ("nixos-rebuild", "nixos"),
+)
+COMPOSITORS = {
+    "hyprland": {"name": "Hyprland", "status": "supported", "configs": ("hyprland.lua", "hyprland.conf")},
+    "niri": {"name": "Niri", "status": "planned", "configs": ("config.kdl",)},
+    "mangowc": {"name": "MangoWC", "status": "planned", "configs": ("config.conf",)},
+    "labwc": {"name": "labwc", "status": "planned", "configs": ("rc.xml", "autostart")},
+}
+SUPPORTED_COMPOSITORS = ("hyprland",)
+DEFAULT_COMPOSITOR = "hyprland"
+KEYBOARD_PRESETS = ("br", "br-abnt2", "abnt2", "us", "us-intl", "pt", "es", "de", "fr", "gb", "it", "latam")
 
 
 class InstallError(RuntimeError):
     pass
 
 
-def distro():
+def detect_distro():
     try:
         info = platform.freedesktop_os_release()
     except OSError:
@@ -101,15 +123,34 @@ def distro():
     value = str(info.get("ID", "")).strip().lower()
     value = DISTRO_ALIASES.get(value, value)
     if value in MANAGERS:
-        return value
+        return value, "id"
     for candidate in str(info.get("ID_LIKE", "")).lower().split():
         candidate = DISTRO_ALIASES.get(candidate, candidate)
         if candidate in MANAGERS:
-            return candidate
+            return candidate, "id_like"
     for executable, os_id in MANAGER_PROBES:
         if binaries.resolve(executable):
-            return os_id
-    return value
+            return os_id, "manager"
+    return value, "unknown"
+
+
+def distro():
+    return detect_distro()[0]
+
+
+def repository_hints(os_id, unavailable, blockers):
+    hints = []
+    if os_id == "fedora" and (unavailable or blockers):
+        hints.append("No Fedora, ative um COPR ou repositório extra para Hyprland e Quickshell (veja ./ananta-hyprland doctor).")
+    elif os_id == "ubuntu" and (unavailable or blockers):
+        hints.append("No Ubuntu/Debian, instale Quickshell e Matugen por PPA ou compilação local (veja ./ananta-hyprland doctor).")
+    elif os_id == "arch" and (unavailable or blockers):
+        hints.append("No Arch, use um auxiliar AUR (yay ou paru) ou os repositórios Chaotic-AUR/CachyOS para os pacotes ausentes.")
+    if os_id == "nixos":
+        hints.append("No NixOS, use ./install --nix para gerar o módulo de pacotes antes de continuar.")
+    if os_id not in MANAGERS:
+        hints.append("Confira as dependências e o diagnóstico com ./ananta-hyprland doctor.")
+    return hints
 
 
 def _query(command):
@@ -163,16 +204,17 @@ class Inventory:
     present: frozenset
     unavailable: frozenset
     programs: frozenset
+    detection: str = "id"
 
     @classmethod
     def scan(cls):
-        os_id = distro()
+        os_id, detection = detect_distro()
         known = os_id in MANAGERS and os_id != "nixos"
         present = installed(os_id) if known else set()
         programs = _programs()
         present.update(pkg for pkg, exe in PROVIDERS.items() if exe in programs)
         unavailable = GAPS.get(os_id, set()) - _extra_candidates(os_id) - present
-        return cls(os_id, frozenset(present), frozenset(unavailable), frozenset(programs))
+        return cls(os_id, frozenset(present), frozenset(unavailable), frozenset(programs), detection)
 
     @property
     def name(self):
@@ -182,7 +224,7 @@ class Inventory:
         rows = BUNDLES.get(self.os_id, ())
         return tuple(dict.fromkeys(p for name, row in zip(FEATURES, rows) if name in groups for p in row.split()))
 
-    def plan(self, groups):
+    def plan(self, groups, compositor=DEFAULT_COMPOSITOR):
         groups = set(groups) | {"base"}
         wanted = self.packages(groups)
         unknown = [p for p in wanted if p in self.unavailable]
@@ -200,6 +242,10 @@ class Inventory:
             "unavailable": unknown,
             "blockers": blockers,
             "command": command,
+            "os_id": self.os_id,
+            "detection": self.detection,
+            "compositor": compositor,
+            "hints": repository_hints(self.os_id, unknown, blockers),
         }
 
 

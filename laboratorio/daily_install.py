@@ -925,6 +925,7 @@ class HyprlandConfTarget:
         use_systemd: bool = True,
         existing_binds: set[tuple[tuple[str, ...], str]] | None = None,
         trim_leading_newline: bool = False,
+        keyboard: str | None = None,
     ) -> bytes:
         lines = [HYPRLAND_BLOCK_START.decode("ascii")]
         if trim_leading_newline:
@@ -938,6 +939,15 @@ class HyprlandConfTarget:
             if hardware:
                 cmd += " --brilho"
             lines.append(f"exec-once = {cmd}")
+        preset = normalize_keyboard_preset(keyboard)
+        if preset is not None:
+            layout, model, variant = preset
+            lines.extend(["input {", f"    kb_layout = {layout}"])
+            if model:
+                lines.append(f"    kb_model = {model}")
+            if variant:
+                lines.append(f"    kb_variant = {variant}")
+            lines.append("}")
         if keybinds:
             taken = existing_binds or set()
             launcher_combo, launcher_name = LAUNCHER_KEYBIND
@@ -960,15 +970,17 @@ class HyprlandConfTarget:
         hardware: bool = False,
         keybinds: bool = True,
         use_systemd: bool = True,
+        keyboard: str | None = None,
     ) -> Path | None:
+        normalize_keyboard_preset(keyboard)
         with _storage_lock(self.env) as base:
             release = None
             if source is not None or expected is not None:
                 require(source is not None and expected is not None, "Origem e versão devem ser informadas juntas.")
                 release = stage(source, base, expected)
-            return self._enable(base, release, hardware, keybinds, use_systemd)
+            return self._enable(base, release, hardware, keybinds, use_systemd, keyboard=keyboard)
 
-    def _enable(self, base, release, hardware, keybinds, use_systemd):
+    def _enable(self, base, release, hardware, keybinds, use_systemd, keyboard=None):
         path, info, data = self.read()
         span = locate_hyprland_block(data)
         if span is None:
@@ -998,6 +1010,7 @@ class HyprlandConfTarget:
             use_systemd=use_systemd,
             existing_binds=existing_binds,
             trim_leading_newline=trim_leading_newline,
+            keyboard=keyboard,
         )
         if span is None:
             prefix = data if (not data or data.endswith(b"\n")) else data + b"\n"
@@ -1076,6 +1089,7 @@ class HyprlandLuaTarget:
         use_systemd: bool = True,
         existing_binds: set[tuple[tuple[str, ...], str]] | None = None,
         trim_leading_newline: bool = False,
+        keyboard: str | None = None,
     ) -> bytes:
         lines = [HYPRLAND_LUA_BLOCK_START.decode("ascii")]
         if trim_leading_newline:
@@ -1097,6 +1111,15 @@ class HyprlandLuaTarget:
                 f'    hl.exec_cmd("{cmd}")',
                 "end)",
             ])
+        preset = normalize_keyboard_preset(keyboard)
+        if preset is not None:
+            layout, model, variant = preset
+            parts = [f'kb_layout = "{layout}"']
+            if model:
+                parts.append(f'kb_model = "{model}"')
+            if variant:
+                parts.append(f'kb_variant = "{variant}"')
+            lines.append("hl.config({ input = { " + ", ".join(parts) + " } })")
         if keybinds:
             taken = existing_binds or set()
             managed_to_emit: list[tuple[str, str, str, bool]] = []
@@ -1154,15 +1177,17 @@ class HyprlandLuaTarget:
         hardware: bool = False,
         keybinds: bool = True,
         use_systemd: bool = True,
+        keyboard: str | None = None,
     ) -> Path | None:
+        normalize_keyboard_preset(keyboard)
         with _storage_lock(self.env) as base:
             release = None
             if source is not None or expected is not None:
                 require(source is not None and expected is not None, "Origem e versão devem ser informadas juntas.")
                 release = stage(source, base, expected)
-            return self._enable(base, release, hardware, keybinds, use_systemd)
+            return self._enable(base, release, hardware, keybinds, use_systemd, keyboard=keyboard)
 
-    def _enable(self, base, release, hardware, keybinds, use_systemd):
+    def _enable(self, base, release, hardware, keybinds, use_systemd, keyboard=None):
         path, info, data = self.read()
         span = locate_hyprland_lua_block(data)
         if span is None:
@@ -1192,6 +1217,7 @@ class HyprlandLuaTarget:
             use_systemd=use_systemd,
             existing_binds=existing_binds,
             trim_leading_newline=trim_leading_newline,
+            keyboard=keyboard,
         )
         if span is None:
             prefix = data if (not data or data.endswith(b"\n")) else data + b"\n"
@@ -1387,7 +1413,11 @@ def standalone_autostart_status(env: dict[str, str], expected: str) -> str:
         return "unknown"
 
 
-def _apply_standalone_locked(env, base, source: Path, expected: str, hardware: bool) -> str:
+def _apply_standalone_locked(
+    env, base, source: Path, expected: str, hardware: bool,
+    keyboard: str | None = None,
+) -> str:
+    normalize_keyboard_preset(keyboard)
     unit = systemd_unit_target(env)
     conf = hyprland_conf_target(env)
     lua = hyprland_lua_target(env)
@@ -1412,9 +1442,9 @@ def _apply_standalone_locked(env, base, source: Path, expected: str, hardware: b
     release = stage(source, base, expected)
     with unit.change(unit.render(release, hardware=hardware), activate=target is None):
         if target is conf:
-            conf._enable(base, release, hardware, keybinds=True, use_systemd=True)
+            conf._enable(base, release, hardware, keybinds=True, use_systemd=True, keyboard=keyboard)
         elif target is lua:
-            lua._enable(base, release, hardware, keybinds=True, use_systemd=True)
+            lua._enable(base, release, hardware, keybinds=True, use_systemd=True, keyboard=keyboard)
     if target is lua:
         return "hyprland.lua"
     if target is conf:
@@ -1425,7 +1455,9 @@ def _apply_standalone_locked(env, base, source: Path, expected: str, hardware: b
 def _configure_standalone_locked(
     env, base, source: Path, expected: str, *,
     template_dirs=HYPRLAND_TEMPLATE_DIRS, trusted_uid=0,
+    keyboard: str | None = None,
 ) -> str:
+    normalize_keyboard_preset(keyboard)
     require(
         not legacy_managed(env),
         "Há um início automático legado da Ananta em execs.lua. Use ananta-hyprland disable antes de fixar o modo independente.",
@@ -1437,14 +1469,19 @@ def _configure_standalone_locked(
     else:
         hardware = False
     seed_hyprland_config(env, template_dirs=template_dirs, trusted_uid=trusted_uid)
-    target_name = _apply_standalone_locked(env, base, source, expected, hardware=hardware)
+    target_name = _apply_standalone_locked(
+        env, base, source, expected, hardware=hardware, keyboard=keyboard
+    )
     return target_name or "systemd"
 
 
-def enable_standalone(env, source: Path, expected: str, hardware=False) -> str:
+def enable_standalone(env, source: Path, expected: str, hardware=False, keyboard=None) -> str:
     """Prefer the existing marked block, then Lua/conf, else systemd."""
+    normalize_keyboard_preset(keyboard)
     with _storage_lock(env) as base:
-        return _apply_standalone_locked(env, base, source, expected, hardware)
+        return _apply_standalone_locked(
+            env, base, source, expected, hardware, keyboard=keyboard
+        )
 
 
 def _repair_standalone_locked(env, base, source: Path, expected: str) -> str:
@@ -1494,3 +1531,194 @@ def disable_standalone(env) -> bool:
             removed_lua = lua._disable() if lua_span is not None else False
             removed_conf = conf._disable() if conf_span is not None else False
             return removed_lua or removed_conf or changed
+
+
+KEYBOARD_PRESETS: dict[str, tuple[str, str, str]] = {
+    "br": ("br", "pc105", "abnt2"),
+    "br-abnt2": ("br", "pc105", "abnt2"),
+    "abnt2": ("br", "pc105", "abnt2"),
+    "us": ("us", "", ""),
+    "us-intl": ("us", "", "intl"),
+    "pt": ("pt", "", ""),
+    "es": ("es", "", ""),
+    "de": ("de", "", ""),
+    "fr": ("fr", "", ""),
+    "gb": ("gb", "", ""),
+    "it": ("it", "", ""),
+    "latam": ("latam", "", ""),
+}
+
+
+def normalize_keyboard_preset(value: str | None) -> tuple[str, str, str] | None:
+    if value is None or value == "":
+        return None
+    key = str(value).strip().lower()
+    if key not in KEYBOARD_PRESETS:
+        raise Conflict("Layout de teclado desconhecido.")
+    return KEYBOARD_PRESETS[key]
+
+
+def _strip_managed_block(data: bytes, span: tuple[int, int] | None, trim_marker: bytes) -> bytes:
+    if span is None:
+        return data
+    existing_block = data[span[0]:span[1]]
+    cut_start = (
+        span[0] - 1
+        if trim_marker in existing_block
+        and span[0] > 0
+        and data[span[0] - 1:span[0]] == b"\n"
+        else span[0]
+    )
+    return data[:cut_start] + data[span[1]:]
+
+
+def _conf_shortcut_counts(data: bytes) -> tuple[int, int]:
+    span = locate_hyprland_block(data)
+    original = _strip_managed_block(data, span, HYPRLAND_NO_TRAIL_MARKER)
+    taken = _extract_existing_binds(original)
+    preserved = 0
+    managed = 0
+    if any(combo in taken for combo in _SUPER_L_COMBOS):
+        preserved += 1
+    else:
+        managed += 1
+    for combo, _name in STANDARD_KEYBINDS:
+        mods_part, key_part = combo.split(",", 1)
+        norm = _normalize_bind_combo(mods_part, key_part)
+        if norm is not None and norm in taken:
+            preserved += 1
+        else:
+            managed += 1
+    return preserved, managed
+
+
+def _lua_shortcut_counts(data: bytes) -> tuple[int, int]:
+    span = locate_hyprland_lua_block(data)
+    original = _strip_managed_block(data, span, HYPRLAND_LUA_NO_TRAIL_MARKER)
+    taken = _extract_existing_lua_binds(original)
+    preserved = 0
+    managed = 0
+    for name, mods, key, _is_release in LUA_MANAGED_KEYBINDS:
+        if name == "shell_launcher":
+            collision = any(combo in taken for combo in _SUPER_L_COMBOS)
+        else:
+            norm = _normalize_bind_combo(mods, key)
+            collision = norm is not None and norm in taken
+        if collision:
+            preserved += 1
+        else:
+            managed += 1
+    for combo, name in STANDARD_KEYBINDS:
+        if name in _LUA_MANAGED_EQUIVALENTS:
+            continue
+        mods_part, key_part = combo.split(",", 1)
+        norm = _normalize_bind_combo(mods_part, key_part)
+        if norm is not None and norm in taken:
+            preserved += 1
+        else:
+            managed += 1
+    return preserved, managed
+
+
+def inspect_compositor_target(
+    env,
+    *,
+    template_dirs=HYPRLAND_TEMPLATE_DIRS,
+    trusted_uid=0,
+) -> dict:
+    """Read-only summary of the Hyprland startup target; never writes files."""
+    fallback = {
+        "compositor": "hyprland",
+        "mode": "systemd",
+        "path": "",
+        "has_block": False,
+        "backup_supported": False,
+        "preserved_shortcuts": 0,
+        "managed_shortcuts": len(STANDARD_KEYBINDS) + 1,
+    }
+    try:
+        raw_home = env.get("HOME") if hasattr(env, "get") else None
+        if not raw_home:
+            return fallback
+        home = Path(raw_home)
+        if not home.is_dir():
+            return fallback
+        root = Path(env.get("XDG_CONFIG_HOME") or home / ".config")
+        if has_end4_startup(env):
+            return {
+                **fallback,
+                "mode": "end4",
+                "path": str(root / "hypr/hyprland/execs.lua"),
+                "has_block": False,
+                "backup_supported": True,
+            }
+        lua_path = root / "hypr/hyprland.lua"
+        conf_path = root / "hypr/hyprland.conf"
+        lua_data = None
+        conf_data = None
+        if os.path.lexists(lua_path):
+            lua_data = _read_owned_regular(
+                lua_path,
+                "Arquivo hyprland.lua ausente.",
+                "O arquivo hyprland.lua é indireto ou inseguro.",
+            )[2]
+        if os.path.lexists(conf_path):
+            conf_data = _read_owned_regular(
+                conf_path,
+                "Arquivo hyprland.conf ausente.",
+                "O arquivo hyprland.conf é indireto ou inseguro.",
+            )[2]
+        lua_span = locate_hyprland_lua_block(lua_data) if lua_data is not None else None
+        conf_span = locate_hyprland_block(conf_data) if conf_data is not None else None
+        require(
+            not (lua_span is not None and conf_span is not None),
+            "Há blocos da Ananta em hyprland.lua e hyprland.conf. Remova um deles antes de continuar.",
+        )
+        if conf_span is not None or (conf_data is not None and lua_data is None):
+            preserved, managed = _conf_shortcut_counts(conf_data)
+            return {
+                **fallback,
+                "mode": "hyprland.conf",
+                "path": str(conf_path),
+                "has_block": conf_span is not None,
+                "backup_supported": True,
+                "preserved_shortcuts": preserved,
+                "managed_shortcuts": managed,
+            }
+        if lua_data is not None:
+            preserved, managed = _lua_shortcut_counts(lua_data)
+            return {
+                **fallback,
+                "mode": "hyprland.lua",
+                "path": str(lua_path),
+                "has_block": lua_span is not None,
+                "backup_supported": True,
+                "preserved_shortcuts": preserved,
+                "managed_shortcuts": managed,
+            }
+        for filename, mode in (
+            ("hyprland.lua", "seed:hyprland.lua"),
+            ("hyprland.conf", "seed:hyprland.conf"),
+        ):
+            for folder in template_dirs:
+                data = _trusted_template_data(Path(folder) / filename, trusted_uid)
+                if data is None:
+                    continue
+                if filename == "hyprland.conf":
+                    data = re.sub(rb"(?m)^(\s*autogenerated\s*=\s*1\b)", rb"# \1", data)
+                if filename == "hyprland.lua":
+                    preserved, managed = _lua_shortcut_counts(data)
+                else:
+                    preserved, managed = _conf_shortcut_counts(data)
+                return {
+                    **fallback,
+                    "mode": mode,
+                    "path": str(root / "hypr" / filename),
+                    "has_block": False,
+                    "backup_supported": True,
+                    "preserved_shortcuts": preserved,
+                    "managed_shortcuts": managed,
+                }
+        return fallback
+    except (Conflict, OSError, ValueError):
+        return fallback

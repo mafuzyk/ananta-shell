@@ -39,10 +39,32 @@ NATIVE_SOURCES = (
 )
 UPDATE_MANAGERS = ("pacman", "apt", "dnf", "dnf5", "moss", "zypper", "apk", "xbps-install")
 
+_SESSION_PORTAL_PATHS = (
+    "/usr/lib/xdg-desktop-portal",
+    "/usr/libexec/xdg-desktop-portal",
+    "/usr/lib/xdg-desktop-portal-hyprland",
+    "/usr/libexec/xdg-desktop-portal-hyprland",
+)
+_POLKIT_AGENT_PATHS = (
+    "/usr/lib/polkit-kde-authentication-agent-1",
+    "/usr/lib/kf6/polkit-kde-authentication-agent-1",
+    "/usr/libexec/kf6/polkit-kde-authentication-agent-1",
+    "/usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1",
+    "/usr/lib/hyprpolkitagent",
+    "/usr/libexec/hyprpolkitagent",
+)
+_KWALLET_INIT_PATHS = (
+    "/usr/lib/kf6/pam_kwallet_init",
+    "/usr/lib/pam_kwallet_init",
+    "/usr/libexec/kf6/pam_kwallet_init",
+    "/usr/libexec/pam_kwallet_init",
+    "/usr/lib/x86_64-linux-gnu/libexec/pam_kwallet_init",
+)
+
 FEATURE_ORDER = (
     "interface", "captura", "gravacao", "video", "audio", "ajudantes",
     "telas", "apps", "cores", "clima", "relogio",
-    "bloqueio", "compartilhamento", "atualizacoes", "supervisor",
+    "bloqueio", "compartilhamento", "atualizacoes", "supervisor", "sessao",
 )
 FEATURE_LABELS = {
     "interface": "Interface e módulos Qt/Quickshell",
@@ -60,6 +82,7 @@ FEATURE_LABELS = {
     "compartilhamento": "QR code",
     "atualizacoes": "Atualizações",
     "supervisor": "Supervisor em escopo systemd",
+    "sessao": "Serviços de sessão e área de trabalho",
 }
 
 
@@ -137,6 +160,36 @@ def _system_data_dirs(env):
             if path not in result:
                 result.append(path)
     return result
+
+
+def _trusted_exec_paths(names, extra_paths, *, roots, trusted_uid) -> _Found:
+    roots = tuple(roots)
+    for name in names:
+        path = binaries.resolve(name, roots=roots, trusted_uid=trusted_uid)
+        if path:
+            return _ok(path)
+    if roots == tuple(binaries.DEFAULT_ROOTS):
+        for raw in extra_paths:
+            if not isinstance(raw, str) or not raw or "\0" in raw:
+                continue
+            p = Path(raw)
+            if not p.is_absolute():
+                continue
+            try:
+                info = p.lstat()
+                resolved = p.resolve(strict=True)
+            except OSError:
+                continue
+            if (
+                resolved != p
+                or not stat.S_ISREG(info.st_mode)
+                or info.st_uid != trusted_uid
+                or (info.st_mode & 0o022)
+                or not os.access(p, os.X_OK)
+            ):
+                continue
+            return _ok(str(p))
+    return _missing()
 
 
 def _entry(rid, group, essential, kind, name, found: _Found, effect, detail=""):
@@ -327,6 +380,47 @@ def check(backend="hyprland", *, env=None, roots=None, trusted_uid=0,
                "O supervisor roda fora de um escopo systemd próprio, sem o isolamento padrão em .scope.",
                "Opcional: usado quando o socket do systemd do usuário está disponível."))
 
+    add(_entry("xdg-desktop-portal", "sessao", False, "executable", "xdg-desktop-portal",
+               _trusted_exec_paths(
+                   ("xdg-desktop-portal",),
+                   tuple(p for p in _SESSION_PORTAL_PATHS
+                         if Path(p).name == "xdg-desktop-portal"),
+                   roots=roots, trusted_uid=trusted_uid,
+               ),
+               "Captura de tela e diálogos do portal Wayland ficam indisponíveis nos aplicativos.",
+               "Também procurado em /usr/lib e /usr/libexec quando as raízes padrão são usadas."))
+    add(_entry("xdg-desktop-portal-hyprland", "sessao", False, "executable",
+               "xdg-desktop-portal-hyprland",
+               _trusted_exec_paths(
+                   ("xdg-desktop-portal-hyprland",),
+                   tuple(p for p in _SESSION_PORTAL_PATHS
+                         if Path(p).name == "xdg-desktop-portal-hyprland"),
+                   roots=roots, trusted_uid=trusted_uid,
+               ),
+               "O portal do Hyprland fica indisponível; capturas e compartilhamento de tela podem falhar.",
+               "Também procurado em /usr/lib e /usr/libexec quando as raízes padrão são usadas."))
+    add(_entry("xdg-user-dirs-update", "sessao", False, "executable", "xdg-user-dirs-update",
+               binary("xdg-user-dirs-update"),
+               "As pastas pessoais padrão (Downloads, Documentos etc.) não são inicializadas automaticamente."))
+    add(_entry("xdg-mime", "sessao", False, "executable", "xdg-mime", binary("xdg-mime"),
+               "A escolha de aplicativos padrão por tipo de arquivo fica indisponível."))
+    add(_entry("polkit-agent", "sessao", False, "executable",
+               "Agente Polkit (polkit-kde-authentication-agent-1 ou hyprpolkitagent)",
+               _trusted_exec_paths(
+                   ("polkit-kde-authentication-agent-1", "hyprpolkitagent"),
+                   _POLKIT_AGENT_PATHS,
+                   roots=roots, trusted_uid=trusted_uid,
+               ),
+               "Os aplicativos não conseguem pedir autorização administrativa na sessão gráfica."))
+    add(_entry("kwallet-pam", "sessao", False, "executable",
+               "KWallet PAM (pam_kwallet_init)",
+               _trusted_exec_paths(
+                   ("pam_kwallet_init",),
+                   _KWALLET_INIT_PATHS,
+                   roots=roots, trusted_uid=trusted_uid,
+               ),
+               "O KWallet pode não abrir automaticamente no login; segredos pedem desbloqueio manual."))
+
     essential_missing = [item["id"] for item in records
                          if item["essential"] and item["status"] != "ok"]
     counts = {name: sum(item["status"] == name for item in records)
@@ -376,6 +470,16 @@ def render_text(report) -> str:
         lines.append("Resultado: faltam requisitos essenciais: " +
                      ", ".join(report["missingEssential"]))
     lines.append("Itens [?] não são presumidos disponíveis nem ausentes; exigem teste em sessão ou compilação.")
+    lines += [
+        "",
+        "Configuração inicial e manutenção",
+        "  Layout de teclado (ex.: ABNT2): ananta-hyprland settings -> Hyprland -> Teclado "
+        "(ou ./install --keyboard br-abnt2)",
+        "  Apps padrões (XDG): ananta-hyprland settings -> Hyprland -> Apps padrões",
+        "  Serviços de sessão (portal Wayland, Polkit, KWallet): confira o grupo "
+        "Serviços de sessão e área de trabalho acima (opcional: ./install --no-session-services)",
+        "  Manutenção: ananta-hyprland update, rollback, repair, uninstall",
+    ]
     return "\n".join(lines) + "\n"
 
 

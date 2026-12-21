@@ -165,7 +165,7 @@ def request(args, env):
     elif action == "rollback":
         if not info["previous"]:
             raise UpdateError("changed")
-        user_install.install("reverter", env, expected_state=args[1])
+        user_install.install("reverter", env, expected_state=args[1], sync_pin=False)
     else:
         if action == "apply" and not COMMIT.fullmatch(args[2]):
             raise UpdateError("invalid")

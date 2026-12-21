@@ -163,6 +163,8 @@ EN = {
     "A versão anterior mudou. A instalação foi mantida.": "The previous version changed. Your installation was kept.",
     "Ananta {version} em {launcher}. A sessão atual e o início automático continuam como estavam.":
         "Ananta {version} installed at {launcher}. Your current session and autostart settings are unchanged.",
+    "Ananta {version} em {launcher}. O início automático foi atualizado e a sessão atual continua como estava.":
+        "Ananta {version} at {launcher}. Autostart was updated and the current session stays as it is.",
     "Consulte ananta-hyprland help.": "Run ananta-hyprland help for help.",
     "Caminho da versão inválido.": "Invalid release directory.",
     "Metadados indiretos na versão.": "Release metadata cannot be a symbolic link.",
@@ -234,4 +236,40 @@ EN = {
         "end4-pC session detected; autostart was preserved. Run ananta-hyprland check to test.",
     "Sessão Hyprland configurada em {target} (versão {version}). Ao entrar no Hyprland, a Ananta iniciará automaticamente.":
         "Hyprland session configured in {target} (version {version}). When you log in to Hyprland, Ananta will start automatically.",
+
+    # Resilient distribution detection, repository hints and setup options.
+    "No Fedora, ative um COPR ou repositório extra para Hyprland e Quickshell (veja ./ananta-hyprland doctor).":
+        "On Fedora, enable a COPR or extra repository for Hyprland and Quickshell (see ./ananta-hyprland doctor).",
+    "No Ubuntu/Debian, instale Quickshell e Matugen por PPA ou compilação local (veja ./ananta-hyprland doctor).":
+        "On Ubuntu/Debian, install Quickshell and Matugen via a PPA or local build (see ./ananta-hyprland doctor).",
+    "No Arch, use um auxiliar AUR (yay ou paru) ou os repositórios Chaotic-AUR/CachyOS para os pacotes ausentes.":
+        "On Arch, use an AUR helper (yay or paru) or the Chaotic-AUR/CachyOS repositories for the missing packages.",
+    "No NixOS, use ./install --nix para gerar o módulo de pacotes antes de continuar.":
+        "On NixOS, run ./install --nix to generate the package module before continuing.",
+    "Confira as dependências e o diagnóstico com ./ananta-hyprland doctor.":
+        "Check dependencies and diagnostics with ./ananta-hyprland doctor.",
+    "Sessão detectada": "Detected session",
+    "A configuração existente será salva em backup antes de qualquer alteração.":
+        "The existing configuration will be backed up before any change.",
+    "{n} atalho personalizado será preservado.": "{n} custom shortcut will be preserved.",
+    "{n} atalhos personalizados serão preservados.": "{n} custom shortcuts will be preserved.",
+    "Teclado: {keyboard}": "Keyboard: {keyboard}",
+    "Serviços opcionais da sessão serão pulados (--no-session-services).":
+        "Optional session services will be skipped (--no-session-services).",
+    "Próximos passos: rode ~/.local/bin/ananta-hyprland doctor; ajuste teclado/ABNT2 e aplicativos padrão em Settings; use update, rollback ou uninstall para manter a instalação.":
+        "Next steps: run ~/.local/bin/ananta-hyprland doctor; set keyboard/ABNT2 and default apps in Settings; use update, rollback or uninstall to maintain your installation.",
+    "O compositor {name} está planejado para a Fase 9. No momento, os compositores suportados são hyprland (ou none).":
+        "The {name} compositor is planned for Phase 9. Currently supported compositors are hyprland (or none).",
+    "Compositor inválido: {value}. Use auto, hyprland, none, niri, mangowc ou labwc.":
+        "Invalid compositor: {value}. Use auto, hyprland, none, niri, mangowc or labwc.",
+    "Teclado inválido: {value}. Exemplos: {examples}.":
+        "Invalid keyboard: {value}. Examples: {examples}.",
+    "escolhe o compositor (auto, hyprland ou none)":
+        "choose the compositor (auto, hyprland or none)",
+    "define o layout do teclado (ex.: br-abnt2, us, pt)":
+        "set the keyboard layout (e.g. br-abnt2, us, pt)",
+    "pula a configuração opcional dos serviços da sessão (portal, Polkit, KWallet)":
+        "skip optional session services setup (portal, Polkit, KWallet)",
+    "--compositor none não pode ser usado com --repair":
+        "--compositor none cannot be used with --repair",
 }

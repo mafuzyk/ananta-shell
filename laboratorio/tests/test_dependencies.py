@@ -26,7 +26,9 @@ OPTIONAL_BINARIES = (
     "grim", "wl-copy", "magick", "wf-recorder", "ffmpeg", "ffprobe", "pw-play",
     "cc", "pkg-config", "wayland-scanner", "ddcutil", "brightnessctl", "xdg-open",
     "matugen", "curl", "timedatectl", "busctl", "loginctl", "qrencode", "systemd-run",
-    "pacman", "git",
+    "pacman", "git", "xdg-desktop-portal", "xdg-desktop-portal-hyprland",
+    "xdg-user-dirs-update", "xdg-mime", "polkit-kde-authentication-agent-1",
+    "pam_kwallet_init",
 )
 UNKNOWN_IDS = (
     "qt-quick", "quickshell-core", "libcairo", "ffmpeg-libwebp", "qt-multimedia",
@@ -277,6 +279,72 @@ class DependenciesTests(unittest.TestCase):
         self.assertTrue(report["ok"])
         for forbidden in ("subprocess", "socket", "urllib", "http"):
             self.assertFalse(hasattr(dependencies, forbidden), forbidden)
+
+    def test_session_services_group_entries_and_custom_root_isolation(self):
+        self.assertIn("sessao", dependencies.FEATURE_ORDER)
+        self.assertEqual(
+            dependencies.FEATURE_LABELS["sessao"],
+            "Serviços de sessão e área de trabalho",
+        )
+        report = self.install_all_hyprland()
+        items = self.by_id(report)
+        session_ids = (
+            "xdg-desktop-portal", "xdg-desktop-portal-hyprland",
+            "xdg-user-dirs-update", "xdg-mime", "polkit-agent", "kwallet-pam",
+        )
+        for rid in session_ids:
+            self.assertEqual(items[rid]["group"], "sessao", rid)
+            self.assertFalse(items[rid]["essential"], rid)
+            self.assertEqual(items[rid]["status"], "ok", rid)
+            self.assertTrue(items[rid]["path"].startswith(str(self.bin)), rid)
+
+        empty = self.root / "empty-bin"
+        empty.mkdir(mode=0o755)
+        report = self.check("hyprland", roots=(str(empty),))
+        items = self.by_id(report)
+        for rid in session_ids:
+            self.assertEqual(items[rid]["group"], "sessao", rid)
+            self.assertFalse(items[rid]["essential"], rid)
+            self.assertEqual(items[rid]["status"], "missing", rid)
+            self.assertEqual(items[rid]["path"], "", rid)
+
+        extra = self.root / "extra"
+        extra.mkdir(mode=0o755)
+        exe = self.make_exec("tool", extra)
+        self.assertEqual(
+            dependencies._trusted_exec_paths(
+                ("absent",), (str(exe),), roots=(str(empty),), trusted_uid=self.uid
+            ),
+            dependencies._Found("missing"),
+        )
+        with patch.object(dependencies.binaries, "DEFAULT_ROOTS", (str(empty),)):
+            found = dependencies._trusted_exec_paths(
+                ("absent",), (str(exe),), roots=(str(empty),), trusted_uid=self.uid
+            )
+        self.assertEqual(found, dependencies._Found("ok", str(exe)))
+
+        with patch.object(dependencies.binaries, "DEFAULT_ROOTS", (str(empty),)), \
+                patch.object(builtins, "open", side_effect=AssertionError("abriu arquivo")), \
+                patch.object(Path, "read_text", side_effect=AssertionError("leu arquivo")), \
+                patch.object(Path, "read_bytes", side_effect=AssertionError("leu arquivo")):
+            self.assertEqual(
+                dependencies._trusted_exec_paths(
+                    ("absent",), (str(exe),), roots=(str(empty),), trusted_uid=self.uid
+                ),
+                dependencies._Found("ok", str(exe)),
+            )
+
+    def test_render_text_guides_initial_setup_and_maintenance(self):
+        report = self.install_all_hyprland()
+        text = dependencies.render_text(report)
+        self.assertIn("Configuração inicial e manutenção", text)
+        for needle in (
+            "ABNT2", "ananta-hyprland settings", "Teclado", "Apps padrões",
+            "./install --keyboard br-abnt2", "Serviços de sessão", "portal Wayland",
+            "Polkit", "KWallet", "./install --no-session-services",
+            "ananta-hyprland update", "rollback", "repair", "uninstall",
+        ):
+            self.assertIn(needle, text)
 
     def test_check_rejects_unknown_and_removed_jay_backend(self):
         self.assertEqual(dependencies.BACKENDS, ("hyprland",))

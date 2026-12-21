@@ -300,7 +300,7 @@ def pin_installed(env, expected_state, old_pin):
         deploy.login_pin(env, replace=(old_pin, versions[-1]))
 
 
-def install(command, env, source=ROOT, *, expected_state=None):
+def install(command, env, source=ROOT, *, expected_state=None, sync_pin=True):
     require(os.getuid() != 0, "Use a sua conta, sem sudo.")
     source = Path(source).resolve()
     home = Path(env["HOME"])
@@ -340,9 +340,11 @@ def install(command, env, source=ROOT, *, expected_state=None):
 
         if command == "reverter":
             require(len(versions) > 1, "Ainda não há uma versão anterior.")
+            previous_digest = versions[-1]
             versions[-1], versions[-2] = versions[-2], versions[-1]
             digest = versions[-1]
         else:
+            previous_digest = ""
             digest = deploy.version(source)
             versions = [v for v in versions if v != digest] + [digest]
         target = releases / digest
@@ -360,7 +362,19 @@ def install(command, env, source=ROOT, *, expected_state=None):
             owned.add(digest)
         data = json.dumps({"atalhos": str(apps), "versoes": versions, "criadas": sorted(owned)}).encode()
         _commit(home, apps, base, raw, data, stage_step=stage_step)
+        pin_synced = False
+        if command == "reverter" and sync_pin:
+            try:
+                current_pin = deploy.login_pin(env)
+            except (Conflict, OSError):
+                current_pin = ""
+            if current_pin == previous_digest:
+                deploy.login_pin(env, replace=(previous_digest, digest))
+                pin_synced = True
         _cleanup_obsolete_preview_shortcut(env)
+        if pin_synced:
+            return tr("Ananta {version} em {launcher}. O início automático foi atualizado e a sessão atual continua como estava.").format(
+                version=digest[:12], launcher=home / ".local/bin/ananta-hyprland")
         return tr("Ananta {version} em {launcher}. A sessão atual e o início automático continuam como estavam.").format(
             version=digest[:12], launcher=home / ".local/bin/ananta-hyprland")
 
@@ -383,7 +397,14 @@ def _cleanup_obsolete_preview_shortcut(env):
         return
 
 
-def configure_session(env, *, template_dirs=deploy.HYPRLAND_TEMPLATE_DIRS, trusted_uid=0) -> str:
+def configure_session(
+    env,
+    *,
+    template_dirs=deploy.HYPRLAND_TEMPLATE_DIRS,
+    trusted_uid=0,
+    keyboard=None,
+    enable_session_services: bool | None = None,
+) -> str:
     require(os.getuid() != 0, "Use a sua conta, sem sudo.")
     with deploy._storage_lock(env) as base:
         home = Path(env["HOME"])
@@ -399,14 +420,17 @@ def configure_session(env, *, template_dirs=deploy.HYPRLAND_TEMPLATE_DIRS, trust
         deploy.checked_folder(target)
         require(deploy.version(target) == versions[-1], "A cópia instalada não corresponde à versão testada.")
         ananta_state.migrate_legacy_state(env)
+        if enable_session_services is not None:
+            session_services.set_session_services_enabled(env, bool(enable_session_services))
         try:
             _cleanup_obsolete_preview_shortcut(env)
         except OSError:
             pass
-        try:
-            session_services.ensure_portal_config(env)
-        except (OSError, Conflict):
-            pass
+        if enable_session_services is not False and session_services.session_services_enabled(env):
+            try:
+                session_services.ensure_portal_config(env)
+            except (OSError, Conflict):
+                pass
         runtime = env.get("XDG_RUNTIME_DIR")
         if runtime:
             runtime_dir = Path(runtime)
@@ -418,13 +442,27 @@ def configure_session(env, *, template_dirs=deploy.HYPRLAND_TEMPLATE_DIRS, trust
         updated = deploy._configure_standalone_locked(
             env, base, target, versions[-1],
             template_dirs=template_dirs, trusted_uid=trusted_uid,
+            keyboard=keyboard,
         )
         return tr("Sessão Hyprland configurada em {target} (versão {version}). Ao entrar no Hyprland, a Ananta iniciará automaticamente.").format(
             target=updated, version=versions[-1][:12])
 
 
-def repair(env, *, template_dirs=deploy.HYPRLAND_TEMPLATE_DIRS, trusted_uid=0) -> str:
-    return configure_session(env, template_dirs=template_dirs, trusted_uid=trusted_uid)
+def repair(
+    env,
+    *,
+    template_dirs=deploy.HYPRLAND_TEMPLATE_DIRS,
+    trusted_uid=0,
+    keyboard=None,
+    enable_session_services: bool | None = None,
+) -> str:
+    return configure_session(
+        env,
+        template_dirs=template_dirs,
+        trusted_uid=trusted_uid,
+        keyboard=keyboard,
+        enable_session_services=enable_session_services,
+    )
 
 
 def main(argv):

@@ -221,7 +221,13 @@ class UserInstallTests(unittest.TestCase):
             self.assertEqual(
                 ui.repair(self.env, template_dirs=(), trusted_uid=42), "configured"
             )
-        configure.assert_called_once_with(self.env, template_dirs=(), trusted_uid=42)
+        configure.assert_called_once_with(
+            self.env,
+            template_dirs=(),
+            trusted_uid=42,
+            keyboard=None,
+            enable_session_services=None,
+        )
 
     def test_configure_session_without_template_falls_back_to_systemd(self):
         self.run_cmd()
@@ -271,6 +277,58 @@ class UserInstallTests(unittest.TestCase):
         )
         self.assertFalse(
             os.path.lexists(unit.parent / "graphical-session.target.wants" / SYSTEMD_UNIT_NAME)
+        )
+
+    def test_configure_session_saves_keyboard_and_session_services_opt_out(self):
+        self.run_cmd()
+        digest = ui.deploy.version(self.src)
+        conf = self.home / ".config/hypr/hyprland.conf"
+        conf.parent.mkdir(parents=True, mode=0o700)
+        original = b"# personal\n"
+        conf.write_bytes(original)
+        result = ui.configure_session(
+            self.env,
+            template_dirs=(),
+            keyboard="br-abnt2",
+            enable_session_services=False,
+        )
+        self.assertIn("hyprland.conf", result)
+        self.assertIn(digest[:12], result)
+        content = conf.read_bytes()
+        self.assertTrue(content.startswith(original))
+        self.assertIn(
+            b"input {\n    kb_layout = br\n    kb_model = pc105\n    kb_variant = abnt2\n}",
+            content,
+        )
+        portal = self.home / ".config/xdg-desktop-portal/hyprland-portals.conf"
+        self.assertFalse(portal.exists())
+        pref = ui.session_services.session_services_pref_path(self.env)
+        self.assertEqual(pref.read_bytes(), b'{\n  "enabled": false\n}\n')
+        self.assertFalse(ui.session_services.session_services_enabled(self.env))
+
+    def test_rollback_syncs_systemd_login_pin_atomically(self):
+        self.run_cmd()
+        digest_first = ui.deploy.version(self.src)
+        conf = self.home / ".config/hypr/hyprland.conf"
+        conf.parent.mkdir(parents=True, mode=0o700)
+        conf.write_bytes(b"# personal\n")
+        ui.configure_session(self.env, template_dirs=(), enable_session_services=False)
+        unit = ui.deploy.systemd_unit_target(self.env)
+        self.assertIn(f"/releases/{digest_first}/", unit.path.read_text(encoding="utf-8"))
+        (self.src / "VERSION").write_text("2", encoding="utf-8")
+        self.run_cmd("atualizar")
+        digest_second = ui.deploy.version(self.src)
+        self.assertNotEqual(digest_first, digest_second)
+        state = ui.installation(self.env)[2]
+        ui.pin_installed(self.env, state, digest_first)
+        self.assertIn(f"/releases/{digest_second}/", unit.path.read_text(encoding="utf-8"))
+        self.run_cmd("reverter")
+        final = unit.path.read_text(encoding="utf-8")
+        self.assertIn(f"/releases/{digest_first}/", final)
+        self.assertNotIn(digest_second, final)
+        self.assertEqual(
+            sorted(p.name for p in unit.unit_dir.iterdir() if p.name.startswith(".ananta-")),
+            [],
         )
 
     def test_configure_session_preserves_end4_pc_execs_lua(self):

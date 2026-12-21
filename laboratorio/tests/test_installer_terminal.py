@@ -16,7 +16,10 @@ import installer
 import installer_i18n as i18n
 from install_packages import DEFAULT, Inventory
 i18n.language = sys.argv[3]
-fixture = Inventory("arch", frozenset(), frozenset(), frozenset())
+if len(sys.argv) > 4 and sys.argv[4] == "hint":
+    fixture = Inventory("ubuntu", frozenset(), frozenset({"quickshell", "matugen"}), frozenset())
+else:
+    fixture = Inventory("arch", frozenset(), frozenset(), frozenset())
 try:
     selection = installer.choose(fixture, DEFAULT, "Instalar", sys.argv[2] == "color")
 except KeyboardInterrupt:
@@ -26,7 +29,7 @@ print("SELECTION", ",".join(sorted(selection)) if selection else "cancel")
 
 
 class TerminalTests(unittest.TestCase):
-    def start(self, rows=30, cols=108, color=True, language="pt"):
+    def start(self, rows=30, cols=108, color=True, language="pt", hint=False):
         try:
             self.master, self.slave = os.openpty()
         except FileNotFoundError:
@@ -37,7 +40,8 @@ class TerminalTests(unittest.TestCase):
         self.before = termios.tcgetattr(self.slave)
         self.output = bytearray()
         self.process = subprocess.Popen(
-            [sys.executable, "-ISB", "-c", CHOOSER, str(LAB), "color" if color else "mono", language],
+            [sys.executable, "-ISB", "-c", CHOOSER, str(LAB), "color" if color else "mono", language,
+             "hint" if hint else "plain"],
             stdin=self.slave, stdout=self.slave, stderr=self.slave,
             env={"HOME": "/nonexistent", "PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"})
         self.addCleanup(self.process.wait, timeout=3)
@@ -123,6 +127,17 @@ class TerminalTests(unittest.TestCase):
         self.read_until("Read full plan")
         os.write(self.master, b"\x1b[[B")
         self.read_until("Ver todo o plano")
+        os.write(self.master, b"q")
+        self.read_until("SELECTION cancel")
+        self.restored(0)
+
+    def test_review_renders_repository_hints(self):
+        self.start(language="en", hint=True)
+        self.read_until("Esc  Exit")
+        os.write(self.master, b"\r")
+        review = self.read_until("←  Back")
+        self.assertIn(b"On Ubuntu/Debian", review)
+        self.assertIn(b"PPA", review)
         os.write(self.master, b"q")
         self.read_until("SELECTION cancel")
         self.restored(0)

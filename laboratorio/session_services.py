@@ -5,11 +5,13 @@ a missing tool, portal or bus must never stop Ananta from starting.
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import stat
 import subprocess
 
+import ananta_state
 import binaries
 import daily_install
 
@@ -83,6 +85,74 @@ def has_session_bus(env) -> bool:
         except (OSError, ValueError):
             return False
     return False
+
+
+def session_services_pref_path(env) -> Path | None:
+    if not env.get("HOME"):
+        return None
+    return ananta_state.state_home(env) / "ananta" / "session-services.json"
+
+
+def session_services_enabled(env) -> bool:
+    path = session_services_pref_path(env)
+    if path is None:
+        return True
+    try:
+        if not os.path.lexists(path):
+            return True
+        info = path.lstat()
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or stat.S_ISLNK(info.st_mode)
+            or info.st_uid != os.getuid()
+            or (info.st_mode & 0o022)
+            or info.st_size > 4096
+        ):
+            return True
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        try:
+            if not os.path.samestat(info, os.fstat(fd)):
+                return True
+            raw = os.read(fd, 4097)
+        finally:
+            os.close(fd)
+        if len(raw) > 4096:
+            return True
+        data = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError):
+        return True
+    if not isinstance(data, dict):
+        return True
+    return bool(data.get("enabled", True))
+
+
+def set_session_services_enabled(env, enabled: bool) -> Path:
+    path = session_services_pref_path(env)
+    daily_install.require(path is not None, "Diretório pessoal ausente.")
+    folder = path.parent
+    if not os.path.lexists(folder):
+        missing = []
+        current = folder
+        while not os.path.lexists(current):
+            missing.append(current)
+            if current.parent == current:
+                break
+            current = current.parent
+        for item in reversed(missing):
+            item.mkdir(mode=0o700)
+    daily_install.checked_folder(folder)
+    if os.path.lexists(path):
+        daily_install.require(not os.path.islink(path), "O arquivo de serviços de sessão é indireto.")
+    payload = (json.dumps({"enabled": bool(enabled)}, indent=2) + "\n").encode("utf-8")
+
+    def unchanged():
+        if os.path.lexists(path):
+            daily_install.require(
+                not os.path.islink(path), "O arquivo de serviços de sessão é indireto."
+            )
+
+    daily_install.atomic(path, payload, 0o600, unchanged)
+    return path
 
 
 def ensure_portal_config(env, *, system_dirs=SYSTEM_PORTAL_DIRS) -> Path | None:
@@ -286,24 +356,30 @@ def bootstrap_desktop_services(env) -> dict[str, str]:
         return {}
     summary = {"session_env": "", "portal": "", "user_dirs": "", "kwallet": "", "polkit": ""}
     try:
+        services_enabled = session_services_enabled(env)
+    except _ERRORS:
+        services_enabled = True
+    try:
         summary["session_env"] = str(sync_session_env(env))
     except _ERRORS:
         pass
     try:
-        portal = ensure_portal_config(env)
-        summary["portal"] = str(portal) if portal else ""
+        if services_enabled:
+            portal = ensure_portal_config(env)
+            summary["portal"] = str(portal) if portal else ""
     except _ERRORS:
         pass
     try:
         summary["user_dirs"] = str(ensure_user_dirs(env))
     except _ERRORS:
         pass
-    try:
-        summary["kwallet"] = start_kwallet(env)
-    except _ERRORS:
-        pass
-    try:
-        summary["polkit"] = start_polkit_agent(env)
-    except _ERRORS:
-        pass
+    if services_enabled:
+        try:
+            summary["kwallet"] = start_kwallet(env)
+        except _ERRORS:
+            pass
+        try:
+            summary["polkit"] = start_polkit_agent(env)
+        except _ERRORS:
+            pass
     return summary

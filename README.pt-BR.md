@@ -52,6 +52,9 @@ O instalador inclui listas de pacotes para aerynOS, Arch Linux, Fedora e Ubuntu.
 | `./install --minimal` | Começa só com os recursos essenciais para o Hyprland selecionados. |
 | `./install --local` | Instala apenas a shell e os atalhos se você já tiver as dependências. |
 | `./install --yes` | Pula o menu. O gerenciador de pacotes ainda pede confirmação. |
+| `./install --compositor hyprland` | Escolhe o compositor de destino (`auto`, `hyprland` ou `none`). |
+| `./install --keyboard br-abnt2` | Define o layout do teclado (`--teclado` em português; padrões como `br-abnt2`, `us` e `pt`). |
+| `./install --no-session-services` | Pula os serviços opcionais da sessão (`--sem-servicos-sessao`; portal Wayland, Polkit e KWallet). |
 | `./ananta-hyprland doctor` | Verifica as ferramentas essenciais e opcionais sem iniciar uma sessão. |
 
 A interface usa Quickshell e Qt. O Matugen extrai as cores do papel de parede. Fundos em vídeo usam Qt Multimedia, FFmpeg e ffprobe. A captura de tela usa grim, Cairo e wl-copy, além do ImageMagick para JPEG e WebP. A gravação de tela usa wf-recorder.
@@ -193,10 +196,10 @@ Marcamos cada item quando ele chega a uma versão publicada e incluímos o link 
 
 ### 2. Instalador
 
-- [ ] Tornar a detecção de distribuição e pacotes resiliente (aerynOS, Arch e derivados via `ID_LIKE`, Fedora, Ubuntu/Debian e NixOS), com fallback por gerenciador de pacotes e diagnóstico claro quando faltar repositório ou ferramenta opcional.
-- [ ] Permitir escolher o(s) compositor(es) suportados na instalação (Hyprland e, conforme suportados, Niri e MangoWC), gravando blocos gerenciados com backup (`hyprland.lua`, `hyprland.conf`, `config.kdl`, `config.conf`, etc.) sem sobrescrever atalhos existentes sem confirmação.
-- [ ] Guiar a configuração inicial no fluxo de instalação e no `doctor`: layout de teclado (ex.: ABNT2), apps padrões e ativação opcional de serviços de sessão (polkit, KWallet/Secret Service), com `update`, `rollback` e `uninstall` previsíveis.
-- [ ] Validar o instalador (TUI, `--plan`, `--yes`, `--local`, `--nix`) em matriz automatizada de distribuições e versões do Python.
+- [x] Tornar a detecção de distribuição e pacotes resiliente (aerynOS, Arch e derivados via `ID_LIKE`, Fedora, Ubuntu/Debian e NixOS), com fallback por gerenciador de pacotes e diagnóstico claro quando faltar repositório ou ferramenta opcional. *(concluído em `main`)*
+- [x] Permitir escolher o(s) compositor(es) suportados na instalação (Hyprland e, conforme suportados, Niri, MangoWC e labwc), gravando blocos gerenciados com backup (`hyprland.lua`, `hyprland.conf`, `config.kdl`, `config.conf`, `rc.xml`/`autostart`, etc.) sem sobrescrever atalhos existentes sem confirmação. *(concluído em `main`)*
+- [x] Guiar a configuração inicial no fluxo de instalação e no `doctor`: layout de teclado (ex.: ABNT2), apps padrões e ativação opcional de serviços de sessão (polkit, KWallet/Secret Service), com `update`, `rollback` e `uninstall` previsíveis. *(concluído em `main`)*
+- [x] Validar o instalador (TUI, `--plan`, `--yes`, `--local`, `--nix`) em matriz automatizada de distribuições e versões do Python. *(concluído em `main`)*
 
 ### 3. Descontinuação e remoção do Jay
 
@@ -218,7 +221,7 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
 - [ ] Animar as mudanças nas notificações e na dock (incluindo feedback de abertura de apps e indicador de janela ativa), respeitando a opção de reduzir movimentos.
 - [ ] **Perfil de movimento unificado entre compositores (sem alterar o código dos compositores):**
   - [ ] **Hyprland:** presets de curvas e molas para abrir, fechar e mover aplicativos, áreas de trabalho e camadas (`windowsIn`, `windowsOut`, `windowsMove`, `workspaces`, `layers`) alinhados ao `Motion.js`.
-  - [ ] **Niri e MangoWC:** replicar o mesmo perfil de movimento via configuração nativa (`animations`/springs/`custom-shader`/`layer-rule` no Niri; curvas `cubic-bezier`, `zoom`/`fade` e durações no MangoWC) para aproximar ao máximo a experiência entre todos os compositores suportados.
+  - [ ] **Niri, MangoWC e labwc:** replicar o mesmo perfil de movimento via configuração nativa (`animations`/springs/`custom-shader`/`layer-rule` no Niri; curvas `cubic-bezier`, `zoom`/`fade` e durações no MangoWC; transições na própria shell via `layer-shell` e configuração em `rc.xml`/`autostart` no labwc) para aproximar ao máximo a experiência entre todos os compositores suportados.
 
 ### 6. Desempenho e estabilidade
 
@@ -237,18 +240,19 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
 - [ ] Usar o editor visual para criar um tema com layout, controles, animações e papéis de parede próprios da Ananta.
 - [ ] Completar o tema oficial **Windows 8.1 Revamped (Metro + Fluent)** — lançador em grade de *Live Tiles* compactos, acabamento Metro na barra, nos controles rápidos e nas notificações, papel de parede próprio e presença na tela de boas-vindas (releitura para Hyprland/Quickshell, não clone do Explorer/Win32).
 
-### 9. Novos compositores (Niri e MangoWC)
+### 9. Novos compositores (Niri, MangoWC e labwc)
 
 - [ ] Adicionar suporte ao **Niri** (adaptador de observação de janelas, colunas/áreas de trabalho e monitores, atalhos globais, perfil de animações em `config.kdl`, ciclo de sessão e instalação).
 - [ ] Adicionar suporte ao **MangoWC** (adaptador de sessão e IPC, áreas de trabalho, atalhos, perfil de animações em `config.conf` e controles compatíveis com a camada da Ananta).
-- [ ] Manter a experiência o mais consistente possível entre Hyprland, Niri e MangoWC usando apenas a shell e as APIs nativas de cada compositor.
+- [ ] Adicionar suporte ao **labwc** (adaptador de observação de janelas e áreas de trabalho via `wlr-foreign-toplevel`/`layer-shell`, atalhos em `rc.xml`, ciclo de sessão via `autostart` e instalação).
+- [ ] Manter a experiência o mais consistente possível entre Hyprland, Niri, MangoWC e labwc usando apenas a shell e as APIs nativas de cada compositor.
 
 ### 10. Versão estável
 
 - [ ] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador.
 - [ ] Oferecer recuperação guiada e modo seguro para restaurar uma configuração funcional.
 - [x] Automatizar testes de regressão em CI (GitHub Actions rodando `contrato --puro`, checagens de script e validação do instalador). *(concluído em `main`)*
-- [ ] Ampliar o convidado isolado para cobrir `Windows 8.1 Revamped`, atalhos personalizados e apps padrões, e verificar atualizações e estabilidade em Hyprland, Niri e MangoWC.
+- [ ] Ampliar o convidado isolado para cobrir `Windows 8.1 Revamped`, atalhos personalizados e apps padrões, e verificar atualizações e estabilidade em Hyprland, Niri, MangoWC e labwc.
 
 ## Créditos e licença
 

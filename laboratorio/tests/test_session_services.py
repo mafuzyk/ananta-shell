@@ -34,6 +34,92 @@ class SessionServicesTests(unittest.TestCase):
         env.update(extra)
         return env
 
+    def test_session_services_pref_path_and_enabled_defaults(self):
+        self.assertIsNone(services.session_services_pref_path({}))
+        self.assertIsNone(services.session_services_pref_path({"HOME": ""}))
+        path = services.session_services_pref_path(self.env)
+        self.assertEqual(path, self.home / ".local/state/ananta/session-services.json")
+        custom = self.base / "custom-state"
+        custom_env = {**self.env, "XDG_STATE_HOME": str(custom)}
+        self.assertEqual(
+            services.session_services_pref_path(custom_env),
+            custom / "ananta/session-services.json",
+        )
+        self.assertTrue(services.session_services_enabled(self.env))
+        self.assertTrue(services.session_services_enabled({}))
+        self.assertFalse(path.parent.exists())
+
+    def test_session_services_enabled_parses_safe_preference_file(self):
+        path = services.session_services_pref_path(self.env)
+        path.parent.mkdir(parents=True, mode=0o700)
+        path.write_text('{"enabled": false}\n', encoding="utf-8")
+        path.chmod(0o600)
+        self.assertFalse(services.session_services_enabled(self.env))
+        path.write_text('{"enabled": true}\n', encoding="utf-8")
+        self.assertTrue(services.session_services_enabled(self.env))
+        path.write_text("{}\n", encoding="utf-8")
+        self.assertTrue(services.session_services_enabled(self.env))
+        path.write_text("[1]\n", encoding="utf-8")
+        self.assertTrue(services.session_services_enabled(self.env))
+        path.write_text("not json", encoding="utf-8")
+        self.assertTrue(services.session_services_enabled(self.env))
+        path.write_bytes(b'{"enabled": false}\x00')
+        self.assertTrue(services.session_services_enabled(self.env))
+        path.write_text('{"enabled": false}\n', encoding="utf-8")
+        path.chmod(0o660)
+        self.assertTrue(services.session_services_enabled(self.env))
+        path.chmod(0o600)
+        path.write_bytes(b'{"enabled": false}' + b" " * 5000)
+        self.assertTrue(services.session_services_enabled(self.env))
+        path.unlink()
+        other = self.base / "other.json"
+        other.write_text('{"enabled": false}\n', encoding="utf-8")
+        path.symlink_to(other)
+        self.assertTrue(services.session_services_enabled(self.env))
+
+    def test_set_session_services_enabled_writes_private_preference(self):
+        path = services.set_session_services_enabled(self.env, False)
+        self.assertEqual(path, self.home / ".local/state/ananta/session-services.json")
+        self.assertEqual(path.read_bytes(), b'{\n  "enabled": false\n}\n')
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(path.parent.stat().st_mode & 0o777, 0o700)
+        self.assertFalse(services.session_services_enabled(self.env))
+        services.set_session_services_enabled(self.env, True)
+        self.assertEqual(path.read_bytes(), b'{\n  "enabled": true\n}\n')
+        self.assertTrue(services.session_services_enabled(self.env))
+        path.unlink()
+        other = self.base / "target.json"
+        other.write_text("{}", encoding="utf-8")
+        path.symlink_to(other)
+        with self.assertRaises(daily_install.Conflict):
+            services.set_session_services_enabled(self.env, False)
+        self.assertTrue(path.is_symlink())
+
+    def test_bootstrap_skips_optional_session_services_when_disabled(self):
+        services.set_session_services_enabled(self.env, False)
+        env = self.bus_env()
+        with patch.object(services, "sync_session_env", return_value=True) as sync, \
+             patch.object(services, "ensure_portal_config") as portal, \
+             patch.object(services, "ensure_user_dirs", return_value=True) as dirs, \
+             patch.object(services, "start_kwallet") as kwallet, \
+             patch.object(services, "start_polkit_agent") as polkit:
+            result = services.bootstrap_desktop_services(env)
+        self.assertEqual(
+            result,
+            {
+                "session_env": "True",
+                "portal": "",
+                "user_dirs": "True",
+                "kwallet": "",
+                "polkit": "",
+            },
+        )
+        sync.assert_called_once_with(env)
+        dirs.assert_called_once_with(env)
+        portal.assert_not_called()
+        kwallet.assert_not_called()
+        polkit.assert_not_called()
+
     def test_trusted_system_exec_checks_ownership_mode_and_type(self):
         exe = self.trusted_exe()
         self.assertEqual(

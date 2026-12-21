@@ -213,12 +213,79 @@ def components(c, inv, selected, focus):
              else tr("↑↓ Mover   Espaço Marcar   Enter →   Esc"))
 
 
-def summary(plan, action):
+def _info_value(info, *keys, default=None):
+    if info is None:
+        return default
+    if isinstance(info, dict):
+        for key in keys:
+            value = info.get(key)
+            if value not in (None, ""):
+                return value
+        return default
+    for key in keys:
+        value = getattr(info, key, None)
+        if value not in (None, ""):
+            return value
+    return default
+
+
+def _target_rows(target_info):
+    if not target_info:
+        return []
+    compositor = _info_value(target_info, "compositor_name", "compositor", "compositor_id",
+                             "name", "label", "display", "kind", "id")
+    config = _info_value(target_info, "config", "config_file", "config_path", "target",
+                         "target_file", "target_path", "file", "path", "mode")
+    compositor_label = ""
+    if compositor:
+        value = str(compositor)
+        low = value.lower()
+        if low == "hyprland":
+            compositor_label = "Hyprland"
+        elif low in ("end4-pc", "end4_pc", "end4pc", "end4"):
+            compositor_label = "end4-pC"
+        elif low != "none":
+            compositor_label = value
+    config_label = ""
+    if config:
+        value = str(config)
+        base = value.rstrip("/").rsplit("/", 1)[-1] if "/" in value else value
+        if base.lower() in ("end4-pc", "end4_pc", "end4pc"):
+            base = "end4-pC"
+        config_label = base
+    target_text = compositor_label
+    if config_label:
+        if compositor_label and compositor_label.lower() != config_label.lower():
+            target_text = f"{compositor_label} · {config_label}"
+        else:
+            target_text = config_label
+    rows = []
+    if target_text:
+        rows.extend([("", "ink"), (tr("Sessão detectada"), "violet"), (target_text, "ink")])
+    if _info_value(target_info, "backup_supported", default=False):
+        rows.append((tr("A configuração existente será salva em backup antes de qualquer alteração."), "muted"))
+    count = _info_value(target_info, "preserved_shortcuts", default=0)
+    try:
+        count = int(count)
+    except (TypeError, ValueError):
+        count = 0
+    if count > 0:
+        key = "{n} atalho personalizado será preservado." if count == 1 else "{n} atalhos personalizados serão preservados."
+        rows.append((tr(key).format(n=count), "muted"))
+    return rows
+
+
+def summary(plan, action, *, target_info=None, keyboard=None, enable_session_services=True):
     rows = [(tr("Recursos selecionados"), "violet"),
             ("  ·  ".join(tr(FEATURES[k][0]) for k in plan["features"]), "ink"),
             ("", "ink"), (tr("Atualizar nesta conta") if action == "Atualizar" else tr("Instalar nesta conta"), "violet"),
             (tr("Comando em ~/.local/bin/ananta-hyprland e dois atalhos no menu de aplicativos."), "muted"),
             (tr("Configura o início automático no Hyprland (use --no-autostart para pular); a sessão atual não muda."), "muted")]
+    if keyboard:
+        rows.append((tr("Teclado: {keyboard}").format(keyboard=keyboard), "muted"))
+    if not enable_session_services:
+        rows.append((tr("Serviços opcionais da sessão serão pulados (--no-session-services)."), "muted"))
+    rows.extend(_target_rows(target_info))
     if plan["unavailable"]:
         rows.extend([("", "ink"), (tr("Fora do catálogo local"), "warn"),
                      (", ".join(plan["unavailable"]), "warn")])
@@ -232,6 +299,19 @@ def summary(plan, action):
         rows.append((tr("Nenhum pacote para baixar."), "green"))
     elif not plan["packages"]:
         rows.append((tr("Sem gerenciador compatível. Confira as dependências com ./ananta-hyprland doctor."), "warn"))
+    show_nixos = plan["distribution"] == "NixOS" and not plan["blockers"] and not plan["command"]
+    show_no_manager = (plan["distribution"] != "NixOS" and not plan["blockers"]
+                       and not plan["command"] and not plan["packages"])
+    hints = []
+    for hint in plan.get("hints") or []:
+        if plan.get("os_id") == "nixos" and show_nixos:
+            continue
+        if plan.get("os_id") not in packages.MANAGERS and show_no_manager:
+            continue
+        hints.append(tr(hint))
+    if hints:
+        rows.append(("", "ink"))
+        rows.extend((hint, "warn" if (plan["unavailable"] or plan["blockers"]) else "muted") for hint in hints)
     return rows
 
 
@@ -361,9 +441,17 @@ def nix_module(groups):
             + "\n    ".join(names) + "\n  ];\n}")
 
 
-def _post_install_autostart(source, *, repair_flag: bool):
+def _post_install_autostart(source, *, repair_flag: bool, keyboard=None, enable_session_services=True):
     if repair_flag:
-        print(user_install.repair(os.environ))
+        if keyboard is None and enable_session_services is True:
+            print(user_install.repair(os.environ))
+        else:
+            kwargs = {}
+            if keyboard is not None:
+                kwargs["keyboard"] = keyboard
+            if not enable_session_services:
+                kwargs["enable_session_services"] = False
+            print(user_install.configure_session(os.environ, **kwargs))
         return
     try:
         expected = daily_install.version(source)
@@ -379,9 +467,12 @@ def _post_install_autostart(source, *, repair_flag: bool):
         print(tr("Início automático de versão anterior detectado ({reason}). Rode ~/.local/bin/ananta-hyprland repair (ou ./install --local --repair) para atualizar.").format(reason=reasons[status]))
 
 
-def perform(inv, groups, command, source=user_install.ROOT, repair=False, autostart=True):
+def perform(inv, groups, command, source=user_install.ROOT, repair=False, autostart=True,
+            compositor=packages.DEFAULT_COMPOSITOR, keyboard=None, enable_session_services=True):
     """The package manager owns its own transaction. Change the local pin only afterwards."""
-    plan = inv.plan(groups)
+    if compositor == "none":
+        autostart = False
+    plan = inv.plan(groups) if compositor == packages.DEFAULT_COMPOSITOR else inv.plan(groups, compositor=compositor)
     steps = 4 if (autostart or repair) else 3
     print(f"  1/{steps}  " + tr("Dependências do sistema"), flush=True)
     if inv.os_id == "nixos":
@@ -395,7 +486,15 @@ def perform(inv, groups, command, source=user_install.ROOT, repair=False, autost
     print(user_install.install(command, os.environ, source=source))
     if autostart or repair:
         print(f"  4/{steps}  " + tr("Configurando a sessão Hyprland"), flush=True)
-        print(user_install.configure_session(os.environ))
+        if keyboard is None and enable_session_services is True:
+            print(user_install.configure_session(os.environ))
+        else:
+            kwargs = {}
+            if keyboard is not None:
+                kwargs["keyboard"] = keyboard
+            if not enable_session_services:
+                kwargs["enable_session_services"] = False
+            print(user_install.configure_session(os.environ, **kwargs))
     else:
         _post_install_autostart(source, repair_flag=False)
     if warnings:
@@ -408,6 +507,7 @@ def perform(inv, groups, command, source=user_install.ROOT, repair=False, autost
         print("\n" + tr("Para iniciar a Ananta no Hyprland, execute ~/.local/bin/ananta-hyprland start"))
         if daily_install.has_end4_startup(os.environ):
             print(tr("Se você já usa end4-pC, comece por ~/.local/bin/ananta-hyprland check"))
+    print(tr("Próximos passos: rode ~/.local/bin/ananta-hyprland doctor; ajuste teclado/ABNT2 e aplicativos padrão em Settings; use update, rollback ou uninstall para manter a instalação."))
 
 
 def language_option(value):
@@ -416,6 +516,29 @@ def language_option(value):
     if not re.fullmatch(r"(en|pt)([-_][a-z]{2})?(\.[a-z0-9-]+)?", value, re.I | re.ASCII):
         raise argparse.ArgumentTypeError(tr("Escolha en, pt ou auto."))
     return i18n.normalize(value)
+
+
+def compositor_option(value):
+    normalized = value.strip().lower()
+    if normalized == "auto":
+        return packages.DEFAULT_COMPOSITOR
+    if normalized in ("hyprland", "none"):
+        return normalized
+    compositor = packages.COMPOSITORS.get(normalized)
+    if compositor and compositor.get("status") == "planned":
+        raise argparse.ArgumentTypeError(
+            tr("O compositor {name} está planejado para a Fase 9. No momento, os compositores suportados são hyprland (ou none).").format(name=normalized))
+    raise argparse.ArgumentTypeError(
+        tr("Compositor inválido: {value}. Use auto, hyprland, none, niri, mangowc ou labwc.").format(value=value))
+
+
+def keyboard_option(value):
+    normalized = value.strip().lower()
+    if normalized in packages.KEYBOARD_PRESETS:
+        return normalized
+    raise argparse.ArgumentTypeError(
+        tr("Teclado inválido: {value}. Exemplos: {examples}.").format(
+            value=value, examples="br-abnt2, us, pt, es"))
 
 
 class InstallerHelp(argparse.HelpFormatter):
@@ -478,6 +601,15 @@ def _parser(argv):
                          help=tr("atualiza um início automático já configurado para a nova versão"))
     options.add_argument(*flags("--sem-inicio", "--no-autostart"), dest="sem_inicio", action="store_true",
                          help=tr("não configura o início automático da sessão Hyprland"))
+    options.add_argument("--compositor", type=compositor_option, default="auto",
+                         metavar="{auto,hyprland,none}",
+                         help=tr("escolhe o compositor (auto, hyprland ou none)"))
+    options.add_argument(*flags("--teclado", "--keyboard"), dest="keyboard", type=keyboard_option,
+                         metavar="LAYOUT", default=None,
+                         help=tr("define o layout do teclado (ex.: br-abnt2, us, pt)"))
+    options.add_argument(*flags("--sem-servicos-sessao", "--no-session-services"),
+                         dest="sem_servicos", action="store_true",
+                         help=tr("pula a configuração opcional dos serviços da sessão (portal, Polkit, KWallet)"))
     return parser
 
 
@@ -500,6 +632,8 @@ def _run(argv):
     args = parser.parse_args(argv)
     if args.sem_inicio and args.reparar:
         parser.error(tr("--no-autostart não pode ser usada com --repair"))
+    if args.compositor == "none" and args.reparar:
+        parser.error(tr("--compositor none não pode ser usado com --repair"))
     groups = {"base"} if args.minimo else set(DEFAULT)
     if args.nix:
         print(nix_module(groups))
@@ -520,19 +654,29 @@ def _run(argv):
         local_argv = [command] + (["--origem", str(source)] if args.origem else [])
         status = user_install.main(local_argv)
         if status == 0:
-            _post_install_autostart(source, repair_flag=args.reparar)
+            _post_install_autostart(source, repair_flag=args.reparar, keyboard=args.keyboard,
+                                    enable_session_services=not args.sem_servicos)
         return status
     inv = packages.Inventory.scan()
     if args.plano or args.json:
-        plan = inv.plan(groups)
+        plan = inv.plan(groups) if args.compositor == packages.DEFAULT_COMPOSITOR else inv.plan(groups, compositor=args.compositor)
         if args.json:
             print(json.dumps(plan, ensure_ascii=False, indent=2))
         else:
+            inspect_target = getattr(daily_install, "inspect_compositor_target", None)
+            target_info = None
+            if callable(inspect_target):
+                try:
+                    target_info = inspect_target(os.environ)
+                except (OSError, ValueError, KeyError, TypeError):
+                    target_info = None
             print(f"Ananta {VERSION}  /  {inv.name}\n")
             for key in plan["features"]:
                 print(f"  {tr(FEATURES[key][0]):<25} {feature_status(inv, key)}")
             print()
-            print("\n".join(text for text, _ in summary(plan, label)))
+            print("\n".join(text for text, _ in summary(
+                plan, label, target_info=target_info, keyboard=args.keyboard,
+                enable_session_services=not args.sem_servicos)))
         return 0
     if os.getuid() == 0:
         raise InstallError(tr("Abra o instalador na sua conta, sem sudo."))
@@ -544,7 +688,8 @@ def _run(argv):
             print(tr("Instalação cancelada. Nenhuma alteração."))
             return 0
     perform(inv, groups, command, source=source, repair=args.reparar,
-            autostart=not args.sem_inicio)
+            autostart=not args.sem_inicio, compositor=args.compositor,
+            keyboard=args.keyboard, enable_session_services=not args.sem_servicos)
     return 0
 
 

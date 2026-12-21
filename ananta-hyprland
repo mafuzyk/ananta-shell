@@ -82,10 +82,10 @@ _bootstrap_python() {
     fi
     _distro_match() {
         case "$1" in
-            arch|endeavouros|cachyos|manjaro|garuda) install=(pacman -S --needed python); return 0 ;;
+            arch|archlinux|endeavouros|cachyos|manjaro|garuda|artix|arcolinux|archcraft) install=(pacman -S --needed python); return 0 ;;
             aerynos|aeryn) install=(moss pkg add python); return 0 ;;
-            fedora) install=(dnf install python3); return 0 ;;
-            ubuntu)
+            fedora|nobara|bazzite|ultramarine) install=(dnf install python3); return 0 ;;
+            ubuntu|debian|linuxmint|pop|elementary|zorin|neon)
                 if ! _ubuntu_python_supported; then
                     if [[ "$installer_lang" == pt ]]; then
                         printf 'O pacote python3 desta versão do Ubuntu é anterior a 3.11.\n' >&2
@@ -116,6 +116,8 @@ _bootstrap_python() {
             install=(pacman -S --needed python)
         elif command -v dnf >/dev/null 2>&1; then
             install=(dnf install python3)
+        elif command -v dnf5 >/dev/null 2>&1; then
+            install=(dnf5 install python3)
         elif command -v apt-get >/dev/null 2>&1; then
             if ! _ubuntu_python_supported; then
                 if [[ "$installer_lang" == pt ]]; then
@@ -171,7 +173,8 @@ Ananta Shell para Hyprland
   ./install --lang pt      Abre o instalador em português (F2 troca o idioma)
   ./instalar é um alias de ./install.
   Opções em português: --idioma, --plano, --origem, --minimo,
-  --sem-cor, --sim, --reparar, --sem-inicio (os nomes em inglês também funcionam)
+  --sem-cor, --sim, --reparar, --sem-inicio, --compositor,
+  --teclado, --sem-servicos-sessao (os nomes em inglês também funcionam)
   Aliases em português: ajuda, diagnostico, instalar, atualizar, reverter,
   remover, versao, reparar, personalizar, servir [--brilho], verificar,
   testar [--brilho], estado, voltar, fixar, desfazer

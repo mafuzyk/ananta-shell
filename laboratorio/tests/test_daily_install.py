@@ -816,6 +816,213 @@ class StandaloneTargetsTests(unittest.TestCase):
         self.assertIn("config ok",combined)
 
 
+    def test_normalize_keyboard_preset(self):
+        self.assertIsNone(deploy.normalize_keyboard_preset(None))
+        self.assertIsNone(deploy.normalize_keyboard_preset(""))
+        self.assertEqual(deploy.normalize_keyboard_preset("br"), ("br", "pc105", "abnt2"))
+        self.assertEqual(
+            deploy.normalize_keyboard_preset(" BR-ABNT2 "), ("br", "pc105", "abnt2")
+        )
+        self.assertEqual(deploy.normalize_keyboard_preset("abnt2"), ("br", "pc105", "abnt2"))
+        self.assertEqual(deploy.normalize_keyboard_preset("us"), ("us", "", ""))
+        self.assertEqual(deploy.normalize_keyboard_preset("us-intl"), ("us", "", "intl"))
+        self.assertEqual(deploy.normalize_keyboard_preset("latam"), ("latam", "", ""))
+        for bad in ("unknown", "  ", 123, "br intl"):
+            with self.subTest(bad=bad), self.assertRaises(deploy.Conflict):
+                deploy.normalize_keyboard_preset(bad)
+
+    def test_keyboard_preset_renders_conf_and_lua_without_changing_defaults(self):
+        conf = deploy.hyprland_conf_target(self.env)
+        lua = deploy.hyprland_lua_target(self.env)
+        self.assertEqual(conf.render_block(), conf.render_block(keyboard=None))
+        self.assertEqual(lua.render_block(), lua.render_block(keyboard=None))
+        conf_text = conf.render_block(keyboard="br-abnt2").decode("utf-8")
+        self.assertIn(
+            "input {\n    kb_layout = br\n    kb_model = pc105\n    kb_variant = abnt2\n}\n",
+            conf_text,
+        )
+        lua_text = lua.render_block(keyboard="br-abnt2").decode("utf-8")
+        self.assertIn(
+            'hl.config({ input = { kb_layout = "br", kb_model = "pc105", kb_variant = "abnt2" } })',
+            lua_text,
+        )
+        us_conf = conf.render_block(keyboard="us").decode("utf-8")
+        self.assertIn("input {\n    kb_layout = us\n}\n", us_conf)
+        self.assertNotIn("kb_model", us_conf)
+        self.assertIn(
+            'hl.config({ input = { kb_layout = "us" } })',
+            lua.render_block(keyboard="us").decode("utf-8"),
+        )
+        for target in (conf, lua):
+            with self.assertRaises(deploy.Conflict):
+                target.render_block(keyboard="no-such")
+
+    def test_enable_targets_with_keyboard_and_restores_original(self):
+        conf_file = self.root / ".config/hypr/hyprland.conf"
+        conf_file.parent.mkdir(parents=True, mode=0o700)
+        original_conf = b"# mine\n"
+        conf_file.write_bytes(original_conf)
+        conf = deploy.hyprland_conf_target(self.env)
+        conf.enable(self.source, self.version, keyboard="br-abnt2")
+        self.assertIn(
+            b"    kb_layout = br\n    kb_model = pc105\n    kb_variant = abnt2\n",
+            conf_file.read_bytes(),
+        )
+        with self.assertRaises(deploy.Conflict):
+            conf.enable(self.source, self.version, keyboard="nope")
+        self.assertTrue(conf.disable())
+        self.assertEqual(conf_file.read_bytes(), original_conf)
+
+        lua_file = self.root / ".config/hypr/hyprland.lua"
+        original_lua = b"-- mine\n"
+        lua_file.write_bytes(original_lua)
+        lua = deploy.hyprland_lua_target(self.env)
+        lua.enable(self.source, self.version, keyboard="us-intl")
+        self.assertIn(
+            b'hl.config({ input = { kb_layout = "us", kb_variant = "intl" } })',
+            lua_file.read_bytes(),
+        )
+        with self.assertRaises(deploy.Conflict):
+            lua.enable(self.source, self.version, keyboard="nope")
+        self.assertTrue(lua.disable())
+        self.assertEqual(lua_file.read_bytes(), original_lua)
+
+    def test_inspect_compositor_target_modes_and_shortcuts(self):
+        fresh = self.root / "fresh-inspect"
+        fresh.mkdir(mode=0o700)
+        result = deploy.inspect_compositor_target({"HOME": str(fresh)}, template_dirs=())
+        self.assertEqual(
+            result,
+            {
+                "compositor": "hyprland",
+                "mode": "systemd",
+                "path": "",
+                "has_block": False,
+                "backup_supported": False,
+                "preserved_shortcuts": 0,
+                "managed_shortcuts": 19,
+            },
+        )
+        self.assertFalse((fresh / ".config").exists())
+
+        execs = fresh / ".config/hypr/hyprland/execs.lua"
+        execs.parent.mkdir(parents=True, mode=0o700)
+        execs.write_bytes(
+            b'hl.exec_cmd("timeout 6s /usr/lib/kf6/pam_kwallet_init; exec qs -n -c end4-pC")\n'
+        )
+        result = deploy.inspect_compositor_target({"HOME": str(fresh)}, template_dirs=())
+        self.assertEqual(result["mode"], "end4")
+        self.assertEqual(result["path"], str(execs))
+        self.assertFalse(result["has_block"])
+
+        lua_home = self.root / "lua-inspect"
+        lua_home.mkdir(mode=0o700)
+        lua_env = {"HOME": str(lua_home)}
+        lua = lua_home / ".config/hypr/hyprland.lua"
+        lua.parent.mkdir(parents=True, mode=0o700)
+        lua.write_bytes(
+            b'-- user\n'
+            b'hl.bind("SUPER + V", hl.dsp.global("x"))\n'
+            b'hl.bind("Super_L", hl.dsp.global("y"), { release = true })\n'
+        )
+        result = deploy.inspect_compositor_target(lua_env, template_dirs=())
+        self.assertEqual(result["mode"], "hyprland.lua")
+        self.assertEqual(result["path"], str(lua))
+        self.assertFalse(result["has_block"])
+        self.assertTrue(result["backup_supported"])
+        self.assertEqual(result["preserved_shortcuts"], 2)
+        self.assertEqual(result["managed_shortcuts"], 17)
+        deploy.hyprland_lua_target(lua_env).enable(self.source, self.version)
+        result = deploy.inspect_compositor_target(lua_env, template_dirs=())
+        self.assertTrue(result["has_block"])
+        self.assertEqual(result["preserved_shortcuts"], 2)
+        self.assertEqual(result["managed_shortcuts"], 17)
+
+        conf_home = self.root / "conf-inspect"
+        conf_home.mkdir(mode=0o700)
+        conf_env = {"HOME": str(conf_home)}
+        conf = conf_home / ".config/hypr/hyprland.conf"
+        conf.parent.mkdir(parents=True, mode=0o700)
+        conf.write_bytes(
+            b"$mainMod = SUPER\n"
+            b"bind = $mainMod, V, exec, cliphist\n"
+            b"bindr = SUPER, Super_L, global, mine\n"
+        )
+        result = deploy.inspect_compositor_target(conf_env, template_dirs=())
+        self.assertEqual(result["mode"], "hyprland.conf")
+        self.assertEqual(result["path"], str(conf))
+        self.assertFalse(result["has_block"])
+        self.assertTrue(result["backup_supported"])
+        self.assertEqual(result["preserved_shortcuts"], 2)
+        self.assertEqual(result["managed_shortcuts"], 17)
+        deploy.hyprland_conf_target(conf_env).enable(self.source, self.version)
+        result = deploy.inspect_compositor_target(conf_env, template_dirs=())
+        self.assertTrue(result["has_block"])
+        self.assertEqual(result["preserved_shortcuts"], 2)
+        self.assertEqual(result["managed_shortcuts"], 17)
+
+        seed_lua_home = self.root / "seed-lua-home"
+        seed_lua_home.mkdir(mode=0o700)
+        templates = self.root / "tpl-lua"
+        templates.mkdir(mode=0o700)
+        (templates / "hyprland.lua").write_text("-- stock\n", encoding="utf-8")
+        result = deploy.inspect_compositor_target(
+            {"HOME": str(seed_lua_home)}, template_dirs=(templates,), trusted_uid=os.getuid()
+        )
+        self.assertEqual(result["mode"], "seed:hyprland.lua")
+        self.assertEqual(result["path"], str(seed_lua_home / ".config/hypr/hyprland.lua"))
+        self.assertFalse(result["has_block"])
+        self.assertEqual(result["preserved_shortcuts"], 0)
+        self.assertEqual(result["managed_shortcuts"], 19)
+        self.assertFalse((seed_lua_home / ".config").exists())
+
+        seed_conf_home = self.root / "seed-conf-home"
+        seed_conf_home.mkdir(mode=0o700)
+        templates_conf = self.root / "tpl-conf"
+        templates_conf.mkdir(mode=0o700)
+        (templates_conf / "hyprland.conf").write_text(
+            "autogenerated = 1\nbind = SUPER, V, exec, cliphist\n", encoding="utf-8"
+        )
+        result = deploy.inspect_compositor_target(
+            {"HOME": str(seed_conf_home)}, template_dirs=(templates_conf,),
+            trusted_uid=os.getuid(),
+        )
+        self.assertEqual(result["mode"], "seed:hyprland.conf")
+        self.assertEqual(result["path"], str(seed_conf_home / ".config/hypr/hyprland.conf"))
+        self.assertEqual(result["preserved_shortcuts"], 1)
+        self.assertEqual(result["managed_shortcuts"], 18)
+        self.assertFalse((seed_conf_home / ".config").exists())
+
+    def test_inspect_compositor_target_falls_back_on_unsafe_or_malformed(self):
+        bad_home = self.root / "bad-inspect"
+        bad_home.mkdir(mode=0o700)
+        lua = bad_home / ".config/hypr/hyprland.lua"
+        lua.parent.mkdir(parents=True, mode=0o700)
+        malformed = deploy.HYPRLAND_LUA_BLOCK_START + b"\nno end\n"
+        lua.write_bytes(malformed)
+        result = deploy.inspect_compositor_target({"HOME": str(bad_home)}, template_dirs=())
+        self.assertEqual(result["mode"], "systemd")
+        self.assertEqual(result["path"], "")
+        self.assertFalse(result["has_block"])
+        self.assertFalse(result["backup_supported"])
+        self.assertEqual(result["preserved_shortcuts"], 0)
+        self.assertEqual(result["managed_shortcuts"], 19)
+        self.assertEqual(lua.read_bytes(), malformed)
+        self.assertEqual(
+            deploy.inspect_compositor_target({}, template_dirs=())["mode"], "systemd"
+        )
+
+        fresh = self.root / "untrusted-seed"
+        fresh.mkdir(mode=0o700)
+        templates = self.root / "tpl-untrusted"
+        templates.mkdir(mode=0o700)
+        (templates / "hyprland.lua").write_text("-- x\n", encoding="utf-8")
+        result = deploy.inspect_compositor_target(
+            {"HOME": str(fresh)}, template_dirs=(templates,), trusted_uid=os.getuid() + 1
+        )
+        self.assertEqual(result["mode"], "systemd")
+        self.assertFalse((fresh / ".config").exists())
+
     def _write_unit(self, pin: str, *, hardware: bool = False):
         unit = deploy.systemd_unit_target(self.env)
         unit.unit_dir.mkdir(parents=True, mode=0o700, exist_ok=True)

@@ -52,6 +52,9 @@ The installer has package lists for aerynOS, Arch Linux, Fedora and Ubuntu. Avai
 | `./install --minimal` | Start with just the Hyprland essentials selected. |
 | `./install --local` | Install only the shell and shortcuts if you already have the dependencies. |
 | `./install --yes` | Skip the menu. The package manager still asks for confirmation. |
+| `./install --compositor hyprland` | Choose the target compositor (`auto`, `hyprland` or `none`). |
+| `./install --keyboard br-abnt2` | Set the keyboard layout (`--teclado` in Portuguese; presets such as `br-abnt2`, `us` and `pt`). |
+| `./install --no-session-services` | Skip optional session services (`--sem-servicos-sessao`; Wayland portal, Polkit and KWallet). |
 | `./ananta-hyprland doctor` | Check essential and optional tools without starting a session. |
 
 Quickshell and Qt run the interface. Matugen extracts wallpaper colors. Video wallpapers use Qt Multimedia, FFmpeg and ffprobe. Screenshots use grim, Cairo and wl-copy, plus ImageMagick for JPEG and WebP. Screen recording uses wf-recorder.
@@ -193,10 +196,10 @@ We check off each item when it ships and link to the release notes. The phases b
 
 ### 2. Installer
 
-- [ ] Keep distribution and package detection resilient (aerynOS, Arch and `ID_LIKE` derivatives, Fedora, Ubuntu/Debian and NixOS), with package-manager fallback and clear diagnostics when repositories or optional tools are missing.
-- [ ] Let users pick supported target compositor(s) during installation (Hyprland and, as supported, Niri and MangoWC), writing managed blocks with backups (`hyprland.lua`, `hyprland.conf`, `config.kdl`, `config.conf`, etc.) without overwriting existing shortcuts without confirmation.
-- [ ] Guide initial setup during install and in `doctor`: keyboard layout (e.g. ABNT2), default apps and optional session services (polkit, KWallet/Secret Service), with predictable `update`, `rollback` and `uninstall`.
-- [ ] Validate the installer (TUI, `--plan`, `--yes`, `--local`, `--nix`) across an automated matrix of distributions and Python versions.
+- [x] Keep distribution and package detection resilient (aerynOS, Arch and `ID_LIKE` derivatives, Fedora, Ubuntu/Debian and NixOS), with package-manager fallback and clear diagnostics when repositories or optional tools are missing. *(completed on `main`)*
+- [x] Let users pick supported target compositor(s) during installation (Hyprland and, as supported, Niri, MangoWC and labwc), writing managed blocks with backups (`hyprland.lua`, `hyprland.conf`, `config.kdl`, `config.conf`, `rc.xml`/`autostart`, etc.) without overwriting existing shortcuts without confirmation. *(completed on `main`)*
+- [x] Guide initial setup during install and in `doctor`: keyboard layout (e.g. ABNT2), default apps and optional session services (polkit, KWallet/Secret Service), with predictable `update`, `rollback` and `uninstall`. *(completed on `main`)*
+- [x] Validate the installer (TUI, `--plan`, `--yes`, `--local`, `--nix`) across an automated matrix of distributions and Python versions. *(completed on `main`)*
 
 ### 3. Deprecating and removing Jay
 
@@ -218,7 +221,7 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
 - [ ] Animate notification and dock changes (including app-launch feedback and active-window indicators) while respecting reduced motion.
 - [ ] **Unified cross-compositor motion profile (without patching compositors):**
   - [ ] **Hyprland:** curve and spring presets for app window open/close/move, workspaces and layers (`windowsIn`, `windowsOut`, `windowsMove`, `workspaces`, `layers`) aligned with `Motion.js`.
-  - [ ] **Niri and MangoWC:** mirror the same motion profile through native config APIs (`animations`/springs/`custom-shader`/`layer-rule` on Niri; `cubic-bezier` curves, `zoom`/`fade` and durations on MangoWC) to keep the feel as consistent as possible across supported compositors.
+  - [ ] **Niri, MangoWC and labwc:** mirror the same motion profile through native config APIs (`animations`/springs/`custom-shader`/`layer-rule` on Niri; `cubic-bezier` curves, `zoom`/`fade` and durations on MangoWC; shell-side `layer-shell` transitions and `rc.xml`/`autostart` config on labwc) to keep the feel as consistent as possible across supported compositors.
 
 ### 6. Performance and stability
 
@@ -237,18 +240,19 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
 - [ ] Build a signature Ananta theme with its own layout, controls, motion and wallpapers using the visual editor.
 - [ ] Complete the official **Windows 8.1 Revamped (Metro + Fluent)** theme — compact *Live Tiles* launcher grid, Metro styling across the bar, quick settings and notifications, dedicated artwork and welcome-screen entry (a Hyprland/Quickshell reinterpretation, not an Explorer/Win32 clone).
 
-### 9. Additional compositors (Niri and MangoWC)
+### 9. Additional compositors (Niri, MangoWC and labwc)
 
 - [ ] Add **Niri** support (window, column/workspace and monitor observation adapter, global shortcuts, `config.kdl` motion profile, session lifecycle and installer wiring).
 - [ ] Add **MangoWC** support (session and IPC adapter, workspace management, shortcuts, `config.conf` motion profile and controls aligned with Ananta’s layer model).
-- [ ] Keep the desktop experience as consistent as possible across Hyprland, Niri and MangoWC using only the shell and each compositor’s native APIs.
+- [ ] Add **labwc** support (window and workspace observation adapter via `wlr-foreign-toplevel`/`layer-shell`, shortcuts in `rc.xml`, session lifecycle via `autostart` and installer wiring).
+- [ ] Keep the desktop experience as consistent as possible across Hyprland, Niri, MangoWC and labwc using only the shell and each compositor’s native APIs.
 
 ### 10. Stable release
 
 - [ ] Offer stable, beta and nightly update channels with release notes in the updater.
 - [ ] Provide guided recovery and a safe mode to restore a working configuration.
 - [x] Automate regression tests in CI (GitHub Actions running `contrato --puro`, script syntax checks and installer validation). *(completed on `main`)*
-- [ ] Extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps, and verify updates and stability across Hyprland, Niri and MangoWC.
+- [ ] Extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps, and verify updates and stability across Hyprland, Niri, MangoWC and labwc.
 
 ## Credits and license
 

@@ -229,6 +229,16 @@ class InstallTests(unittest.TestCase):
                          set(pkgs.DEFAULT) - {"media", "capture"})
         self.assertIn("base", interact(["k", " ", "\r", "i"]))
 
+    def test_review_renders_repository_hints(self):
+        inv = inventory("ubuntu", blocked=["quickshell"])
+        for language, expected in (("pt", ("PPA", "Ubuntu/Debian")),
+                                   ("en", ("PPA", "Ubuntu/Debian"))):
+            with self.subTest(language=language), patch.object(ui.i18n, "language", language):
+                rows, _ = ui.draw(108, 27, inv, pkgs.DEFAULT, 2, True, 0, "Instalar", False)
+                text = " ".join(rows)
+                for needle in expected:
+                    self.assertIn(needle, text)
+
 
 class InstallerLanguageTests(unittest.TestCase):
     def setUp(self):
@@ -539,6 +549,235 @@ class InstallerLanguageTests(unittest.TestCase):
                 self.assertIn("--reparar", text)
                 self.assertIn(expected, text)
 
+    def test_help_lists_setup_options_in_both_languages(self):
+        for language, expected in (
+            ("en", ("--compositor", "--keyboard", "--teclado", "--no-session-services",
+                    "--sem-servicos-sessao", "choose the compositor",
+                    "set the keyboard layout", "skip optional session services")),
+            ("pt", ("--compositor", "--keyboard", "--teclado", "--no-session-services",
+                    "--sem-servicos-sessao", "escolhe o compositor",
+                    "define o layout do teclado", "pula a configuração opcional dos serviços")),
+        ):
+            with self.subTest(language=language):
+                out = io.StringIO()
+                with self.assertRaises(SystemExit) as result, redirect_stdout(out):
+                    ui.main(["instalar", "--help", "--lang", language])
+                self.assertEqual(result.exception.code, 0)
+                text = " ".join(out.getvalue().split())
+                for value in expected:
+                    self.assertIn(value, text)
+
+    def test_repository_hints_are_localized_in_summary(self):
+        cases = (
+            ("fedora", "hyprland", "No Fedora, ative um COPR", "On Fedora, enable a COPR"),
+            ("ubuntu", "quickshell", "No Ubuntu/Debian, instale Quickshell",
+             "On Ubuntu/Debian, install Quickshell"),
+            ("arch", "quickshell", "No Arch, use um auxiliar AUR", "On Arch, use an AUR helper"),
+        )
+        for os_id, blocked, pt_text, en_text in cases:
+            plan = inventory(os_id, blocked=[blocked]).plan(pkgs.DEFAULT)
+            for language, expected in (("pt", pt_text), ("en", en_text)):
+                with self.subTest(os_id=os_id, language=language), \
+                     patch.object(ui.i18n, "language", language):
+                    text = " ".join(value for value, _ in ui.summary(plan, "Instalar"))
+                    self.assertIn(expected, text)
+
+    def test_summary_skips_duplicate_nixos_and_unknown_hints(self):
+        nixos_plan = inventory("nixos").plan(pkgs.DEFAULT)
+        self.assertTrue(nixos_plan["hints"])
+        unknown_plan = inventory("mystery").plan(pkgs.DEFAULT)
+        self.assertTrue(unknown_plan["hints"])
+        for language in ("pt", "en"):
+            with self.subTest(language=language), patch.object(ui.i18n, "language", language):
+                nixos_text = " ".join(value for value, _ in ui.summary(nixos_plan, "Instalar"))
+                self.assertEqual(nixos_text.count("./install --nix"), 1)
+                unknown_text = " ".join(value for value, _ in ui.summary(unknown_plan, "Instalar"))
+                self.assertEqual(unknown_text.count("doctor"), 1)
+
+    def test_summary_shows_target_keyboard_and_session_choice(self):
+        plan = inventory("arch").plan(pkgs.DEFAULT)
+        info = {"compositor": "Hyprland", "config": "hyprland.lua",
+                "backup_supported": True, "preserved_shortcuts": 3}
+        for language, expected in (
+            ("en", ("Hyprland · hyprland.lua", "backed up",
+                    "3 custom shortcuts will be preserved.",
+                    "Keyboard: br-abnt2", "skipped (--no-session-services)")),
+            ("pt", ("Sessão detectada", "Hyprland · hyprland.lua", "backup",
+                    "3 atalhos personalizados serão preservados.",
+                    "Teclado: br-abnt2", "Serviços opcionais")),
+        ):
+            with self.subTest(language=language), patch.object(ui.i18n, "language", language):
+                rows = ui.summary(plan, "Instalar", target_info=info, keyboard="br-abnt2",
+                                  enable_session_services=False)
+                text = " ".join(value for value, _ in rows)
+                for needle in expected:
+                    self.assertIn(needle, text)
+                self.assertNotIn("1 custom shortcut", text.replace("3 custom shortcuts", ""))
+        with patch.object(ui.i18n, "language", "en"):
+            single = " ".join(value for value, _ in ui.summary(
+                plan, "Instalar", target_info={"compositor": "hyprland",
+                                               "config": "hyprland.conf",
+                                               "preserved_shortcuts": 1}))
+            self.assertIn("Hyprland · hyprland.conf", single)
+            self.assertIn("1 custom shortcut will be preserved.", single)
+            for target_info, visible in (
+                ({"target": "systemd"}, "systemd"),
+                ({"compositor": "end4-pC"}, "end4-pC"),
+            ):
+                text = " ".join(value for value, _ in ui.summary(
+                    plan, "Instalar", target_info=target_info))
+                self.assertIn(visible, text)
+
+    def test_compositor_option_accepts_supported_values(self):
+        with patch.object(ui.i18n, "language", "en"):
+            for argv, expected in (
+                (["--compositor", "auto"], "hyprland"),
+                (["--compositor", "Hyprland"], "hyprland"),
+                (["--compositor", "NONE"], "none"),
+            ):
+                with self.subTest(argv=argv):
+                    parser = ui._parser(["--lang", "en", *argv])
+                    args = parser.parse_args(["--lang", "en", *argv])
+                    self.assertEqual(args.compositor, expected)
+
+    def test_planned_and_invalid_compositor_are_rejected_in_both_languages(self):
+        with patch.object(pkgs.Inventory, "scan") as scan, \
+             patch.object(pkgs, "run_packages") as run, \
+             patch.object(ui.user_install, "install") as save:
+            for language, planned, invalid in (
+                ("pt", "planejado", "Compositor inválido"),
+                ("en", "planned", "Invalid compositor"),
+            ):
+                for value in ("niri", "mangowc", "labwc"):
+                    err = io.StringIO()
+                    with self.subTest(language=language, value=value), \
+                         self.assertRaises(SystemExit) as result, redirect_stderr(err):
+                        ui.main(["instalar", "--lang", language, "--yes", "--compositor", value])
+                    self.assertEqual(result.exception.code, 2)
+                    message = err.getvalue()
+                    self.assertIn(planned, message)
+                    self.assertIn("9", message)
+                    self.assertIn("hyprland", message)
+                    self.assertIn("none", message)
+                    self.assertIn(value, message)
+                err = io.StringIO()
+                with self.subTest(language=language, value="sway"), \
+                     self.assertRaises(SystemExit) as result, redirect_stderr(err):
+                    ui.main(["instalar", "--lang", language, "--yes", "--compositor", "sway"])
+                self.assertEqual(result.exception.code, 2)
+                message = err.getvalue()
+                self.assertIn(invalid, message)
+                for valid in ("auto", "hyprland", "none", "niri", "mangowc", "labwc"):
+                    self.assertIn(valid, message)
+            scan.assert_not_called()
+            run.assert_not_called()
+            save.assert_not_called()
+
+    def test_compositor_none_with_repair_is_rejected_in_both_languages(self):
+        for language, expected in (
+            ("pt", "--compositor none não pode ser usado com --repair"),
+            ("en", "--compositor none cannot be used with --repair"),
+        ):
+            with self.subTest(language=language), \
+                 patch.object(pkgs.Inventory, "scan") as scan, \
+                 patch.object(pkgs, "run_packages") as run:
+                err = io.StringIO()
+                with self.assertRaises(SystemExit) as result, redirect_stderr(err):
+                    ui.main(["instalar", "--lang", language, "--yes",
+                             "--compositor", "none", "--repair"])
+                self.assertEqual(result.exception.code, 2)
+                self.assertIn(expected, err.getvalue())
+                scan.assert_not_called()
+                run.assert_not_called()
+
+    def test_compositor_none_plan_and_perform_disable_autostart(self):
+        with patch.object(pkgs, "run_packages"), \
+             patch.object(pkgs, "verify_runtime", return_value=[]), \
+             patch.object(ui.user_install, "install", return_value="ok"), \
+             patch.object(ui.user_install, "configure_session") as configure, \
+             patch.object(ui.daily_install, "version", return_value="a" * 64), \
+             patch.object(ui.daily_install, "standalone_autostart_status", return_value="none"), \
+             patch.object(ui.daily_install, "has_end4_startup", return_value=False):
+            out = self.output("--lang", "en", "--yes", "--compositor", "none",
+                              "--source", self.empty.name)
+        configure.assert_not_called()
+        self.assertIn("1/3", out)
+        self.assertIn("3/3", out)
+        self.assertNotIn("4/3", out)
+        self.assertIn("Next steps:", out)
+        self.assertIn("ananta-hyprland doctor", out)
+        plan = json.loads(self.output("--lang", "en", "--json", "--compositor", "none"))
+        self.assertEqual(plan["compositor"], "none")
+
+    def test_keyboard_option_accepts_presets_and_rejects_invalid(self):
+        with patch.object(ui.i18n, "language", "en"):
+            for flag, value, expected in (
+                ("--keyboard", "BR-ABNT2", "br-abnt2"),
+                ("--teclado", "us", "us"),
+                ("--keyboard", "pt", "pt"),
+            ):
+                with self.subTest(flag=flag, value=value):
+                    parser = ui._parser(["--lang", "en", flag, value])
+                    args = parser.parse_args(["--lang", "en", flag, value])
+                    self.assertEqual(args.keyboard, expected)
+        with patch.object(pkgs.Inventory, "scan") as scan, \
+             patch.object(pkgs, "run_packages") as run:
+            for language, expected in (
+                ("pt", "Teclado inválido: dvorak. Exemplos: br-abnt2, us, pt, es."),
+                ("en", "Invalid keyboard: dvorak. Examples: br-abnt2, us, pt, es."),
+            ):
+                err = io.StringIO()
+                with self.subTest(language=language), \
+                     self.assertRaises(SystemExit) as result, redirect_stderr(err):
+                    ui.main(["instalar", "--lang", language, "--plan", "--keyboard", "dvorak"])
+                self.assertEqual(result.exception.code, 2)
+                self.assertIn(expected, err.getvalue())
+            scan.assert_not_called()
+            run.assert_not_called()
+
+    def test_plan_shows_keyboard_and_session_service_choice(self):
+        for argv, needles in (
+            (["--lang", "pt", "--plan", "--teclado", "br-abnt2"],
+             ("Teclado: br-abnt2",)),
+            (["--lang", "en", "--plan", "--keyboard", "br-abnt2"],
+             ("Keyboard: br-abnt2",)),
+            (["--lang", "pt", "--plan", "--sem-servicos-sessao"],
+             ("Serviços opcionais da sessão serão pulados",)),
+            (["--lang", "en", "--plan", "--no-session-services"],
+             ("Optional session services will be skipped",)),
+        ):
+            with self.subTest(argv=argv):
+                out = self.output(*argv)
+                for needle in needles:
+                    self.assertIn(needle, out)
+
+    def test_setup_flags_reach_perform_and_session_configuration(self):
+        for language, command, keyboard_flag, services_flag in (
+            ("en", "install", "--keyboard", "--no-session-services"),
+            ("pt", "instalar", "--teclado", "--sem-servicos-sessao"),
+        ):
+            with self.subTest(language=language), \
+                 patch.object(pkgs, "run_packages"), \
+                 patch.object(pkgs, "verify_runtime", return_value=[]), \
+                 patch.object(ui.user_install, "install", return_value="ok"), \
+                 patch.object(ui.user_install, "configure_session",
+                              return_value="ok") as configure:
+                out = self.output("--lang", language, "--yes", keyboard_flag, "br-abnt2",
+                                  services_flag, "--source", self.empty.name, command=command)
+                configure.assert_called_once_with(
+                    os.environ, keyboard="br-abnt2", enable_session_services=False)
+                self.assertIn("doctor", out)
+
+    def test_local_repair_with_setup_flags_uses_configure_session(self):
+        with patch.object(ui.user_install, "configure_session", return_value="ok") as configure, \
+             patch.object(ui.user_install, "repair") as repair:
+            with redirect_stdout(io.StringIO()):
+                ui._post_install_autostart(Path(self.empty.name), repair_flag=True,
+                                           keyboard="us", enable_session_services=False)
+        configure.assert_called_once_with(os.environ, keyboard="us",
+                                          enable_session_services=False)
+        repair.assert_not_called()
+
 
 class LocalRepairFlowTests(unittest.TestCase):
     def setUp(self):
@@ -629,8 +868,62 @@ class DistroDetectionTests(unittest.TestCase):
              patch.object(pkgs,"_extra_candidates",return_value=set()):
             inv = pkgs.Inventory.scan()
         self.assertEqual(inv.os_id, "aerynos")
+        self.assertEqual(inv.detection, "manager")
         plan = inv.plan(pkgs.DEFAULT)
         self.assertEqual(plan["distribution"], "aerynOS")
         self.assertEqual(plan["command"][:3], ["moss", "pkg", "add"])
         self.assertFalse(plan["blockers"])
         self.assertIn("quickshell", plan["packages"])
+        self.assertEqual(plan["os_id"], "aerynos")
+        self.assertEqual(plan["detection"], "manager")
+        self.assertEqual(plan["compositor"], pkgs.DEFAULT_COMPOSITOR)
+        self.assertEqual(plan["hints"], [])
+
+    def test_expanded_aliases_and_dnf5_nixos_rebuild_fallbacks(self):
+        for os_id, expected in (
+            ("debian", "ubuntu"),
+            ("linuxmint", "ubuntu"),
+            ("pop", "ubuntu"),
+            ("elementary", "ubuntu"),
+            ("zorin", "ubuntu"),
+            ("neon", "ubuntu"),
+            ("nobara", "fedora"),
+            ("bazzite", "fedora"),
+            ("ultramarine", "fedora"),
+            ("artix", "arch"),
+            ("arcolinux", "arch"),
+            ("archcraft", "arch"),
+            ("archlinux", "arch"),
+            ("nixos", "nixos"),
+        ):
+            with self.subTest(os_id=os_id):
+                self.assertEqual(self.detected({"ID": os_id}), expected)
+        for manager, expected in (("dnf5", "fedora"), ("nixos-rebuild", "nixos")):
+            with self.subTest(manager=manager):
+                self.assertEqual(self.detected(error=PermissionError, available={manager}), expected)
+
+    def test_detect_distro_reports_source(self):
+        def detected(release=None, error=None, available=()):
+            resolver = lambda name: "/usr/bin/" + name if name in available else None
+            if error is not None:
+                context = patch.object(pkgs.platform, "freedesktop_os_release", side_effect=error)
+            else:
+                context = patch.object(pkgs.platform, "freedesktop_os_release", return_value=release or {})
+            with context, patch.object(pkgs.binaries, "resolve", side_effect=resolver):
+                return pkgs.detect_distro()
+        self.assertEqual(detected({"ID": "arch"}), ("arch", "id"))
+        self.assertEqual(detected({"ID": "pop"}), ("ubuntu", "id"))
+        self.assertEqual(detected({"ID": "unknown", "ID_LIKE": "rhel fedora"}), ("fedora", "id_like"))
+        self.assertEqual(detected(error=PermissionError, available={"dnf5"}), ("fedora", "manager"))
+        self.assertEqual(detected(error=PermissionError, available={"nixos-rebuild"}), ("nixos", "manager"))
+        self.assertEqual(detected({"ID": "mystery"}), ("mystery", "unknown"))
+        self.assertEqual(detected(error=PermissionError, available=set()), ("", "unknown"))
+
+    def test_repository_hints_by_os_and_quiet_when_not_needed(self):
+        self.assertEqual(pkgs.repository_hints("arch", [], []), [])
+        self.assertEqual(len(pkgs.repository_hints("fedora", [], [])), 0)
+        self.assertTrue(any("COPR" in h for h in pkgs.repository_hints("fedora", ["hyprland"], ["hyprland"])))
+        self.assertTrue(any("PPA" in h for h in pkgs.repository_hints("ubuntu", ["quickshell"], ["quickshell"])))
+        self.assertTrue(any("AUR" in h for h in pkgs.repository_hints("arch", ["quickshell"], [])))
+        self.assertTrue(any("--nix" in h for h in pkgs.repository_hints("nixos", [], [])))
+        self.assertTrue(any("doctor" in h for h in pkgs.repository_hints("mystery", [], [])))

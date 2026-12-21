@@ -41,13 +41,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        python-version: ["3.11", "3.12", "3.13"]
         lang: ["pt", "en"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - name: Installer dry-runs and launcher checks
+          python-version: ${{ matrix.python-version }}
+      - name: Installer and lifecycle unit tests
+        run: |
+          cd laboratorio && PYTHONPATH=tests python3 -B -m unittest test_installer test_installer_terminal test_installer_matrix test_user_install test_dependencies -v
+      - name: Installer dry-runs and doctor JSON
         run: |
           ./install --help --lang "${{ matrix.lang }}" >/dev/null
           ./install --plan --lang "${{ matrix.lang }}" >/dev/null
@@ -55,3 +59,16 @@ jobs:
           ./install --nix --lang "${{ matrix.lang }}" >/dev/null
           ./ananta-hyprland --help >/dev/null
           ./ananta-hyprland version
+          doctor_rc=0
+          ./ananta-hyprland doctor --json > /tmp/ananta-doctor.json || doctor_rc=$?
+          test "$doctor_rc" -eq 0 -o "$doctor_rc" -eq 1
+          python3 -m json.tool /tmp/ananta-doctor.json >/dev/null
+          rm -f /tmp/ananta-doctor.json
+      - name: Local install, version and uninstall in isolated HOME
+        run: |
+          tmp_home="$(mktemp -d)"
+          trap 'rm -rf "$tmp_home"' EXIT
+          export HOME="$tmp_home" XDG_DATA_HOME="$tmp_home/.local/share" XDG_CONFIG_HOME="$tmp_home/.config" XDG_STATE_HOME="$tmp_home/.local/state" XDG_CACHE_HOME="$tmp_home/.cache"
+          ./install --local --lang "${{ matrix.lang }}"
+          "$tmp_home/.local/bin/ananta-hyprland" version
+          "$tmp_home/.local/bin/ananta-hyprland" uninstall

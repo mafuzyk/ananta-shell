@@ -65,18 +65,64 @@ class ReadmeContract(unittest.TestCase):
             self.assertTrue(bullet.endswith("*(completed on `main`)*"), bullet)
         for marker in (
             "- [x] Automatizar testes de regressão em CI (GitHub Actions rodando `contrato --puro`, checagens de script e validação do instalador). *(concluído em `main`)*",
-            "- [ ] Ampliar o convidado isolado para cobrir `Windows 8.1 Revamped`, atalhos personalizados e apps padrões, e verificar atualizações e estabilidade em Hyprland, Niri e MangoWC.",
+            "- [ ] Ampliar o convidado isolado para cobrir `Windows 8.1 Revamped`, atalhos personalizados e apps padrões, e verificar atualizações e estabilidade em Hyprland, Niri, MangoWC e labwc.",
         ):
             self.assertIn(marker, self.pt)
         for marker in (
             "- [x] Automate regression tests in CI (GitHub Actions running `contrato --puro`, script syntax checks and installer validation). *(completed on `main`)*",
-            "- [ ] Extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps, and verify updates and stability across Hyprland, Niri and MangoWC.",
+            "- [ ] Extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps, and verify updates and stability across Hyprland, Niri, MangoWC and labwc.",
         ):
             self.assertIn(marker, self.en)
+        self.assertIn("### 9. Novos compositores (Niri, MangoWC e labwc)", self.pt)
+        self.assertIn("rc.xml", self.pt)
+        self.assertIn("### 9. Additional compositors (Niri, MangoWC and labwc)", self.en)
+        self.assertIn("rc.xml", self.en)
         workflow = ROOT / ".github" / "workflows" / "ci.yml"
         self.assertTrue(workflow.is_file())
         text = workflow.read_text(encoding="utf-8")
         for marker in ("contrato --puro", "permissions:", "bash -n", "installer-matrix"):
+            self.assertIn(marker, text)
+
+    def test_phase2_installer_is_complete_and_ci_validates_matrix(self):
+        pt_prefixes = (
+            "- [x] Tornar a detecção de distribuição e pacotes resiliente",
+            "- [x] Permitir escolher o(s) compositor(es) suportados",
+            "- [x] Guiar a configuração inicial no fluxo de instalação",
+            "- [x] Validar o instalador (TUI, `--plan`, `--yes`, `--local`, `--nix`)",
+        )
+        en_prefixes = (
+            "- [x] Keep distribution and package detection resilient",
+            "- [x] Let users pick supported target compositor(s)",
+            "- [x] Guide initial setup during install",
+            "- [x] Validate the installer (TUI, `--plan`, `--yes`, `--local`, `--nix`)",
+        )
+        for prefix in pt_prefixes:
+            bullet = next((line for line in self.pt.splitlines() if line.startswith(prefix)), None)
+            self.assertIsNotNone(bullet, prefix)
+            self.assertTrue(bullet.endswith("*(concluído em `main`)*"), bullet)
+        for prefix in en_prefixes:
+            bullet = next((line for line in self.en.splitlines() if line.startswith(prefix)), None)
+            self.assertIsNotNone(bullet, prefix)
+            self.assertTrue(bullet.endswith("*(completed on `main`)*"), bullet)
+        for marker in (
+            "--compositor",
+            "--keyboard",
+            "--teclado",
+            "--no-session-services",
+            "--sem-servicos-sessao",
+        ):
+            self.assertIn(marker, self.pt)
+            self.assertIn(marker, self.en)
+        text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        for marker in (
+            "test_installer_matrix",
+            "test_installer_terminal",
+            '"3.11"',
+            '"3.12"',
+            '"3.13"',
+            "doctor --json",
+            "--local",
+        ):
             self.assertIn(marker, text)
 
 

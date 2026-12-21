@@ -191,11 +191,14 @@ test("Novos tokens seguem Caelestia e respeitam movimento e velocidade", () => {
 })
 
 test("Superfícies principais usam MotionNumber/MotionColor em vez de OutCubic ad-hoc", () => {
-    for (const file of ["AppDock.qml", "AppStrip.qml", "ConnectionPicker.qml", "ShellTip.qml"]) {
+    for (const file of ["AppDock.qml", "AppStrip.qml", "ConnectionPicker.qml", "ShellTip.qml", "SettingsButton.qml", "JaySettings.qml", "HyprPreviewCard.qml"]) {
         const qml = readFileSync(new URL("../" + file, import.meta.url), "utf8")
         assert.doesNotMatch(qml, /Easing\.OutCubic/, file)
         assert.match(qml, /Motion(?:Number|Color)/, file)
     }
+    const tip = readFileSync(new URL("../ShellTip.qml", import.meta.url), "utf8")
+    const timing = tip.match(/base:\s*fadeBehavior\.targetValue > 0 \? (\d+) : (\d+)/)
+    assert.ok(timing && Number(timing[2]) < Number(timing[1]), "ShellTip exit must be faster than enter")
     const note = readFileSync(new URL("../../docs/superpowers/notes/2026-12-20-motion-research.md", import.meta.url), "utf8")
     for (const needle of ["caelestia-dots/shell", "2b5eb204", "noctalia-dev/noctalia-shell", "e56a9db5",
         "expressiveFastEffects", "75/150/300/450/750"]) assert.ok(note.includes(needle), needle)

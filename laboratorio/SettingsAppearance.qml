@@ -63,7 +63,7 @@ Loader {
                     Grid {
                         columns:3;spacing:4
                         Repeater {
-                            model:appearance.prefs.systemLooks.concat(appearance.prefs.builtins.slice(0,2))
+                            model:appearance.prefs.systemLooks.concat(appearance.prefs.builtins).slice(0,6)
                             LookThumbnail {
                                 required property var modelData
                                 width:Math.floor((appearance.width-23-monitor.width-8)/3)

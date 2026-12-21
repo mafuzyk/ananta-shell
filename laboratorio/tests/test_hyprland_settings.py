@@ -93,6 +93,45 @@ class Schema(unittest.TestCase):
         self.assertIn("picker.accepted(hex.text.toLowerCase())",picker)
         self.assertIn('String(result).slice(-7).toLowerCase()',settings)
 
+    def test_settings_and_color_picker_drop_hardcoded_dark_surfaces(self):
+        root=ADAPTER.parents[1]
+        for name in ("JaySettings.qml","ColorPicker.qml"):
+            text=(root/name).read_text(encoding="utf-8")
+            for literal in ("#101013","#15151d","#1b1b22","#202026","#ffb4af","#ffbeb3"):
+                self.assertNotIn(literal,text,name+" "+literal)
+
+    def test_app_launch_shortcuts_use_global_routes(self):
+        binds=Bindings(FIELDS,[])
+        for key in ("shell_files","shell_browser","shell_editor","shell_code"):
+            cmd=binds.script({key:"logo-shift-a"})
+            self.assertIn('hl.dsp.global("ananta:'+key+'")',cmd)
+            self.assertNotIn("exec",cmd)
+
+    def test_custom_shortcuts_validation_and_dispatch(self):
+        from hypr_bindings import validate_custom, custom_dispatcher
+        valid_items=[
+            {"id":"custom_browser","label":"Meu navegador","key":"logo-shift-b","kind":"app","target":"helium.desktop"},
+            {"id":"custom_center","label":"Centralizar","key":"logo-alt-c","kind":"hypr","target":"center_window"},
+            {"id":"custom_clip","label":"Histórico","key":"logo-alt-v","kind":"action","target":"clipboard"},
+        ]
+        cleaned=validate_custom(valid_items)
+        self.assertEqual(cleaned,valid_items)
+        self.assertEqual(custom_dispatcher(cleaned[0]),'hl.dsp.global("ananta:custom_browser")')
+        self.assertEqual(custom_dispatcher(cleaned[1]),'hl.dsp.window.center()')
+        self.assertEqual(custom_dispatcher(cleaned[2]),'hl.dsp.global("ananta:custom_clip")')
+        for bad in (
+            [{"id":"bad_id","label":"X","key":"logo-k","kind":"action","target":"clipboard"}],
+            [{"id":"custom_1","label":"X","key":"logo-k","kind":"app","target":"../evil"}],
+            [{"id":"custom_1","label":"X","key":"logo-k","kind":"exec","target":"rm -rf /"}],
+            [{"id":"custom_1","label":"X","key":"logo-k","kind":"hypr","target":"exec_cmd"}],
+            [{"id":"custom_1","label":"X","key":"logo-k","kind":"action","target":"unknown_act"}],
+            [{"id":"custom_1","label":"A","key":"logo-k","kind":"action","target":"clipboard"},
+             {"id":"custom_2","label":"B","key":"logo-k","kind":"action","target":"notices"}],
+            [{"id":f"custom_{i}","label":f"A{i}","key":f"ctrl-alt-F{i%12+1}" if i<12 else f"logo-{chr(97+i-12)}","kind":"action","target":"clipboard"} for i in range(33)],
+        ):
+            with self.subTest(bad=bad[:1]), self.assertRaises(Problem):
+                validate_custom(bad)
+
     def test_monitor_is_unambiguous_and_origin_preserved(self):
         for pair in ([], [DISPLAY,DISPLAY], [DISPLAY | {"disabled":True}]):
             with self.assertRaises(Problem):
@@ -608,6 +647,30 @@ class Editor(unittest.TestCase):
             env={"XDG_STATE_HOME":root, "XDG_RUNTIME_DIR":root}
             with app.exclusive(env), self.assertRaisesRegex(Problem, "andamento"), app.exclusive(env):
                 self.fail("second lock acquired")
+
+    def test_custom_shortcuts_save_restore_undo_and_empty_omission(self):
+        item={"id":"custom_term","label":"Terminal extra","key":"logo-shift-t","kind":"action","target":"terminal"}
+        def apply_custom(peer):
+            script=peer.scripts[-1]
+            if 'hl.bind("SUPER + SHIFT + T"' in script:
+                self.assertIn('hl.dsp.global("ananta:custom_term")',script)
+                peer.snap=snapshot(rows=[dict(modmask=65,key="t",description=PREFIX+"custom_term")])
+            elif ".custom_term:remove()" in script:
+                peer.snap=snapshot(rows=[])
+        self.peer.on_apply=apply_custom
+        saved=app.edit(self.peer,self.path,{"op":"save","connector":DISPLAY["name"],
+            "revision":self.start["revision"],"values":self.start["values"],"customShortcuts":[item]})
+        self.assertEqual(saved["customShortcuts"],[item])
+        self.assertEqual(json.loads(self.path.read_text())["customShortcuts"],[item])
+        # Simulate Hyprland reload dropping the custom handle.
+        self.peer.snap=snapshot(rows=[])
+        restored=self.call("restore")
+        self.assertEqual(restored["customShortcuts"],[item])
+        self.assertEqual(self.peer.snap.bindings.custom_keys,{"custom_term":"logo-shift-t"})
+        # Undo removes custom shortcut and returns exact EMPTY document.
+        undone=self.call("undo",restored)
+        self.assertEqual(undone["customShortcuts"],[])
+        self.assertEqual(app.read_file(self.path),app.EMPTY)
 
 
 if __name__=="__main__":

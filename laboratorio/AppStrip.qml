@@ -215,7 +215,7 @@ Item {
                         active:button.pin?.id==="apps" && strip.prefs.launcherIcon!=="auto"
                         width:strip.side;height:width
                         anchors.centerIn:parent
-                        scale:button.down?.88:1+button.bump*.135
+                        scale:button.down?.95:1+button.bump*.135
                         sourceComponent: Rectangle {
                             color: "#e61e202a"; radius: width*.226
                             LauncherIcon {
@@ -234,9 +234,9 @@ Item {
                         name: button.pin?.id || ""
                         skin: strip.skin; entry: button.entry; appId: button.windowItem?.appId || ""
                         fallback: button.pin?.symbol || "web_asset"
-                        scale: button.down ? .88 : strip.apple ? 1 + button.bump*.135 : button.hovered ? 1.045 : 1
+                        scale: button.down ? .95 : strip.apple ? 1 + button.bump*.135 : button.hovered ? 1.045 : 1
                         Behavior on scale {
-                            MotionNumber { prefs: strip.prefs; base: 145; curveName: "expressiveDefaultSpatial" }
+                            MotionNumber { prefs: strip.prefs; base: 140; curveName: "expressiveFastEffects" }
                         }
                         Behavior on y {
                             MotionNumber { prefs: strip.prefs; base: 145; curveName: "expressiveDefaultSpatial" }

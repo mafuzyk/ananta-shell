@@ -73,7 +73,7 @@ Item {
         id: fadeBehavior
         MotionNumber {
             prefs: root.host?.profile
-            base: fadeBehavior.targetValue > 0 ? 105 : 115
+            base: fadeBehavior.targetValue > 0 ? 135 : 85
             curveName: "expressiveFastEffects"
         }
     }

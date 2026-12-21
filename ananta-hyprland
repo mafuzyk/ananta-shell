@@ -74,14 +74,49 @@ _ubuntu_python_supported() {
 
 _bootstrap_python() {
     local PATH=/usr/bin:/bin:/usr/local/bin
-    local id answer
+    local id="" id_like="" cand answer
     local -a install
-    id="$(sed -n -e 's/^ID=//p' /etc/os-release 2>/dev/null | tr -d '"')"
-    case "$id" in
-        arch|endeavouros|cachyos) install=(pacman -S --needed python) ;;
-        aerynos) install=(moss pkg add python) ;;
-        fedora) install=(dnf install python3) ;;
-        ubuntu)
+    if [[ -r /etc/os-release ]]; then
+        id="$(sed -n -e 's/^ID=//p' /etc/os-release 2>/dev/null | head -n1 | tr -d '"'\''' | tr '[:upper:]' '[:lower:]')"
+        id_like="$(sed -n -e 's/^ID_LIKE=//p' /etc/os-release 2>/dev/null | head -n1 | tr -d '"'\''' | tr '[:upper:]' '[:lower:]')"
+    fi
+    _distro_match() {
+        case "$1" in
+            arch|endeavouros|cachyos|manjaro|garuda) install=(pacman -S --needed python); return 0 ;;
+            aerynos|aeryn) install=(moss pkg add python); return 0 ;;
+            fedora) install=(dnf install python3); return 0 ;;
+            ubuntu)
+                if ! _ubuntu_python_supported; then
+                    if [[ "$installer_lang" == pt ]]; then
+                        printf 'O pacote python3 desta versão do Ubuntu é anterior a 3.11.\n' >&2
+                    else
+                        printf 'This Ubuntu release ships with a version of Python older than 3.11.\n' >&2
+                    fi
+                    return 2
+                fi
+                install=(apt-get install python3); return 0 ;;
+        esac
+        return 1
+    }
+    local matched=1
+    if [[ -n "$id" ]]; then
+        _distro_match "$id" && matched=0 || matched=$?
+    fi
+    if (( matched == 1 )) && [[ -n "$id_like" ]]; then
+        for cand in $id_like; do
+            _distro_match "$cand" && { matched=0; break; } || matched=$?
+            (( matched == 2 )) && break
+        done
+    fi
+    (( matched == 2 )) && return 1
+    if (( matched != 0 )); then
+        if command -v moss >/dev/null 2>&1; then
+            install=(moss pkg add python)
+        elif command -v pacman >/dev/null 2>&1; then
+            install=(pacman -S --needed python)
+        elif command -v dnf >/dev/null 2>&1; then
+            install=(dnf install python3)
+        elif command -v apt-get >/dev/null 2>&1; then
             if ! _ubuntu_python_supported; then
                 if [[ "$installer_lang" == pt ]]; then
                     printf 'O pacote python3 desta versão do Ubuntu é anterior a 3.11.\n' >&2
@@ -90,9 +125,11 @@ _bootstrap_python() {
                 fi
                 return 1
             fi
-            install=(apt-get install python3) ;;
-        *) return 1 ;;
-    esac
+            install=(apt-get install python3)
+        else
+            return 1
+        fi
+    fi
     if [[ "$installer_lang" == pt ]]; then
         printf 'A Ananta precisa de Python 3.11 ou mais recente.\n  sudo %s\n' "${install[*]}" >&2
     else

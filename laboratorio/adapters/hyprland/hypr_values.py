@@ -179,5 +179,7 @@ class Snapshot:
         extra = {f["id"]: self.raw.get(f["path"]) for f in FIELDS.values()
                  if f["kind"] == "color" and f["id"] in self.values}
         output = {k: self.output.get(k) for k in ("name","x","y","width","height","refreshRate")}
+        if self.bindings.custom_keys:
+            return self.values, self.keyboard, extra, output, tuple(sorted(self.bindings.custom_keys.items()))
         return self.values, self.keyboard, extra, output
 

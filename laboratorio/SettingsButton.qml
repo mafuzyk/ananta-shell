@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Controls
-import "Motion.js" as Motion
 
 Controls.AbstractButton {
     id: button
@@ -19,6 +18,8 @@ Controls.AbstractButton {
     implicitHeight: skin.mac?26:skin.ubuntu?34:32
     implicitWidth: Math.max(implicitHeight,body.implicitWidth+(text?24:9))
     opacity:enabled?1:.45
+    scale:down && enabled && skin.prefs.motion ? 0.97 : 1
+    Behavior on scale { MotionNumber { prefs:button.skin.prefs; base:120; curveName:"expressiveFastEffects" } }
     hoverEnabled:true
     focusPolicy:Qt.StrongFocus
     Accessible.name:hint
@@ -33,13 +34,7 @@ Controls.AbstractButton {
             button.hovered?Qt.lighter(button.skin.accent,1.12):button.skin.accent :
             button.down ? Qt.alpha(button.skin.ink,.15) : button.hovered ? button.skin.hovered :
             button.plain ? "transparent":button.skin.button
-        Behavior on color {
-            ColorAnimation {
-                duration: Motion.ms(120, button.skin.prefs)
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Motion.curve("expressiveEffects")
-            }
-        }
+        Behavior on color { MotionColor { prefs:button.skin.prefs; base:120; curveName:"expressiveFastEffects" } }
     }
     contentItem:Item {
         Row {

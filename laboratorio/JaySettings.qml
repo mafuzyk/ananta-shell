@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls as Controls
 import Quickshell
 import Quickshell.Io
+import "Looks.js" as Looks
 
 // Shared field editor. Jay keeps its original instance for mixed profiles.
 // The Hyprland instance exists only on a verified desktop and owns its draft.
@@ -35,7 +36,7 @@ Item {
         I18n.t("Perfil do Jay")
     readonly property string hint: hyprland ? I18n.t("Aplicar no Hyprland  ·  Ctrl+S") : I18n.t("Salvar perfil do Jay  ·  Ctrl+S")
     property int groupIndex: 0
-    readonly property var group: groups[groupIndex] || ({id:"",title:compositorName,icon:"tune",help:"",fields:[]})
+    readonly property var group: visibleGroups[groupIndex] || ({id:"",title:compositorName,icon:"tune",help:"",fields:[]})
     readonly property var fields: groups.reduce((acc, g) => acc.concat(g.fields), [])
     readonly property bool live: hyprland || theme.model.session
     readonly property bool backendAvailable: hyprland ?
@@ -84,6 +85,8 @@ Item {
     property var serviceKeys: ({})
     property var original: ({})
     property var values: ({})
+    property var originalCustomShortcuts: []
+    property var customShortcuts: []
     property var history: []
     property string revision: ""
     property bool hasBackup: false
@@ -97,11 +100,21 @@ Item {
     property var colorField: null
     property string shortcutError: ""
     property string keyGroup: "Shell"
+    property string subGroup: "Todos"
+    property string query: ""
+    property bool onlyModified: false
     property string pendingMeta: ""
     property var heldKeys: []
     // Preserve every supported value (including hidden blur variants) in the
     // draft. Only the visible form and search depend on the selected variant.
     readonly property string selectedBlur: hyprland ? values.decoration_blur_variant || "" : ""
+    readonly property var appsVirtualGroup: makeAppsGroup()
+    function makeAppsGroup(): var {
+        const g = { id: "apps", icon: "apps", fields: [] }
+        g.title = "Apps padrões"
+        g.help = "Terminal, navegador e arquivos"
+        return g
+    }
     readonly property var visibleGroups: !hyprland ? groups : groups.map(g=>{
         if (g.id!=="effects") return g
         const variant=selectedBlur
@@ -110,10 +123,74 @@ Item {
             return !path.startsWith("decoration:blur:") || path.split(":").length<4 ||
                    path.startsWith("decoration:blur:"+variant+":")
         })})
-    })
-    readonly property var filtered: group.id === "shortcuts" ?
-        group.fields.filter(f => keyGroup === "Todos" || categoryOf(f) === keyGroup) :
-        visibleGroups[groupIndex]?.fields || []
+    }).concat([appsVirtualGroup])
+    readonly property bool isAppsGroup: hyprland && group.id === "apps"
+
+    function fold(text: var): string {
+        return String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim()
+    }
+    function subCategoriesFor(groupId: string): var {
+        if (!hyprland) return []
+        if (groupId === "windows") return ["Todos", "Geral", "Dwindle", "Master", "Rolagem", "Grupos"]
+        if (groupId === "input") return ["Todos", "Mouse", "Touchpad", "Cursor"]
+        if (groupId === "theme") return ["Todos", "Bordas", "Sombras", "Brilho", "Opacidade"]
+        if (groupId === "effects") return ["Todos", "Geral", "Desfoque", "Janelas elásticas"]
+        return []
+    }
+    function subCategoryOf(f: var): string {
+        const id = f.id || ""
+        const path = f.path || ""
+        if (group.id === "windows") {
+            if (id.startsWith("dwindle_")) return "Dwindle"
+            if (id.startsWith("master_")) return "Master"
+            if (id.startsWith("scrolling_")) return "Rolagem"
+            if (id.startsWith("group_") || id.startsWith("groupbar_")) return "Grupos"
+            return "Geral"
+        }
+        if (group.id === "input") {
+            if (id.startsWith("touchpad_") || id.startsWith("input_touchpad_")) return "Touchpad"
+            if (id.startsWith("cursor_")) return "Cursor"
+            return "Mouse"
+        }
+        if (group.id === "theme") {
+            if (id.startsWith("shadow_")) return "Sombras"
+            if (id.startsWith("glow_")) return "Brilho"
+            if (path.includes("opacity") || path.includes("dim_")) return "Opacidade"
+            return "Bordas"
+        }
+        if (group.id === "effects") {
+            if (id.startsWith("decoration_wobble_")) return "Janelas elásticas"
+            if (id.startsWith("decoration_blur_") || id === "groupbar_blur" || id === "decoration_motion_blur_enabled" || id === "decoration_motion_blur_samples") return "Desfoque"
+            return "Geral"
+        }
+        return "Todos"
+    }
+    readonly property var filtered: {
+        let base = group.id === "shortcuts"
+            ? (hyprland && keyGroup === "Personalizados" ? [] : group.fields.filter(f => keyGroup === "Todos" || categoryOf(f) === keyGroup))
+            : (visibleGroups[groupIndex]?.fields || [])
+        if (hyprland && group.id !== "shortcuts" && group.id !== "apps" && subGroup !== "Todos")
+            base = base.filter(f => subCategoryOf(f) === subGroup)
+        if (hyprland && onlyModified)
+            base = base.filter(f => values[f.id] !== original[f.id])
+        const q = fold(query)
+        if (hyprland && q)
+            base = base.filter(f => fold(labelFor(f)).includes(q) || fold(f.help || "").includes(q) || fold(f.path || "").includes(q))
+        return base
+    }
+    readonly property var filteredCustomShortcuts: {
+        if (!hyprland) return []
+        let rows = customShortcuts || []
+        if (onlyModified) {
+            rows = rows.filter(c => {
+                const prev = originalCustomShortcuts.find(p => p.id === c.id)
+                return !sameCustom(c, prev)
+            })
+        }
+        const q = fold(query)
+        if (q) rows = rows.filter(c => fold(c.label).includes(q) || fold(c.target).includes(q) || fold(keyLabel(c.key)).includes(q))
+        return rows
+    }
     function categoryOf(f: var): string {
         const id = f.id
         if (id.startsWith("slot_")) return "Favoritos"
@@ -127,6 +204,10 @@ Item {
         const i = Number(f.id.slice(5))-1
         const entry = theme.model.profile.menu[i]
         return I18n.t(f.label) + (entry ? " · " + entry.name : I18n.t(" · fora do menu"))
+    }
+    function sameCustom(a: var, b: var): bool {
+        return !!a && !!b && a.id === b.id && a.label === b.label && a.key === b.key &&
+               a.kind === b.kind && a.target === b.target
     }
     function pickColor(f:var):void {
         if (!ready || !f || !picker.parent) return
@@ -142,6 +223,49 @@ Item {
         shortcut = f
         record.open()
     }
+    function openCustomShortcutDialog(existingItem: var): void {
+        if (!ready || !hyprland || !customDialog.parent) return
+        customDialog.editingItem = existingItem || null
+        customDialog.open()
+    }
+    function saveCustomShortcut(item: var): void {
+        if (!ready || !hyprland || !item?.id) return
+        snapshot()
+        const idx = customShortcuts.findIndex(c => c.id === item.id)
+        if (idx >= 0) {
+            const next = customShortcuts.slice()
+            next[idx] = item
+            customShortcuts = next
+        } else {
+            customShortcuts = customShortcuts.concat([item])
+        }
+        failure = false
+        status = ""
+    }
+    function removeCustomShortcut(id: string): void {
+        if (!ready || !hyprland) return
+        if (!customShortcuts.some(c => c.id === id)) return
+        snapshot()
+        customShortcuts = customShortcuts.filter(c => c.id !== id)
+        failure = false
+        status = ""
+    }
+    function rebindCustomShortcut(id: string, key: string): void {
+        const item = customShortcuts.find(c => c.id === id)
+        if (!item) return
+        saveCustomShortcut(Object.assign({}, item, { key: key }))
+    }
+    function shortcutConflict(key: string, ignoreId: string): string {
+        if (!key) return ""
+        const target = canonical(key)
+        const fieldClash = fields.find(f => f.kind === "key" && f.id !== ignoreId &&
+            values[f.id] && canonical(values[f.id]) === target)
+        if (fieldClash) return I18n.t(fieldClash.label)
+        const customClash = customShortcuts.find(c => c.id !== ignoreId &&
+            c.key && canonical(c.key) === target)
+        if (customClash) return customClash.label
+        return ""
+    }
     function release(e: var): void {
         if (shortcut?.id === "shell_launcher" && pendingMeta && [Qt.Key_Meta,Qt.Key_Super_L,Qt.Key_Super_R].includes(e.key)) {
             applyKey(pendingMeta)
@@ -149,7 +273,19 @@ Item {
             e.accepted = true
         }
     }
-    readonly property int modified: fields.filter(f => values[f.id] !== original[f.id]).length
+    readonly property int customModifiedCount: {
+        if (!hyprland) return 0
+        let count = 0
+        for (const cur of customShortcuts) {
+            const prev = originalCustomShortcuts.find(p => p.id === cur.id)
+            if (!sameCustom(cur, prev)) count++
+        }
+        for (const prev of originalCustomShortcuts) {
+            if (!customShortcuts.some(c => c.id === prev.id)) count++
+        }
+        return count
+    }
+    readonly property int modified: fields.filter(f => values[f.id] !== original[f.id]).length + customModifiedCount
     readonly property bool ready: backendAvailable && !loading && !!revision && groups.length > 0
     readonly property color accent: theme.accent
     readonly property color accentText: theme.accentText
@@ -157,6 +293,13 @@ Item {
     readonly property color faint: theme.faint
     readonly property color chip: theme.chip
     readonly property color base: theme.base
+    readonly property color surfaceBg: Looks.popupSurface(theme)
+    readonly property bool isLight: Looks.luminance(surfaceBg) >= 0.5
+    readonly property color cardBg: theme.cardColor || theme.surface || (isLight ? Qt.darker(surfaceBg, 1.04) : Qt.darker(surfaceBg, 1.24))
+    readonly property color flatBg: isLight ? Qt.darker(surfaceBg, 1.07) : Qt.lighter(surfaceBg, 1.18)
+    readonly property color borderColor: theme.border || Qt.alpha(ink, isLight ? 0.16 : 0.22)
+    readonly property color focusRing: Looks.fitAccent(accent, cardBg, 3.0)
+    readonly property color errorColor: Looks.fitAccent(isLight ? "#b11d32" : "#ffb4ab", cardBg, 4.5)
 
     FileView {
         path: Quickshell.shellPath(panel.hyprland ? "adapters/hyprland/settings.json" : "jay.json")
@@ -220,6 +363,8 @@ Item {
             if (panel.hyprland) {
                 panel.availableIds=Object.keys(result.values)
                 panel.serviceKeys=result.serviceKeys || ({})
+                panel.originalCustomShortcuts=Array.isArray(result.customShortcuts) ? result.customShortcuts.slice() : []
+                panel.customShortcuts=panel.originalCustomShortcuts.slice()
             }
             panel.original = Object.assign({}, result.values)
             panel.values = Object.assign({}, result.values)
@@ -245,7 +390,10 @@ Item {
             usedConnector = connector
         }
         const payload = { op, connector: usedConnector, revision }
-        if (op === "save") payload.values = values
+        if (op === "save") {
+            payload.values = values
+            if (hyprland) payload.customShortcuts = customShortcuts
+        }
         loading = true
         lastOp = op
         status = ""
@@ -256,12 +404,16 @@ Item {
         watchdog.restart()
     }
     function selectGroup(id: string): void {
-        const i = groups.findIndex(g => g.id === id)
+        const i = visibleGroups.findIndex(g => g.id === id)
         if (i < 0) return
         groupIndex = i
+        subGroup = "Todos"
+        query = ""
         list.contentY = 0
     }
-    function snapshot(): void { history = history.slice(-49).concat([values]) }
+    function snapshot(): void {
+        history = history.slice(-49).concat([{ values: values, customShortcuts: customShortcuts.slice() }])
+    }
     function change(id: string, value: var, recordChange: bool): void {
         if (!ready || values[id] === value) return
         if (hyprland && fields.some(f=>f.id===id && f.deviceDefault && (f.lockedDefault || value==="default"))) return
@@ -272,7 +424,13 @@ Item {
     }
     function undoDraft(): void {
         if (history.length) {
-            values = history[history.length - 1]
+            const prev = history[history.length - 1]
+            if (prev && typeof prev === "object" && "values" in prev && "customShortcuts" in prev) {
+                values = prev.values
+                customShortcuts = prev.customShortcuts
+            } else {
+                values = prev
+            }
             history = history.slice(0, -1)
             status = "Alteração desfeita."
             failure = false
@@ -298,6 +456,16 @@ Item {
                 return false
             }
             keys.set(k, f.label)
+        }
+        for (const c of customShortcuts) {
+            if (!c.key) continue
+            const k = canonical(c.key)
+            if (keys.has(k)) {
+                failure = true
+                status = "Atalho em uso por " + keys.get(k) + "."
+                return false
+            }
+            keys.set(k, c.label)
         }
         return true
     }
@@ -352,13 +520,13 @@ Item {
         if (next === "Super_L" || next === "Super_R") {
             if (shortcut.id !== "shell_launcher") return
         }
-        const clash = fields.find(f => f.kind === "key" && f.id !== shortcut.id
-                                 && values[f.id] && canonical(values[f.id]) === canonical(next))
+        const clash = shortcutConflict(next, shortcut.id)
         if (clash) {
-            shortcutError = "Combinação em uso por “" + clash.label + "”."
+            shortcutError = I18n.t("Combinação em uso por %1.", [clash])
             return
         }
-        change(shortcut.id, next, true)
+        if (shortcut.custom) rebindCustomShortcut(shortcut.id, next)
+        else change(shortcut.id, next, true)
         record.close()
     }
     function takePalette(): void {
@@ -408,21 +576,34 @@ Item {
         property bool flat: false
         property int textSize: 14
         property string caption: text
-        implicitWidth: Math.max(36, contents.implicitWidth + 26)
+        implicitWidth: Math.max(36, contents.implicitWidth + 24)
         implicitHeight: 38
         hoverEnabled: true
+        focusPolicy: Qt.StrongFocus
+        Keys.onReturnPressed: click()
+        Keys.onEnterPressed: click()
         opacity: enabled ? 1 : .46
+        scale: down && enabled && panel.theme.animate ? 0.97 : 1
+        Behavior on scale { MotionNumber { prefs: panel.theme.preferences; base: 120; curveName: "expressiveFastEffects" } }
         Accessible.name: caption
         background: Rectangle {
-            color: action.selected ? panel.accent : action.flat ? "#1b1b22" : panel.chip
-            radius: height / 2
-            border.color: "#fff"
-            border.width: action.visualFocus ? 2 : 0
+            color: action.selected ? panel.accent : action.flat ? panel.flatBg : panel.chip
+            radius: Math.min(height / 2, (panel.theme.corner ?? 12) + 6)
+            border.color: action.selected ? panel.ink : panel.focusRing
+            border.width: action.visualFocus ? 2 : action.selected ? 0 : 1
+            Rectangle {
+                visible: !action.visualFocus && !action.selected
+                anchors.fill: parent
+                radius: parent.radius
+                color: "transparent"
+                border.width: 1
+                border.color: panel.borderColor
+            }
             Rectangle {
                 anchors.fill: parent
                 radius: parent.radius
-                color: "#ffffff"
-                opacity: action.down ? .18 : action.hovered ? .08 : 0
+                color: panel.ink
+                opacity: action.down ? .14 : action.hovered ? .07 : 0
             }
         }
         contentItem: Item {
@@ -450,11 +631,12 @@ Item {
 
     readonly property bool transactionBusy: loading || helper.running || reloadPending ||
         !confirmDisplay.decided || recordingKey || pickingColor || !!shortcut || !!colorField
-    readonly property bool pickingColor:picker.visible
-    readonly property bool recordingKey:record.visible || confirmDisplay.visible
+    readonly property bool pickingColor: picker.visible
+    readonly property bool recordingKey: record.visible || confirmDisplay.visible || customDialog.visible
     function stopRecording():void {
         if (confirmDisplay.visible) confirmDisplay.close()
         if (record.visible) record.close()
+        if (customDialog.visible) customDialog.close()
         shortcut=null
         pendingMeta=""
         heldKeys=[]
@@ -465,7 +647,7 @@ Item {
         id:confirmDisplay
         parent:panel.Controls.Overlay.overlay
         anchors.centerIn:parent
-        width:Math.min(432,(parent?.width || 448)-16)
+        width:Math.min(432,(parent?.width || 456)-24)
         height:172
         padding:20;modal:true;focus:true
         property int seconds: 15
@@ -481,14 +663,14 @@ Item {
             interval:1000;running:confirmDisplay.visible;repeat:true
             onTriggered:if (--confirmDisplay.seconds<=0) confirmDisplay.respond(false)
         }
-        background: Rectangle { color:panel.base;radius:22;border.width:1;border.color:panel.chip }
+        background: Rectangle { color:panel.surfaceBg;radius:22;border.width:1;border.color:panel.borderColor }
         contentItem:Column {
             spacing:12
             Label {text:I18n.t("Manter a nova imagem?");size:21;weight:650}
             Label {
                 width:parent.width;wrapMode:Text.Wrap;maximumLineCount:2;height:42
                 text:I18n.t("A imagem anterior volta em %1 s.",[confirmDisplay.seconds])
-                size:14;color:panel.faint
+                size:14;color:panel.faint;font.features:({"tnum":1})
             }
             Row {
                 anchors.right:parent.right;spacing:8
@@ -506,12 +688,19 @@ Item {
         title: I18n.t(panel.colorField?.label) || I18n.t("Escolher cor")
         onAccepted:result=>{if(panel.colorField) panel.change(panel.colorField.id,String(result).slice(-7).toLowerCase(),true)}
     }
+    HyprCustomShortcutDialog {
+        id: customDialog
+        parent: panel.Controls.Overlay.overlay
+        editor: panel
+        theme: panel.theme
+        onSaved: item => panel.saveCustomShortcut(item)
+    }
     Controls.Popup {
         id: record
         parent: panel.Controls.Overlay.overlay
         anchors.centerIn: parent
-        width: 588
-        height: 455
+        width: Math.min(588, (parent?.width || 612) - 24)
+        height: Math.min(455, (parent?.height || 479) - 24)
         focus: true
         modal: true
         padding: 20
@@ -519,7 +708,7 @@ Item {
         onOpened: grab.forceActiveFocus()
         onClosed: { panel.shortcut = null; panel.pendingMeta = ""; panel.heldKeys = [] }
         background: Rectangle {
-            color: "#15151d"; radius: 24; border.width: 1; border.color: "#36ffffff"
+            color: panel.surfaceBg; radius: 24; border.width: 1; border.color: panel.borderColor
         }
         contentItem: Item {
             id: grab
@@ -528,19 +717,22 @@ Item {
             Keys.onReleased: event => panel.release(event)
             Column {
                 anchors.fill: parent
-                spacing: 11
-                Symbol { text: "keyboard"; size: 39; anchors.horizontalCenter: parent.horizontalCenter }
-                Label { size: 21; weight: 630; text: I18n.t(panel.shortcut?.label); anchors.horizontalCenter: parent.horizontalCenter }
+                spacing: 9
+                Symbol { text: "keyboard"; size: 34; anchors.horizontalCenter: parent.horizontalCenter }
+                Label { size: 20; weight: 630; text: I18n.t(panel.shortcut?.label); anchors.horizontalCenter: parent.horizontalCenter }
                 Label {
-                    text: I18n.message(panel.shortcutError) || I18n.t("Pressione as teclas ou monte o atalho abaixo. Esc cancela.")
-                    color: panel.shortcutError ? "#ffbeb3" : panel.faint
+                    text: I18n.message(panel.shortcutError) || (panel.heldKeys.length
+                        ? panel.heldKeys.map(k => panel.keyLabel(k)).join(" + ") + " + …"
+                        : I18n.t("Pressione as teclas ou monte o atalho abaixo. Esc cancela."))
+                    color: panel.shortcutError ? panel.errorColor : panel.heldKeys.length ? panel.accent : panel.faint
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     maximumLineCount: 2; wrapMode: Text.Wrap
+                    weight: panel.heldKeys.length ? 620 : 480
                 }
             }
             Column {
-                y: 132; width: parent.width; spacing:10
+                y: 122; width: parent.width; spacing: 10
                 Row {
                     anchors.horizontalCenter:parent.horizontalCenter
                     spacing:7
@@ -548,7 +740,7 @@ Item {
                         model:["ctrl","alt","logo","shift"]
                         Button {
                             required property string modelData
-                            width:113; height:36
+                            width:Math.min(113, (grab.width - 30) / 4); height:36
                             text:panel.keyLabel(modelData)
                             selected:panel.heldKeys.includes(modelData)
                             onClicked:{
@@ -567,7 +759,7 @@ Item {
                         model:"1234567890qwertyuiopasdfghjklzxcvbnm".split("").concat(["Left","Up","Down","Right"])
                         Button {
                             required property string modelData
-                            width:45; height:30; textSize:13
+                            width:Math.min(45, (grab.width - 44) / 10); height:30; textSize:13
                             text:panel.keyLabel(modelData)
                             onClicked: {
                                 if(panel.heldKeys.length) panel.applyKey(panel.heldKeys.concat(modelData).join("-"))
@@ -584,7 +776,7 @@ Item {
                         Button {
                             required property string modelData
                             text: modelData==="BackSpace"?"⌫":panel.keyLabel(modelData)
-                            width:76; height:32; textSize:13
+                            width:Math.min(76, (grab.width - 28) / 6); height:32; textSize:13
                             onClicked:{
                                 if(panel.heldKeys.length) panel.applyKey(panel.heldKeys.concat(modelData).join("-"))
                                 else panel.shortcutError = "Escolha um modificador acima."
@@ -604,6 +796,7 @@ Item {
                     onClicked:panel.applyKey("Super_L")
                 }
                 Button {
+                    visible: !panel.shortcut?.custom
                     text: I18n.t("Remover")
                     onClicked: { panel.change(panel.shortcut.id, "", true); record.close() }
                 }
@@ -623,23 +816,27 @@ Item {
         readonly property bool dropdown: kind==="choice" && panel.hyprland &&
             (field.choices.length>4 || field.choices.reduce((n,c)=>n+I18n.t(c.label).length,0)>40)
         readonly property bool stacked: kind === "range" || (kind === "choice" && !dropdown && field.choices.length > 3)
-        color: "#101013"
-        radius: 10
-        topLeftRadius: index === 0 ? 21 : 10
+        color: panel.cardBg
+        border.width: 1
+        border.color: row.dirty ? panel.accent : panel.borderColor
+        radius: Math.min(10, (panel.theme.corner ?? 10))
+        topLeftRadius: index === 0 ? Math.min(21, (panel.theme.curve ?? 21)) : radius
         topRightRadius: topLeftRadius
-        bottomLeftRadius: index === panel.filtered.length-1 ? 21 : 10
+        bottomLeftRadius: index === panel.filtered.length-1 ? Math.min(21, (panel.theme.curve ?? 21)) : radius
         bottomRightRadius: bottomLeftRadius
         width: list.width - 10
         height: stacked ? 91 : field.help ? 78 : 65
+        Accessible.description: row.dirty ? I18n.t("Alteração pendente") : ""
         Rectangle {
-            x: 8
-            width: 5; height: 5; radius: 3
+            x: 6
+            width: 3; height: 22; radius: 2
             color: panel.accent
             visible: row.dirty
             anchors.verticalCenter: parent.verticalCenter
+            Accessible.ignored: true
         }
         Column {
-            x: 20
+            x: 18
             y: row.stacked ? 13 : (parent.height - height) / 2
             width: row.stacked ? row.width - 133 : row.width - valueControl.width - 54
             spacing: 3
@@ -674,6 +871,7 @@ Item {
             y: 14
             text: panel.display(row.field, row.current)
             weight: 600
+            font.features: ({ "tnum": 1 })
         }
         Component {
             id: toggle
@@ -681,6 +879,9 @@ Item {
                 id: switchButton
                 objectName:"toggle-"+row.field.id
                 width: 52; height: 40
+                focusPolicy: Qt.StrongFocus
+                Keys.onReturnPressed: click()
+                Keys.onEnterPressed: click()
                 Accessible.role: Accessible.CheckBox
                 Accessible.name: I18n.t(row.field.label)
                 Accessible.checked: !!row.current
@@ -689,14 +890,14 @@ Item {
                     Rectangle {
                         anchors.centerIn: parent
                         width: 49; height: 29; radius: 16
-                        color: row.current ? panel.accent : "#3b3a40"
+                        color: row.current ? panel.accent : Qt.alpha(panel.ink, panel.isLight ? 0.2 : 0.24)
                         border.width: switchButton.visualFocus ? 2 : row.current ? 0 : 1
-                        border.color: switchButton.visualFocus ? "white" : panel.faint
+                        border.color: switchButton.visualFocus ? panel.focusRing : panel.borderColor
                         Rectangle {
                             width: 21; height: 21; radius: 12
                             x: row.current ? 24 : 4; y: 4
                             color: row.current ? panel.accentText : panel.accent
-                            Behavior on x { NumberAnimation { duration: panel.theme.animate ? 160 : 0; easing.type: Easing.OutCubic } }
+                            Behavior on x { MotionNumber { prefs: panel.theme.preferences; base: 160; curveName: "expressiveFastEffects" } }
                         }
                     }
                 }
@@ -742,7 +943,7 @@ Item {
                     width: 9; height: 28; radius: 5
                     color: panel.accent
                     border.width: drag.visualFocus ? 2 : 0
-                    border.color: "white"
+                    border.color: panel.focusRing
                 }
             }
         }
@@ -760,7 +961,7 @@ Item {
                 font.pixelSize:14
                 palette.button:panel.chip
                 palette.buttonText:panel.ink
-                palette.window:panel.base
+                palette.window:panel.surfaceBg
                 palette.windowText:panel.ink
                 palette.text:panel.ink
                 palette.highlight:panel.accent
@@ -768,8 +969,9 @@ Item {
                 onActivated:i=>panel.change(row.field.id,row.field.choices[i].value,true)
                 background:Rectangle {
                     radius:10
-                    color:expandedChoice.hovered ? Qt.alpha(panel.accent,.25) : panel.chip
-                    border.color:expandedChoice.visualFocus ? panel.accent : Qt.alpha(panel.ink,.15)
+                    color:expandedChoice.hovered ? Qt.alpha(panel.accent,.22) : panel.chip
+                    border.width:expandedChoice.visualFocus ? 2 : 1
+                    border.color:expandedChoice.visualFocus ? panel.focusRing : panel.borderColor
                 }
                 contentItem:Label {
                     leftPadding:9;rightPadding:5
@@ -784,7 +986,7 @@ Item {
                     height:36
                     highlighted:index===expandedChoice.highlightedIndex
                     contentItem:Label {text:variant.modelData;size:14;color:variant.highlighted?panel.accentText:panel.ink}
-                    background:Rectangle {color:variant.highlighted?panel.accent:panel.base;radius:6}
+                    background:Rectangle {color:variant.highlighted?panel.accent:panel.surfaceBg;radius:6}
                 }
             }
         }
@@ -812,9 +1014,7 @@ Item {
                 objectName:"bind-"+row.field.id
                 text: panel.keyLabel(row.current)
                 caption: I18n.t(row.field.label) + " · " + text
-                onClicked: {
-                    panel.recordFor(row.field)
-                }
+                onClicked: panel.recordFor(row.field)
             }
         }
         Component {
@@ -822,11 +1022,16 @@ Item {
             Controls.AbstractButton {
                 id: choose
                 width: 135; height: 39
+                focusPolicy: Qt.StrongFocus
+                Keys.onReturnPressed: click()
+                Keys.onEnterPressed: click()
                 Accessible.name: I18n.t(row.field.label) + " " + String(row.current)
                 background: Rectangle {
-                    radius: 12; color: "#202026"; border.width: choose.visualFocus ? 2 : 0; border.color: "white"
-                    Label { x: 12; anchors.verticalCenter: parent.verticalCenter; text: String(row.current).toUpperCase(); size: 14 }
-                    Rectangle { width: 38; height: 29; x: 91; y: 5; radius: 9; color: row.current }
+                    radius: 12; color: panel.chip
+                    border.width: choose.visualFocus ? 2 : 1
+                    border.color: choose.visualFocus ? panel.focusRing : panel.borderColor
+                    Label { x: 12; anchors.verticalCenter: parent.verticalCenter; text: String(row.current).toUpperCase(); size: 14; font.features: ({"tnum": 1}) }
+                    Rectangle { width: 38; height: 29; x: 91; y: 5; radius: 9; color: row.current; border.width: 1; border.color: panel.borderColor }
                 }
                 onClicked: panel.pickColor(row.field)
             }
@@ -836,16 +1041,17 @@ Item {
     Row {
         id: tabs
         height: 43
-        spacing: 6
+        spacing: 4
         enabled: panel.backendAvailable && !panel.loading
         Repeater {
-            model: panel.groups
+            model: panel.visibleGroups
             Button {
                 required property var modelData
                 required property int index
-                width: (panel.width - 6 * (panel.groups.length - 1)) / panel.groups.length
-                height: 41
+                width: (panel.width - 4 * (panel.visibleGroups.length - 1)) / panel.visibleGroups.length
+                height: 40
                 flat: true
+                textSize: panel.visibleGroups.length > 8 ? 12 : 13
                 objectName:"native-group-"+modelData.id
                 glyph: modelData.icon
                 text: I18n.t(modelData.title)
@@ -858,201 +1064,28 @@ Item {
     Column {
         y: 56; spacing: 11
         width: 317
-        Rectangle {
-            width: parent.width; height: 251; radius: 21
-            color: Qt.darker(panel.base, 1.43)
-            Row {
-                x: 15; y: 14
-                spacing: 12
-                Rectangle {
-                    width: 45; height: 45; radius: 17
-                    color: panel.accent
-                    rotation: -8
-                    Symbol { anchors.centerIn: parent; text: panel.group.icon; size: 23; color: panel.accentText; rotation: 8 }
-                }
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 2
-                    Label { text: I18n.t(panel.group.title); size: 20; weight: 625 }
-                    Label { text: I18n.t(panel.group.help); size: 13; color: panel.faint }
-                }
-            }
-            Item {
-                id: sample
-                x: 15; y: 72; width: 287; height: 163
-                readonly property var v: panel.values
-                Rectangle {
-                    id: monitor
-                    visible: panel.group.id === "monitors"
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.top: parent.top; anchors.topMargin: 11
-                    width: 135; height: 76
-                    rotation: panel.hyprland ? -90*(sample.v.monitor_transform || 0) : -Number(String(sample.v.monitor_transform ?? "").split("-")[1] || 0)
-                    scale: Math.abs(rotation % 180) === 90 ? .68 : 1
-                    color: panel.base; border.width: 3; border.color: panel.accent; radius: 8
-                    Image {
-                        anchors.fill: parent
-                        anchors.margins: 5
-                        source: panel.theme.model.fileUrl(panel.theme.model.activePath)
-                        sourceSize.width: 320
-                        fillMode: Image.PreserveAspectCrop
-                    }
-                    Rectangle {
-                        width: 24 * (sample.v.monitor_scale || 1); height: width; radius: width / 2
-                        anchors.centerIn: parent
-                        color: panel.accent
-                        Label { text:String(Math.max(1,panel.monitors.indexOf(panel.usedConnector)+1)); size: 16; color: panel.accentText; weight: 680; anchors.centerIn: parent }
-                    }
-                }
-                Repeater {
-                    model:monitor.visible && panel.monitors.length>1 ? [-1,1]:[]
-                    Button {
-                        required property int modelData
-                        width:40;height:40;y:28;x:modelData<0?3:244
-                        enabled:panel.ready && !panel.modified
-                        caption:modelData<0?I18n.t("Monitor anterior"):I18n.t("Próximo monitor")
-                        glyph:modelData<0?"chevron_left":"chevron_right"
-                        onClicked:panel.cycleOutput(modelData)
-                    }
-                }
-                Column {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: 103
-                    visible: monitor.visible
-                    spacing: 5
-                    Label { anchors.horizontalCenter: parent.horizontalCenter; text: panel.usedConnector; size: 17; weight: 610 }
-                    Label { anchors.horizontalCenter: parent.horizontalCenter; text: I18n.t("Escala de ") + Math.round((sample.v.monitor_scale || 1) * 100) + "%"; size: 14 }
-                }
-                Grid {
-                    id: shortcuts
-                    visible: panel.group.id === "shortcuts"
-                    anchors.centerIn: parent
-                    columns:2; spacing:6
-                    Repeater {
-                        model:["Shell","Janelas","Espaços","Apps e som","Favoritos","Todos"]
-                        Button {
-                            required property string modelData
-                            text:I18n.t(modelData); width:139; height:43; textSize:14
-                            selected:panel.keyGroup===modelData
-                            onClicked:{ panel.keyGroup=modelData;list.contentY=0 }
-                        }
-                    }
-                }
-                Column {
-                    id: mouse
-                    visible: panel.group.id === "input"
-                    anchors.centerIn: parent
-                    spacing: 13
-                    Rectangle {
-                        width: 61; height: 90; radius: 31
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        color: panel.chip
-                        border.color: panel.accent; border.width: 2
-                        Rectangle {
-                            width: 24; height: 33; radius: 12
-                            x: sample.v.pointer_left_handed ? 32 : 5; y: 9; color: panel.theme.tertiary
-                        }
-                        Rectangle { width: 12; height: 22; radius: 8; y: 16; x: 25; color: panel.ink }
-                    }
-                    Label { text: panel.hyprland ? I18n.t("Sensibilidade")+"   "+I18n.number(sample.v.input_sensitivity || 0) : I18n.t("Cursor de ") + (sample.v.cursor_size || 24) + " px"; anchors.horizontalCenter: parent.horizontalCenter; size: 17 }
-                }
-                Column {
-                    id:keyboard
-                    visible:panel.hyprland && panel.group.id==="keyboard"
-                    anchors.centerIn:parent
-                    spacing:14
-                    Row {
-                        spacing:5
-                        Repeater {
-                            model:sample.v.keyboard_layout==="br" || sample.v.keyboard_layout==="pt" ? ["J","K","L","Ç"] : ["J","K","L",";"]
-                            Rectangle {
-                                required property string modelData
-                                width:48;height:49;radius:12
-                                color:modelData==="Ç" ? panel.accent : panel.chip
-                                Label {
-                                    anchors.centerIn:parent;text:parent.modelData;size:19;weight:650
-                                    color:parent.modelData==="Ç" ? panel.accentText : panel.ink
-                                }
-                            }
-                        }
-                    }
-                    Label {
-                        anchors.horizontalCenter:parent.horizontalCenter
-                        text:I18n.t(panel.fields.find(f=>f.id==="keyboard_layout")?.choices.find(c=>c.value===sample.v.keyboard_layout)?.label || "")
-                        size:16
-                    }
-                }
-                Rectangle {
-                    visible: !monitor.visible && !shortcuts.visible && !mouse.visible && !keyboard.visible
-                    anchors.fill: parent
-                    radius: 13
-                    color: sample.v.theme_bg_color || "#101016"
-                    readonly property real barSize: sample.v.show_bar ? Math.max(11, (sample.v.theme_bar_height || 28) * .52) : 0
-                    Rectangle {
-                        visible: !!sample.v.show_bar
-                        x: 8; width: parent.width - 16; height: parent.barSize
-                        y: sample.v.theme_bar_position === "top" ? 6 : parent.height - height - 6
-                        color: sample.v.theme_bar_bg_color || "#141418"; radius: 3
-                        Label {
-                            x: 6; y: 0; height: parent.height
-                            text: "1     2     3                                                          23:18"; size: 10
-                            color: sample.v.theme_bar_status_text_color || panel.accent
-                        }
-                    }
-                    Row {
-                        readonly property real gap:panel.hyprland?Math.min(28,2+(sample.v.general_gaps_out || 0)*.43):8
-                        x:gap;spacing:panel.hyprland?Math.min(42,2+(sample.v.general_gaps_in || 0)*.8):4
-                        width:parent.width-2*x
-                        y: gap + (sample.v.theme_bar_position === "top" ? parent.barSize : 0)
-                        height: parent.height - 2*gap - parent.barSize
-                        Repeater {
-                            model: [I18n.t("Arquivos"), "Terminal"]
-                            Rectangle {
-                                required property int index
-                                required property string modelData
-                                readonly property real ratio:sample.v.general_layout==="master" ? (sample.v.master_mfact || .55) : sample.v.general_layout==="monocle" ? 1 : .56
-                                width: (parent.width-parent.spacing)*(index===0 ? ratio : 1-ratio)
-                                visible:width>1
-                                height: parent.height
-                                radius:Math.min(36,(sample.v.decoration_rounding || 0)*.72)
-                                opacity:(index?sample.v.decoration_inactive_opacity:sample.v.decoration_active_opacity) ?? 1
-                                color: "#22222b"
-                                Behavior on width { NumberAnimation { duration:panel.theme.animate?140:0;easing.type:Easing.OutCubic } }
-                                border.width: sample.v.theme_border_width ?? 2
-                                border.color: (index === 0 ? sample.v.theme_focused_border_color : sample.v.theme_border_color) || panel.accent
-                                Rectangle {
-                                    visible: !!sample.v.show_titles
-                                    anchors.top: parent.top
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    anchors.margins: parent.border.width
-                                    height: Math.max(14, (sample.v.theme_title_height || 26) * .55)
-                                    color: (parent.index ? sample.v.theme_unfocused_title_bg_color : sample.v.theme_focused_title_bg_color) || panel.base
-                                    Label {
-                                        anchors.centerIn: parent
-                                        text: parent.parent.modelData
-                                        color: (parent.parent.index ? sample.v.theme_unfocused_title_text_color : sample.v.theme_focused_title_text_color) || panel.ink
-                                        size: 11
-                                    }
-                                }
-                                Symbol { anchors.centerIn: parent; text: parent.index ? "terminal" : "folder"; size: 25 }
-                            }
-                        }
-                    }
-                }
-            }
+        HyprPreviewCard {
+            width: parent.width
+            height: 251
+            editor: panel
+            skin: panel.theme
+            compact: false
         }
         Rectangle {
             width: parent.width
             height: 158
-            radius: 21
-            color: "#101013"
+            radius: Math.min(21, (panel.theme.curve ?? 21))
+            color: panel.cardBg
+            border.width: 1
+            border.color: panel.borderColor
             Label {
                 x: 15; y: 16
                 size: 17; weight: 615
-                text: panel.modified ? I18n.n(panel.modified, "%1 alteração", "%1 alterações") : panel.hyprland ? panel.compositorName : panel.live ? I18n.t("Sessão Jay") : panel.exists ? I18n.t("Perfil salvo") : I18n.t("Perfil de teste")
+                text: panel.isAppsGroup ? I18n.t("Apps padrões") :
+                    panel.modified ? I18n.n(panel.modified, "%1 alteração", "%1 alterações") : panel.hyprland ? panel.compositorName : panel.live ? I18n.t("Sessão Jay") : panel.exists ? I18n.t("Perfil salvo") : I18n.t("Perfil de teste")
             }
             Button {
+                visible: !panel.isAppsGroup
                 x: 260; y: 9; width: 40; height: 37
                 objectName:"native-undo"
                 glyph: "undo"
@@ -1065,12 +1098,14 @@ Item {
                 size: 13; weight: 435
                 maximumLineCount: 3
                 wrapMode: Text.Wrap
-                color: panel.failure ? "#ffb4af" : panel.faint
-                text: panel.unavailable || I18n.message(panel.status) || (panel.modified && panel.group.id==="monitors" && panel.monitors.length>1 ?
+                color: panel.failure ? panel.errorColor : panel.faint
+                text: panel.isAppsGroup ? I18n.t("Os apps padrões da shell são salvos automaticamente neste computador.") :
+                    panel.unavailable || I18n.message(panel.status) || (panel.modified && panel.group.id==="monitors" && panel.monitors.length>1 ?
                     I18n.t("Salve ou desfaça para trocar de monitor.") : panel.hyprland ? panel.resting : !panel.live ? I18n.t("O perfil separado vale para a próxima sessão Jay.") :
                     panel.original.auto_reload ? I18n.t("O Jay recarrega o perfil ao salvar.") : I18n.t("Recarregue o Jay após salvar as mudanças."))
             }
             Row {
+                visible: !panel.isAppsGroup
                 x: 14; y: 104
                 spacing: 8
                 Button {
@@ -1101,9 +1136,119 @@ Item {
         enabled:panel.visible && panel.ready && panel.modified>0 && !panel.recordingKey && !panel.pickingColor && !panel.theme.model.folderDialog
         onActivated: if (panel.validKeys(panel.values)) panel.request("save")
     }
+
+    // Default Apps view (Hyprland virtual tab)
+    HyprDefaultApps {
+        visible: panel.isAppsGroup
+        anchors.top: parent.top; anchors.topMargin: 56
+        anchors.left: parent.left; anchors.leftMargin: 329
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        editor: panel
+        skin: panel.theme
+    }
+
+    // Studio search + shortcut category bar for Hyprland
+    Item {
+        id: studioBar
+        visible: !panel.isAppsGroup && panel.hyprland
+        anchors.top: parent.top; anchors.topMargin: 56
+        anchors.left: parent.left; anchors.leftMargin: 329
+        anchors.right: parent.right
+        height: 36
+        Rectangle {
+            width: Math.max(120, parent.width - studioRight.width - (studioRight.width ? 8 : 0))
+            height: 36
+            radius: 10
+            color: panel.chip
+            border.width: studioSearch.activeFocus ? 2 : 1
+            border.color: studioSearch.activeFocus ? panel.focusRing : panel.borderColor
+            Symbol { x: 10; anchors.verticalCenter: parent.verticalCenter; text: "search"; size: 17; color: panel.faint }
+            Controls.TextField {
+                id: studioSearch
+                x: 34
+                width: parent.width - (studioClear.visible ? 62 : 42)
+                height: parent.height
+                background: null
+                padding: 0
+                font.family: panel.theme.family
+                font.pixelSize: 13
+                color: panel.ink
+                placeholderTextColor: panel.faint
+                placeholderText: I18n.t("Pesquisar nesta seção…")
+                Accessible.name: I18n.t("Pesquisar nesta seção")
+                text: panel.query
+                onTextChanged: if (panel.query !== text) { panel.query = text; list.contentY = 0 }
+                Keys.onEscapePressed: { text = ""; panel.query = "" }
+            }
+            Button {
+                id: studioClear
+                visible: !!studioSearch.text
+                anchors.right: parent.right
+                anchors.rightMargin: 4
+                anchors.verticalCenter: parent.verticalCenter
+                width: 26; height: 26; flat: true; glyph: "close"
+                caption: I18n.t("Limpar busca")
+                onClicked: { studioSearch.text = ""; panel.query = "" }
+            }
+        }
+        Row {
+            id: studioRight
+            anchors.right: parent.right
+            spacing: 6
+            Button {
+                visible: panel.modified > 0
+                height: 36
+                textSize: 12
+                text: I18n.t("Só alterados")
+                selected: panel.onlyModified
+                onClicked: { panel.onlyModified = !panel.onlyModified; list.contentY = 0 }
+            }
+            Button {
+                visible: panel.group.id === "shortcuts"
+                height: 36
+                textSize: 12
+                glyph: "add"
+                text: I18n.t("Novo atalho")
+                selected: true
+                enabled: panel.ready
+                onClicked: panel.openCustomShortcutDialog(null)
+            }
+        }
+    }
+
+    Flow {
+        id: studioChips
+        visible: !panel.isAppsGroup && (panel.group.id === "shortcuts" || (panel.hyprland && panel.subCategoriesFor(panel.group.id).length > 0))
+        anchors.top: studioBar.visible ? studioBar.bottom : parent.top
+        anchors.topMargin: studioBar.visible ? 8 : 56
+        anchors.left: parent.left; anchors.leftMargin: 329
+        anchors.right: parent.right
+        spacing: 5
+        Repeater {
+            model: panel.group.id === "shortcuts"
+                ? (panel.hyprland ? ["Todos","Personalizados","Shell","Apps e som","Janelas","Espaços","Favoritos"] : ["Shell","Janelas","Espaços","Apps e som","Favoritos","Todos"])
+                : panel.subCategoriesFor(panel.group.id)
+            Button {
+                required property string modelData
+                height: 30
+                textSize: 12
+                text: I18n.t(modelData)
+                selected: panel.group.id === "shortcuts" ? panel.keyGroup === modelData : panel.subGroup === modelData
+                onClicked: {
+                    if (panel.group.id === "shortcuts") panel.keyGroup = modelData
+                    else panel.subGroup = modelData
+                    list.contentY = 0
+                }
+            }
+        }
+    }
+
     Flickable {
         id: list
-        anchors.top: parent.top; anchors.topMargin: 56
+        visible: !panel.isAppsGroup
+        anchors.top: studioChips.visible ? studioChips.bottom : (studioBar.visible ? studioBar.bottom : parent.top)
+        anchors.topMargin: (studioChips.visible || studioBar.visible) ? 8 : 56
         anchors.left: parent.left; anchors.leftMargin: 329
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -1117,6 +1262,106 @@ Item {
             id: controls
             width: parent.width
             spacing: 4
+
+            // Custom shortcuts header rows (Hyprland Studio)
+            Column {
+                visible: panel.hyprland && panel.group.id === "shortcuts" &&
+                    (panel.keyGroup === "Personalizados" || panel.keyGroup === "Todos") &&
+                    (panel.filteredCustomShortcuts.length > 0 || panel.keyGroup === "Personalizados")
+                width: list.width - 10
+                spacing: 6
+                bottomPadding: 6
+
+                Label {
+                    visible: panel.filteredCustomShortcuts.length > 0
+                    text: I18n.t("Atalhos personalizados") + " (" + panel.filteredCustomShortcuts.length + ")"
+                    size: 13; weight: 620; color: panel.faint
+                }
+                Repeater {
+                    model: panel.hyprland && panel.group.id === "shortcuts" &&
+                        (panel.keyGroup === "Personalizados" || panel.keyGroup === "Todos")
+                        ? panel.filteredCustomShortcuts : []
+                    Rectangle {
+                        id: sRow
+                        required property var modelData
+                        readonly property string kindLabel: modelData.kind === "app" ? I18n.t("Aplicativo")
+                            : modelData.kind === "hypr" ? "Hyprland" : I18n.t("Ação da shell")
+                        width: list.width - 10
+                        height: 60
+                        radius: Math.min(12, (panel.theme.corner ?? 10) + 2)
+                        color: panel.cardBg
+                        border.width: 1
+                        border.color: panel.borderColor
+                        Symbol {
+                            x: 14
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: sRow.modelData.kind === "app" ? "apps" : sRow.modelData.kind === "hypr" ? "web_asset" : "bolt"
+                        }
+                        Column {
+                            x: 42
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.max(60, sBtns.x - x - 10)
+                            Label { width: parent.width; text: sRow.modelData.label; size: 15; weight: 590 }
+                            Label { width: parent.width; text: sRow.kindLabel + "  ·  " + sRow.modelData.target; size: 12; color: panel.faint }
+                        }
+                        Row {
+                            id: sBtns
+                            anchors.right: parent.right
+                            anchors.rightMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 6
+                            Button {
+                                height: 32; textSize: 13
+                                text: panel.keyLabel(sRow.modelData.key)
+                                caption: sRow.modelData.label + " · " + text
+                                onClicked: panel.recordFor({
+                                    id: sRow.modelData.id,
+                                    label: sRow.modelData.label,
+                                    kind: "key",
+                                    custom: true
+                                })
+                            }
+                            Button {
+                                width: 32; height: 32; flat: true; glyph: "edit"
+                                caption: I18n.t("Editar atalho")
+                                onClicked: panel.openCustomShortcutDialog(sRow.modelData)
+                            }
+                            Button {
+                                width: 32; height: 32; flat: true; glyph: "delete"
+                                caption: I18n.t("Remover atalho")
+                                onClicked: panel.removeCustomShortcut(sRow.modelData.id)
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    visible: panel.keyGroup === "Personalizados" && panel.filteredCustomShortcuts.length === 0
+                    width: list.width - 10
+                    height: 112
+                    radius: 14
+                    color: panel.cardBg
+                    border.width: 1
+                    border.color: panel.borderColor
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 8
+                        Label {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: I18n.t("Nenhum atalho personalizado ainda.")
+                            weight: 600
+                        }
+                        Button {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            glyph: "add"
+                            text: I18n.t("Novo atalho")
+                            selected: true
+                            enabled: panel.ready
+                            onClicked: panel.openCustomShortcutDialog(null)
+                        }
+                    }
+                }
+            }
+
             Repeater {
                 model: panel.filtered
                 Field { required property var modelData; field: modelData }

@@ -884,7 +884,7 @@ function systemLook(item, files, initialBars) {
         use24Hour:true, deckStyle:2
     }, copy(item.options))
     const wallpaper = files[item.asset || item.key] || files[item.key] || ""
-    return {id:"system:"+item.key,name:item.name,note:item.note,icon:item.icon,system:item.key,data:p,
+    return {id:"system:"+item.key,name:item.name,note:item.note,icon:item.icon,system:item.key,asset:item.asset || item.key,data:p,
         source:{name:item.name,wallpaper,preview:wallpaper,id:item.key},
         backdrop:{wallpaper,scheme:"tonal-spot",colors:palette(item.palette || item.theme),follow:false}}
 }

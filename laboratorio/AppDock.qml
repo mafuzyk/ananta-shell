@@ -310,7 +310,7 @@ Item {
                 width:dock.geometry.size;height:width
                 scale:btn.visualScale*(btn.down ? .94 : 1)
                 Behavior on scale {
-                    MotionNumber { prefs: dock.prefs; base: 240; curveName: "expressiveDefaultSpatial" }
+                    MotionNumber { prefs: dock.prefs; base: 140; curveName: "expressiveFastEffects" }
                 }
                 Rectangle {
                     visible:dock.style==="cards"
@@ -320,7 +320,7 @@ Item {
                     radius:dock.prefs.panelCurve==="square" ? 6 : width*.35
                     color:btn.kind==="launcher" ? dock.theme.accent : Qt.alpha(dock.theme.ink,btn.hovered ? .17 : .064)
                     Behavior on y {
-                        MotionNumber { prefs: dock.prefs; base: 240; curveName: "expressiveDefaultSpatial" }
+                        MotionNumber { prefs: dock.prefs; base: 190; curveName: "expressiveDefaultSpatial" }
                     }
                     Image {
                         id:logo

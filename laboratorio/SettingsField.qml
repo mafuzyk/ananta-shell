@@ -121,7 +121,7 @@ Item {
             skin:row.skin
             readonly property bool isColor:row.field.kind==="color"
             implicitWidth:Math.min(row.width*.48,Math.max(83,display.implicitWidth+(isColor?48:26)))
-            hint:row.title
+            hint:row.title + " · " + display.text
             onClicked:row.activate()
             contentItem:Item {
                 Word {
@@ -183,7 +183,7 @@ Item {
                         x:row.value?rail.width-space-targetWidth:space
                         width:targetWidth;height:restWidth;y:space;radius:height/2
                         color:row.skin.win?!row.value?row.skin.muted:row.skin.accentText:"#ffffff"
-                        Behavior on x { MotionNumber { prefs:row.prefs; base:320; curveName:"switchThumb" } }
+                        Behavior on x { MotionNumber { prefs:row.prefs; base:190; curveName:"switchThumb" } }
                         Behavior on width { MotionNumber { prefs:row.prefs; base:160; curveName:"switchThumb" } }
                     }
                 }
@@ -233,6 +233,7 @@ Item {
             Word {
                 x:parent.width-80;width:80;height:parent.height
                 size:row.skin.body-1;horizontalAlignment:Text.AlignRight
+                font.features:({"tnum":1})
                 text:row.isJay?row.editor.display(row.field,row.value):I18n.number(row.value)+row.field.unit
             }
         }

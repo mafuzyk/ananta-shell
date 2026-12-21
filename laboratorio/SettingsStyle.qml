@@ -22,6 +22,7 @@ QtObject {
     readonly property bool mac: name==="apple"
     readonly property bool kde: name==="breeze"
     readonly property bool win: name==="fluent"
+    readonly property bool metro: win && prefs.lookId==="system:windows81"
     readonly property bool ubuntu: name==="yaru"
     readonly property bool dark: prefs.darkFor(name)
     readonly property int zoom: prefs.settingsDensity==="compact"?-1:prefs.settingsDensity==="large"?1:0
@@ -31,8 +32,8 @@ QtObject {
     readonly property int height: mac?40:win?65:ubuntu?54:48
     readonly property int sideWidth: (mac?212:win?288:kde?261:248)+zoom*17
     readonly property int navHeight: (mac?29:win?38:kde?36:44)+zoom*4
-    readonly property int radius: mac?11:win?8:ubuntu?12:6
-    readonly property int corner: mac?9:win?5:ubuntu?12:5
+    readonly property int radius: mac?11:metro?6:win?8:ubuntu?12:6
+    readonly property int corner: mac?9:metro?2:win?5:ubuntu?12:5
     readonly property int line: mac?1:win?4:ubuntu?1:1
     readonly property int pad: mac?18:win?32:kde?22:28
     readonly property int titleHeight: mac?51:ubuntu?49:win?43:32
@@ -40,7 +41,7 @@ QtObject {
     readonly property color ink: dark?(kde?"#eff0f1":"#f6f6f7"):(mac?"#212124":kde?"#232629":ubuntu?"#262626":"#191a1d")
     readonly property color muted: dark?"#c2c2c9":mac?"#656569":ubuntu?"#606061":"#565a60"
     readonly property bool dynamic: prefs.dynamicColors
-    readonly property color rawBg: win?(dark?"#202227":"#f0f4f9"):mac?(dark?"#202021":"#f6f6f7"):
+    readonly property color rawBg: metro?(dark?"#14181f":"#eef2f6"):win?(dark?"#202227":"#f0f4f9"):mac?(dark?"#202021":"#f6f6f7"):
         kde?(dark?"#292e31":"#eff0f1"):(dark?"#242424":"#fafafa")
     readonly property color rawSide: win?"transparent":mac?(dark?"#ee26262a":"#eeecedf1"):kde?(dark?"#1b1e20":"#fcfcfc"):(dark?"#303030":"#ebebeb")
     readonly property color bg: dynamic ? Qt.tint(rawBg, Qt.alpha(theme.base, dark ? .20 : .07)) : rawBg
@@ -51,7 +52,7 @@ QtObject {
     readonly property color border: Qt.alpha(ink,kde?.23:win?.083:mac?.106:.13)
     readonly property color hovered: Qt.alpha(ink,dark?.12:.063)
     readonly property color error: dark?"#ffa2a4":"#b11d32"
-    readonly property color primary: win?(dark?"#60cdff":"#0067c0"):mac?(dark?"#0a84ff":"#007aff"):
+    readonly property color primary: metro?(dark?"#4cc2ff":"#0067c0"):win?(dark?"#60cdff":"#0067c0"):mac?(dark?"#0a84ff":"#007aff"):
         kde?"#3daee9":ubuntu?"#e95420":theme.dynamicAccent(!dark)
     readonly property var paints: ({
         blue:[I18n.t("Azul"),"#007aff"],purple:[I18n.t("Roxo"),"#a14ebc"],pink:[I18n.t("Rosa"),"#e84186"],red:[I18n.t("Vermelho"),"#e73e3a"],

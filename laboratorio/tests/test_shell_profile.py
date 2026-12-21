@@ -513,6 +513,30 @@ class ShellProfileTests(unittest.TestCase):
         other = Path(sp.export_profile("Outro", include_assets=False)["path"])
         self.assertEqual(tomllib.loads(other.read_text())["meta"]["base"], "profile")
 
+    def test_default_apps_are_local_only_and_validated(self):
+        self._seed_shell()
+        chosen = {"terminal": "foot", "browser": "helium.desktop", "files": "org.kde.dolphin"}
+        self.assertTrue(sp._valid_local_value("defaultApps", chosen))
+        for bad in (
+            "foot", ["foot"], {"unknown": "foot"}, {"terminal": "../foot"},
+            {"terminal": "a/b"}, {"terminal": " foot"}, {"terminal": "foot\n"}, {"terminal": ""},
+        ):
+            with self.subTest(bad=bad):
+                self.assertFalse(sp._valid_local_value("defaultApps", bad))
+        res = sp.save_local({"defaultApps": {"before": {"present": False}, "after": {"present": True, "value": chosen}}})
+        self.assertTrue(res["ok"])
+        self.assertEqual(sp._read_shell_json()["defaultApps"], chosen)
+        exported = Path(sp.export_profile("Apps", include_assets=False)["path"])
+        self.assertNotIn("defaultApps", exported.read_text())
+        self.assertNotIn("helium.desktop", exported.read_text())
+        portable = self.root / "portable-apps.json"
+        portable.write_text(json.dumps({
+            "format": sp.PROFILE_FORMAT, "version": 1,
+            "shell": {"barHeight": 50, "defaultApps": {"terminal": "xterm"}},
+        }))
+        sp.apply_profile(str(portable))
+        self.assertEqual(sp._read_shell_json()["defaultApps"], chosen)
+
     def test_export_identifies_the_base_without_exposing_local_names(self):
         self._seed_shell({"lookId":"system:windows"})
         path = Path(sp.export_profile("Tema", include_assets=False)["path"])

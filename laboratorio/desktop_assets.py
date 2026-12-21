@@ -27,6 +27,7 @@ ASSETS = {
         "https://archive.ubuntu.com/ubuntu/pool/main/u/ubuntu-wallpapers/ubuntu-wallpapers_24.04.2_all.deb")
 }
 NOBLE = (9456574, "092f4cdcbb1c0c0bfa03c7f2b31d7a1863b8c36e4ee9efcb522b4a7332f78eba")
+ALIASES = {"windows81": "windows"}
 
 
 def valid(data: bytes, size: int, digest: str) -> bool:
@@ -44,6 +45,7 @@ def catalog(cache: Path = CACHE) -> dict:
 
 
 def install(key: str, cache: Path = CACHE) -> None:
+    key = ALIASES.get(key, key)
     name, size, digest, url = ASSETS[key]
     if key in catalog(cache):
         return

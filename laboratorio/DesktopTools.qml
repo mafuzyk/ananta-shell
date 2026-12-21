@@ -448,8 +448,10 @@ Scope {
         }
         if (key === "trash") {
             dismiss()
-            const dolphin = DesktopEntries.byId("org.kde.dolphin")
-            Quickshell.execDetached(dolphin ? ["dolphin","trash:/"] : ["xdg-open","trash:///"])
+            const chosenFiles = prefs.defaultApps?.files || ""
+            const useDolphin = chosenFiles === "org.kde.dolphin" || chosenFiles === "org.kde.dolphin.desktop" ||
+                (!chosenFiles && DesktopEntries.byId("org.kde.dolphin"))
+            Quickshell.execDetached(useDolphin ? ["dolphin","trash:/"] : ["xdg-open","trash:///"])
             return
         }
         if (key === "search") { open("search",pointer); return }
@@ -521,7 +523,7 @@ Scope {
             return
         }
         const choice = prefs.resolve(key)
-        if (key === "terminal" && koral.available) {
+        if (key === "terminal" && !prefs.defaultApps?.terminal && koral.available) {
             dismiss()
             Quickshell.execDetached([koral.program])
         } else if (choice.entry) {

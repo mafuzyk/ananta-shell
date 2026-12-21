@@ -396,6 +396,8 @@ class InstallerHelp(argparse.HelpFormatter):
 
 class InstallerParser(argparse.ArgumentParser):
     def __init__(self, **kwargs):
+        if sys.version_info >= (3, 14):
+            kwargs.setdefault("color", False)
         super().__init__(prog="./install", allow_abbrev=False, add_help=False,
                          formatter_class=InstallerHelp, **kwargs)
 

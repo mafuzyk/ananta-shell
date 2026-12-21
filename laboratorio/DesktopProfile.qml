@@ -473,7 +473,7 @@ Scope {
             styleNotice = "Baixando o fundo de " + selected.name + "…"
             if (files.running) return
             files.pending = id
-            files.command = desktopCommand.concat([selected.system])
+            files.command = desktopCommand.concat([selected.asset || selected.system])
             files.running = true
             return
         }
@@ -522,7 +522,10 @@ Scope {
             }
             const follow = Looks.followsWallpaper(o, dynamicColors)
             const tone = darkFor("material") ? "dark" : "light"
-            if (o.colors && (!follow || (item.undo && !palette))) host.holdPalette(o.colors)
+            if (o.colors && (!follow || (item.undo && !palette))) {
+                const metroLight = !item.undo && item.id === "system:windows81" && !darkFor("fluent")
+                host.holdPalette(metroLight ? Looks.palette("metro", "light") : o.colors)
+            }
             host.paletteOled = !!o.oled
             host.selectedScheme = o.scheme
             if (follow) host.follow = true
@@ -651,6 +654,29 @@ Scope {
         {id:"images",name:I18n.t("Fotos"),symbol:"photo_library",match:["org.kde.gwenview","org.gnome.Loupe"]},
         {id:"blank",name:I18n.t("Vazio"),symbol:"add"}
     ]
+    property var defaultApps: ({})
+    readonly property var defaultAppCategories: ["terminal","files","browser","editor","code","media","images","chat","calc","games"]
+    function readDefaultApps(value:var):var {
+        const clean = {}
+        if (!value || typeof value !== "object" || Array.isArray(value)) return clean
+        for (const key of defaultAppCategories) {
+            const raw = value[key]
+            if (typeof raw !== "string" || !raw.length || raw.length > 200) continue
+            if (raw !== raw.trim() || raw.includes("..") || raw.includes("/")) continue
+            if (!/^[A-Za-z0-9._:@+ -]{1,200}$/.test(raw)) continue
+            clean[key] = raw
+        }
+        return clean
+    }
+    function setDefaultApp(category:string, appId:string):void {
+        if (!defaultAppCategories.includes(category)) return
+        const next = Object.assign({}, defaultApps)
+        const trimmed = String(appId || "").trim()
+        if (!trimmed) delete next[category]
+        else next[category] = trimmed
+        defaultApps = readDefaultApps(next)
+        if (typeof save === "function") save()
+    }
     readonly property var apps: entries.filter(e => !e.noDisplay && e.name)
         .map(e => ({ id:"app:" + e.id, name:e.name, entry:e, symbol:"apps" }))
         .sort((a,b) => a.name.localeCompare(b.name))
@@ -669,8 +695,13 @@ Scope {
         const b = builtin.find(o => o.id === key)
         if (!b) return builtin[builtin.length-1]
         if (!b.match) return b
+        const chosen = defaultApps && typeof defaultApps[key] === "string" ? defaultApps[key] : ""
+        if (chosen) {
+            const custom = DesktopEntries.byId(chosen) || DesktopEntries.byId(chosen.replace(/\.desktop$/, ""))
+            if (custom && !custom.noDisplay) return Object.assign({}, b, {entry:custom, missing:false, customDefault:true})
+        }
         const e = findEntry(b.match)
-        return Object.assign({}, b, {entry:e, missing:!e})
+        return Object.assign({}, b, {entry:e, missing:!e, customDefault:false})
     }
     readonly property var menu: {
         const all = entries.length
@@ -721,7 +752,7 @@ Scope {
         return Looks.copy(Object.assign(appearance(),{
             notes, wellnessLog, trailBest, doNotDisturb, deviceOptions, showThumbnails, rememberPreviews, welcomeSeen, language, dynamicColors, lockWeather, lockMedia, worldZones,
             avatarPath, portraitPath, presetPhotos, barGapBeforeConcave, launcherIconPath, includeBackdrop, includeZones,
-            dockPinChanges, slots, reduceMotion, todos, city, forecast, bars,
+            dockPinChanges, slots, reduceMotion, todos, city, forecast, bars, defaultApps,
             folder, recent, lookId, customLooks,
             wallpaper:host.activePath, scheme:host.selectedScheme, follow:host.follow, oled:host.paletteOled, colors:host.palette
         }))
@@ -749,6 +780,7 @@ Scope {
             presetPhotos = p.presetPhotos && typeof p.presetPhotos==="object" && !Array.isArray(p.presetPhotos)
                 ? p.presetPhotos : {}
             dockPinChanges = readDockPins(p.dockPinChanges)
+            defaultApps = readDefaultApps(p.defaultApps)
             customLooks=Looks.customData(p.customLooks,moduleIds,tuneIndex)
             if (p.lookId==="profile" || looks.some(l=>l.id===p.lookId) || (typeof p.lookId==="string" && /^(web|end4):/.test(p.lookId))) lookId=p.lookId
             if (typeof p.lockMedia==="boolean") lockMedia=p.lockMedia

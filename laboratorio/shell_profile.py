@@ -191,6 +191,10 @@ DOCK_BUILTIN_KEYS = frozenset({
     "browser", "chat", "calc", "images", "blank",
 })
 DOCK_PIN_LIMIT = 256
+DEFAULT_APP_CATEGORIES = frozenset({
+    "terminal", "files", "browser", "editor", "code",
+    "media", "images", "chat", "calc", "games",
+})
 
 SCHEMES = {
     "tonal-spot", "expressive", "vibrant", "fidelity", "content", "rainbow", "neutral",
@@ -895,6 +899,7 @@ APPEARANCE_KEYS = {*CHOICES, *RANGES, *FLAGS, *EXTRA_FLAGS,
 SHELL_UNDO_KEYS = (APPEARANCE_KEYS - PRIVATE_VISIBILITY_FLAGS) | BACKDROP_KEYS | {"lookId"}
 LOCAL_WRITABLE_KEYS = APPEARANCE_KEYS | BACKDROP_KEYS | set(PERSONAL_KEYS) | {
     "lookId", "welcomeSeen", "language", "barGapBeforeConcave", "presetPhotos", "dockPinChanges",
+    "defaultApps",
 }
 
 
@@ -1002,7 +1007,22 @@ def _valid_dock_pins(value) -> bool:
     )
 
 
+def _valid_default_apps(value) -> bool:
+    if not isinstance(value, dict) or not value.keys() <= DEFAULT_APP_CATEGORIES:
+        return False
+    for app_id in value.values():
+        if not isinstance(app_id, str) or not 1 <= len(app_id) <= 200:
+            return False
+        if app_id != app_id.strip() or ".." in app_id or "/" in app_id:
+            return False
+        if not re.fullmatch(r"[A-Za-z0-9._:@+ -]{1,200}", app_id):
+            return False
+    return True
+
+
 def _valid_local_value(key: str, value) -> bool:
+    if key == "defaultApps":
+        return _valid_default_apps(value)
     if key == "dockPinChanges":
         return _valid_dock_pins(value)
     if key == "barGapBeforeConcave":

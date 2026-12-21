@@ -107,6 +107,7 @@ test("Cinco estilos de sistema com grupos, fundos, controles e lançadores próp
     assert.equal(profile.data.panelCurve,"square")
     assert.equal(profile.data.barRadius,0)
     assert.equal(profile.backdrop.wallpaper,paths.windows)
+    assert.equal(profile.asset,"windows")
     assert.equal(profile.backdrop.colors.primary,looks.themeTokens("metro",true).accent)
     assert.equal(profile.backdrop.colors.surface,"#14181f")
     assert.equal(looks.systemLook(win81,{windows:"/only-windows.png"},bars).backdrop.wallpaper,"/only-windows.png")

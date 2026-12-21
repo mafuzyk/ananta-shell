@@ -342,6 +342,7 @@ class DesktopImages(unittest.TestCase):
             fetch.assert_not_called()
             desktop.install("windows",self.root)
             desktop.install("windows",self.root)
+            desktop.install("windows81",self.root)
             fetch.assert_called_once()
             self.assertEqual(Path(desktop.catalog(self.root)["windows"]).read_bytes(),self.art)
 

@@ -33,7 +33,7 @@ Item {
         if(view.prefs.motion) enter.restart()
         resetScroll()
     }
-    MotionNumber {id:enter;target:body;property:"opacity";from:.56;to:1;prefs:body.view.prefs;token:"elementMoveFast"}
+    MotionNumber {id:enter;target:body;property:"opacity";from:.84;to:1;prefs:body.view.prefs;base:120;curveName:"expressiveFastEffects"}
     Loader {
         id:jayView;anchors.fill:parent
         active:body.view.jayPage

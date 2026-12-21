@@ -23,7 +23,7 @@ import time
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[1])]
 import session_identity
-from hypr_bindings import Problem
+from hypr_bindings import Problem, combination, validate_custom
 from hypr_values import DISPLAY, FIELDS, INVALID, UNSET_INPUT, Snapshot, monitor_script, valid_output, validate
 
 UNVERIFIED = "Os ajustes exigem uma sessão Hyprland verificada."
@@ -94,6 +94,18 @@ class Connection:
 
 
 EMPTY = {"version": 1, "overrides": {}, "undo": None}
+_DOC_BASE = set(EMPTY)
+_DOC_ALLOWED = _DOC_BASE | {"customShortcuts"}
+_UNDO_BASE = {"connector", "before", "after", "previous", "keyboard"}
+_UNDO_CUSTOM = {"beforeCustom", "afterCustom"}
+
+
+def _custom_tokens(key_map):
+    return {cid: combination(cid, key)[1] for cid, key in key_map.items()}
+
+
+def _custom_item_tokens(items):
+    return {item["id"]: combination(item["id"], item["key"])[1] for item in items}
 
 
 def read_file(path):
@@ -107,17 +119,29 @@ def read_file(path):
     try:
         with open(path, "rb", opener=lambda p, f: os.open(p, f | os.O_NOFOLLOW | os.O_NONBLOCK)) as stream:
             doc = json.loads(stream.read(65537))
-        if not isinstance(doc, dict) or set(doc) != set(EMPTY) or type(doc["version"]) != int or doc["version"] != 1:
+        if (not isinstance(doc, dict) or not _DOC_BASE <= set(doc) <= _DOC_ALLOWED or
+                type(doc["version"]) != int or doc["version"] != 1):
             raise Problem(BAD_FILE)
         validate(doc["overrides"])
         if DISPLAY & doc["overrides"].keys() or any(doc["overrides"].get(k) == "default" for k in UNSET_INPUT):
             raise Problem(BAD_FILE)
+        if "customShortcuts" in doc:
+            custom = validate_custom(doc["customShortcuts"])
+            if not custom:
+                raise Problem(BAD_FILE)
+            doc["customShortcuts"] = custom
         if doc["undo"] is not None:
             backup = doc["undo"]
             if (not isinstance(backup, dict) or
-                    set(backup) != {"connector", "before", "after", "previous", "keyboard"} or
+                    not _UNDO_BASE <= set(backup) <= (_UNDO_BASE | _UNDO_CUSTOM) or
                     not valid_output(backup["connector"])):
                 raise Problem(BAD_FILE)
+            custom_keys_in_undo = set(backup) & _UNDO_CUSTOM
+            if custom_keys_in_undo and custom_keys_in_undo != _UNDO_CUSTOM:
+                raise Problem(BAD_FILE)
+            if custom_keys_in_undo:
+                backup["beforeCustom"] = validate_custom(backup["beforeCustom"])
+                backup["afterCustom"] = validate_custom(backup["afterCustom"])
             for key in ("before", "after", "previous"):
                 validate(backup[key])
                 if any(backup[key].get(k) == "default" for k in UNSET_INPUT):
@@ -188,12 +212,13 @@ def set_display(peer, before, edits):
     raise Problem(FAILED)
 
 
-def transaction(peer, start, changes, commit, confirm=confirmation, keyboard=None):
+def transaction(peer, start, changes, commit, confirm=confirmation, keyboard=None,
+                custom_before=None, custom_after=None):
     # Validate all stages before the first write. A Lua call may have partially
     # succeeded even when it returns an error, so verify and compensate on error.
     connector = start.output["name"]
     config = start.config(changes, keyboard)
-    bindings = start.bindings.script(changes)
+    bindings = start.bindings.script(changes, custom_before=custom_before, custom_after=custom_after)
     screen = DISPLAY & changes.keys()
     if screen:
         monitor_script(start.output, changes)
@@ -211,13 +236,19 @@ def transaction(peer, start, changes, commit, confirm=confirmation, keyboard=Non
             return peer.snapshot(connector)
 
     def restore_bindings():
-        revert = recovery_snapshot().bindings.script(old)
+        revert = recovery_snapshot().bindings.script(
+            old,
+            custom_before=custom_after if custom_after is not None else None,
+            custom_after=custom_before if custom_after is not None else None,
+        )
         if revert:
             peer.apply(revert)
 
-    def matches(view, wanted, script):
+    def matches(view, wanted, script, expected_custom=None):
         # The visible RGB/layout omits alpha, other stops, angle and keyboard model.
-        return (all(view.values.get(k) == v for k, v in wanted.items()) and
+        custom_ok = (expected_custom is None or
+                     _custom_tokens(view.bindings.custom_keys) == _custom_item_tokens(expected_custom))
+        return (custom_ok and all(view.values.get(k) == v for k, v in wanted.items()) and
                 (not script or view.config(wanted, view.keyboard) == script))
 
     try:
@@ -231,7 +262,7 @@ def transaction(peer, start, changes, commit, confirm=confirmation, keyboard=Non
             values, *hidden = start.signature()
             if after.signature() != (values | {k: changes[k] for k in screen}, *hidden):
                 raise Problem(STALE)
-            bindings = after.bindings.script(changes)
+            bindings = after.bindings.script(changes, custom_before=custom_before, custom_after=custom_after)
         sent = True
         if config:
             recovery.append(lambda: peer.apply(inverse))
@@ -240,7 +271,7 @@ def transaction(peer, start, changes, commit, confirm=confirmation, keyboard=Non
             recovery.append(restore_bindings)
             peer.apply(bindings)
         result = peer.snapshot(connector)
-        if not matches(result, changes, config):
+        if not matches(result, changes, config, custom_after if custom_after is not None else None):
             raise Problem(FAILED)
         commit()
         return result
@@ -256,7 +287,8 @@ def transaction(peer, start, changes, commit, confirm=confirmation, keyboard=Non
             raise Problem(INCOMPLETE) from failed
         try:
             expected = old if sent else {k: old[k] for k in screen}
-            restored = matches(recovery_snapshot(), expected, inverse if sent else "")
+            expected_custom = custom_before if (sent and custom_after is not None) else None
+            restored = matches(recovery_snapshot(), expected, inverse if sent else "", expected_custom)
         except errors as error:
             raise Problem(INCOMPLETE) from error
         if not restored:
@@ -363,19 +395,30 @@ def edit(peer, path, payload, confirm=confirmation, *, journal=None):
 
     def revertible():
         undo = doc["undo"]
-        return bool(undo and (undo["connector"] == connector or not DISPLAY & undo["after"].keys())
-                    and all(snap.values.get(k) == v for k, v in undo["after"].items()))
+        if not undo or not (undo["connector"] == connector or not DISPLAY & undo["after"].keys()):
+            return False
+        if not all(snap.values.get(k) == v for k, v in undo["after"].items()):
+            return False
+        if "afterCustom" in undo:
+            return (_custom_item_tokens(doc.get("customShortcuts", [])) == _custom_item_tokens(undo["afterCustom"]) and
+                    _custom_tokens(snap.bindings.custom_keys) == _custom_item_tokens(undo["afterCustom"]))
+        return True
 
     if op in ("save", "undo") and payload.get("revision") != revision():
         raise Problem(STALE)
     edits, future, keyboard = {}, doc, None
+    custom_before = list(doc.get("customShortcuts", []))
+    custom_after = None
     if op == "save":
         values = payload.get("values")
         validate(values)
         if values.keys() != snap.values.keys():
             raise Problem(INVALID)
         edits = {k: v for k, v in values.items() if snap.values[k] != v}
-        if not edits:
+        requested_custom = (validate_custom(payload["customShortcuts"])
+                            if "customShortcuts" in payload else custom_before)
+        custom_changed = requested_custom != custom_before
+        if not edits and not custom_changed:
             raise Problem(NO_CHANGES)
         saved = dict(doc["overrides"])
         for k, v in edits.items():
@@ -385,25 +428,40 @@ def edit(peer, path, payload, confirm=confirmation, *, journal=None):
                 saved.pop(k, None)
             else:
                 saved[k] = v
-        future = dict(version=1, overrides=saved, undo=dict(connector=connector,
+        undo_doc = dict(connector=connector,
             previous=doc["overrides"], before=snap.subset(edits), after=edits,
-            keyboard=snap.keyboard if "keyboard_layout" in edits else None))
+            keyboard=snap.keyboard if "keyboard_layout" in edits else None)
+        if custom_changed:
+            undo_doc["beforeCustom"] = custom_before
+            undo_doc["afterCustom"] = requested_custom
+            custom_after = requested_custom
+        future = dict(version=1, overrides=saved, undo=undo_doc)
+        if requested_custom:
+            future["customShortcuts"] = requested_custom
     elif op == "undo":
         if not revertible():
             raise Problem(NO_BACKUP)
         undo = doc["undo"]
         edits, keyboard = undo["before"], undo["keyboard"]
         future = dict(version=1, overrides=undo["previous"], undo=None)
+        if "beforeCustom" in undo:
+            custom_after = undo["beforeCustom"]
+            if custom_after:
+                future["customShortcuts"] = custom_after
+        elif custom_before:
+            future["customShortcuts"] = custom_before
     elif op == "restore":
         # Only keys that a user actually saved in this desktop's private file.
         # A removed option is not replaced with a new default.
         edits = {k: v for k, v in doc["overrides"].items()
                  if k in snap.values and snap.values[k] != v
                  and not (k in UNSET_INPUT and snap.values[k] == "default")}
+        if custom_before and _custom_tokens(snap.bindings.custom_keys) != _custom_item_tokens(custom_before):
+            custom_after = custom_before
     elif op != "read":
         raise Problem(INVALID)
 
-    if edits:
+    if edits or custom_after is not None:
         previous=read_trial(journal) if journal else {}
         updated=remember_trial(snap,edits,keyboard,previous) if journal else {}
         def commit():
@@ -421,14 +479,16 @@ def edit(peer, path, payload, confirm=confirmation, *, journal=None):
                 if marked:
                     store_file(journal,previous)
                 raise Problem(UNSAVED) from error
-        snap = transaction(peer, snap, edits, commit, confirm, keyboard)
+        snap = transaction(peer, snap, edits, commit, confirm, keyboard,
+                           custom_before=custom_before, custom_after=custom_after)
         doc = future
     return dict(ok=True, revision=revision(), backup=revertible(), exists=True, values=snap.values,
-                serviceKeys=snap.bindings.service_keys())
+                serviceKeys=snap.bindings.service_keys(),
+                customShortcuts=doc.get("customShortcuts", []))
 
 
 def main():
-    if len(sys.argv) != 2 or len(sys.argv[1]) > 32768:
+    if len(sys.argv) != 2 or len(sys.argv[1]) > 65536:
         raise Problem(INVALID)
     payload = json.loads(sys.argv[1])
     if not isinstance(payload, dict) or payload.get("op") not in ("save", "read", "undo", "restore") or \

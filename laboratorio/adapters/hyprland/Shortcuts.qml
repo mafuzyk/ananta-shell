@@ -12,6 +12,19 @@ Item {
     visible:false
     function trigger(field:var):void {
         if (!editor?.backendAvailable || tools.recording) return
+        if (field.kind==="app") {
+            tools.action("app:"+field.target,false)
+            return
+        }
+        if (field.kind==="action") {
+            if (field.target==="toggle-theme") {
+                const dark=tools.prefs.darkFor(tools.prefs.barTheme)
+                tools.prefs.setOption("settingsTone",dark?"light":"dark")
+            } else {
+                tools.action(field.target,false)
+            }
+            return
+        }
         const command=field.command
         if (field.id==="shell_next" || field.id==="shell_previous") {
             const value=editor.original[field.id]
@@ -29,7 +42,9 @@ Item {
         } else tools.action(command,false)
     }
     Instantiator {
-        model:bridge.editor?.fields.filter(f=>f.command && bridge.editor.original[f.id]) || []
+        model:(bridge.editor?.fields.filter(f=>f.command && bridge.editor.original[f.id]) || []).concat(
+            (bridge.editor?.originalCustomShortcuts || []).filter(c=>c.key && (c.kind==="app" || c.kind==="action"))
+        )
         delegate:GlobalShortcut {
             required property var modelData
             appid:"ananta"

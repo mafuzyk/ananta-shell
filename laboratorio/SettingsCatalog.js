@@ -51,7 +51,7 @@ function entry(id,skin) {
     if (id==="hyprland") return {id,label:"Hyprland",glyph:"tune",tint:"#1683a6",icon:"preferences-system-windows"}
     if (id.startsWith("hypr/")) {
         const group=id.slice(5)
-        const extra={shortcuts:["Atalhos","bolt"],theme:["Cores","palette"],keyboard:["Teclado","keyboard"],effects:["Efeitos","blur_on"]}
+        const extra={shortcuts:["Atalhos","bolt"],theme:["Cores","palette"],keyboard:["Teclado","keyboard"],effects:["Efeitos","blur_on"],apps:["Apps padrões","apps"]}
         const [label,glyph]=extra[group] || entries[group] || entries.windows
         return {id,label,glyph,child:true,tint:"#1683a6",icon:"preferences-system-windows"}
     }
@@ -234,7 +234,9 @@ function indexOfSettings(skin,sections,groups,t = s => s,hasJay = true,hyprGroup
         add("hyprland","Hyprland","")
         for (const group of hyprGroups) {
             const page="hypr/"+group.id
-            add(page,group.title,"Hyprland "+t(group.help))
+            const extraTerms=group.id==="apps"?"apps padrões default apps terminal navegador arquivos editor codigo":
+                group.id==="shortcuts"?"novo atalho custom shortcut":""
+            add(page,group.title,"Hyprland "+t(group.help)+" "+extraTerms)
             for (const field of group.fields) add(page,field.label,"Hyprland "+t(group.title)+" "+(field.path || ""),field.id)
         }
     }

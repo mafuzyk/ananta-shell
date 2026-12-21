@@ -85,6 +85,16 @@ test("widget editor keeps a local undo and redo history", () => {
     assert.match(editor, /layout\.history\.future\.length/)
 })
 
+test("bar editor exposes a draft that can reorder, remove and add pins", () => {
+    const tools = source("DesktopTools.qml")
+    const editor = source("BarEditor.qml")
+    assert.match(tools, /contentPage === "bar-editor" \? "BarEditor"/)
+    assert.match(editor, /function move\(/)
+    assert.match(editor, /function remove\(/)
+    assert.match(editor, /function add\(/)
+    assert.match(editor, /prefs\.dockOrder = draft/)
+})
+
 test("settings window and body animate presence and directional page changes", () => {
     const window = source("SettingsWindow.qml")
     assert.match(window, /property real entry:\s*0/)

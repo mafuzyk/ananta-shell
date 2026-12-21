@@ -509,3 +509,21 @@ function withPins(base, changes, resolve) {
     }
     return result
 }
+
+// Apply a user order without losing new defaults or accepting duplicate IDs.
+function orderPins(items, order) {
+    const rows = list(items)
+    const requested = list(order)
+    const byKey = new Map(rows.map(item => [pinKey(item), item]))
+    const result = []
+    const used = new Set()
+    for (const key of requested) {
+        if (!byKey.has(key) || used.has(key)) continue
+        result.push(byKey.get(key)); used.add(key)
+    }
+    for (const item of rows) {
+        const key = pinKey(item)
+        if (!used.has(key)) { result.push(item); used.add(key) }
+    }
+    return result
+}

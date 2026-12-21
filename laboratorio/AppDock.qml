@@ -52,7 +52,8 @@ Item {
     property bool scrolling:false
     property int hoverIndex:-1
     property int frameHover:-1
-    readonly property var pins:DockRules.withPins(basePins,prefs.dockPinChanges,key=>prefs.resolve(key))
+    readonly property var pins:DockRules.orderPins(
+        DockRules.withPins(basePins,prefs.dockPinChanges,key=>prefs.resolve(key)), prefs.dockOrder)
     readonly property var basePins:{
         const refresh = prefs?.entries?.length ?? 0
         if (style==="cards") return DockRules.pinList(prefs.menu || [])

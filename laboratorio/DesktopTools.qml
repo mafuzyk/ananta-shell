@@ -567,7 +567,7 @@ Scope {
             return
         }
         if (key === "looks") { dismiss();theme.showSettings("looks");return }
-        if (key === "bar-editor") { dismiss(); theme.showSettings("bar");return }
+        if (key === "bar-editor") { contentPage="bar-editor";return }
         if (key === "settings" || key === "customize" || key === "keys" || key === "blank") {
             dismiss()
             theme.showSettings(key === "settings" ? "colors" : key === "keys" ? "jay" : "menu")
@@ -815,6 +815,12 @@ Scope {
                 enabled: !controller.covering
                 tools: controller
                 view: controller.contentPage === "layout" ? "WidgetEditor" : ""
+            }
+            ToolView {
+                id: barEditor
+                enabled: !controller.covering
+                tools: controller
+                view: controller.contentPage === "bar-editor" ? "BarEditor" : ""
             }
             ToolView {
                 id: controlsPage

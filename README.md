@@ -257,6 +257,7 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
 ### 7. Visual editing
 
 - [x] The existing widget editor now keeps local undo/redo history during drafts, with `Ctrl+Z`, `Ctrl+Shift+Z`, and `Ctrl+Y`. *(initial foundation completed in `main`)*
+- [x] Bar and dock customization can reorder, remove, and add items in a draft before applying. *(initial foundation completed in `main`)*
 - [ ] Enter edit mode from the desktop context menu. Drag and resize widgets with snapping and alignment guides.
 - [ ] Add, remove and reorder bar and dock items directly on the desktop.
 - [ ] Preview appearance changes as you make them, with undo, redo, apply and cancel.

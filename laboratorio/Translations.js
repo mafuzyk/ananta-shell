@@ -1,6 +1,8 @@
 // Portuguese source strings are the fallback. This catalog contains shell copy,
 // not app names, notification bodies, user-entered text or serialized options.
 const en = {
+    "Personalizar barra e dock": "Customize bar and dock",
+    "Reordene, remova ou adicione itens. As alterações só serão gravadas ao concluir.": "Reorder, remove or add items. Changes are saved when you finish.",
     "Decoração": "Decorations",
     "Tema das janelas": "Window theme",
     "Manter a borda": "Keep border",

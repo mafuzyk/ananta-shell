@@ -591,6 +591,12 @@ test("Pin changes survive theme changes and match desktop IDs without mutating f
     assert.deepEqual(plain(dock.withPins([],{added:["app:gone"]},resolve)),[])
 })
 
+test("dock editor reorders known pins and appends unknown pins safely",()=>{
+    const items=[{id:"files"},{id:"settings"},{id:"terminal"}]
+    const ordered=dock.orderPins(items,["terminal","missing","files","terminal"])
+    assert.deepEqual(plain(ordered),[{id:"terminal"},{id:"files"},{id:"settings"}])
+})
+
 test("Launch feedback timings scale with motion settings and keep a crisp reduced pulse", () => {
     assert.equal(typeof dock.launchFeedbackMs, "function")
     assert.deepEqual(plain(dock.launchFeedbackMs(true, false)), {hop: 155, settle: 210, reducedPulse: 130})

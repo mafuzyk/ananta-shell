@@ -177,6 +177,7 @@ Scope {
     property string dockEdge: "auto"
     // Local dock pin overrides, never imported with a shared appearance.
     property var dockPinChanges: ({added:[], removed:[]})
+    property var dockOrder: []
     function validDockPinKey(key:var):bool {
         if (typeof key!=="string" || !key.length || key.length>256 || /[\s\x00-\x1f\x7f]/.test(key)) return false
         return key.startsWith("app:") ? key.length>4 : builtin.some(item=>item.id===key)
@@ -754,7 +755,7 @@ Scope {
         return Looks.copy(Object.assign(appearance(),{
             notes, wellnessLog, trailBest, doNotDisturb, deviceOptions, showThumbnails, rememberPreviews, welcomeSeen, language, dynamicColors, lockWeather, lockMedia, worldZones,
             avatarPath, portraitPath, presetPhotos, barGapBeforeConcave, launcherIconPath, includeBackdrop, includeZones,
-            dockPinChanges, slots, reduceMotion, todos, city, forecast, bars, defaultApps,
+            dockPinChanges, dockOrder, slots, reduceMotion, todos, city, forecast, bars, defaultApps,
             folder, recent, lookId, customLooks,
             wallpaper:host.activePath, scheme:host.selectedScheme, follow:host.follow, oled:host.paletteOled, colors:host.palette
         }))
@@ -782,6 +783,8 @@ Scope {
             presetPhotos = p.presetPhotos && typeof p.presetPhotos==="object" && !Array.isArray(p.presetPhotos)
                 ? p.presetPhotos : {}
             dockPinChanges = readDockPins(p.dockPinChanges)
+            dockOrder = Array.isArray(p.dockOrder) && p.dockOrder.length <= 256 &&
+                p.dockOrder.every(validDockPinKey) ? p.dockOrder.slice() : []
             defaultApps = readDefaultApps(p.defaultApps)
             customLooks=Looks.customData(p.customLooks,moduleIds,tuneIndex)
             if (p.lookId==="profile" || looks.some(l=>l.id===p.lookId) || (typeof p.lookId==="string" && /^(web|end4):/.test(p.lookId))) lookId=p.lookId

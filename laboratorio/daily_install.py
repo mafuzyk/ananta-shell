@@ -90,7 +90,10 @@ HYPRLAND_LUA_BLOCK_START = b"-- >>> ananta-hyprland >>>"
 HYPRLAND_LUA_BLOCK_END = b"-- <<< ananta-hyprland <<<"
 HYPRLAND_LUA_NO_TRAIL_MARKER = b"-- ananta:trim-leading-newline"
 LUA_MANAGED_KEYBINDS: tuple[tuple[str, str, str, bool], ...] = (
-    ("shell_launcher", "", "Super_L", True),
+    # Some keyboards/compositors do not deliver a standalone modifier's
+    # release event reliably. Trigger on press so Super_L remains usable as a
+    # launcher key; the other Super combinations keep their existing binds.
+    ("shell_launcher", "", "Super_L", False),
     ("shell_settings", "SUPER", "I", False),
     ("shell_wallpaper", "SUPER", "W", False),
     ("shell_bar", "SUPER", "B", False),

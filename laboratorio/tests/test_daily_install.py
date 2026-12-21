@@ -566,7 +566,7 @@ class StandaloneTargetsTests(unittest.TestCase):
         self.assertIn("__ananta_keybinds_v1 = __ananta_keybinds_v1 or {}",text)
         self.assertIn(
             '__ananta_bind("shell_launcher", "Super_L", '
-            'hl.dsp.global("ananta:shell_launcher"), { release = true })',
+            'hl.dsp.global("ananta:shell_launcher"))',
             text,
         )
         for name,chord in (

@@ -1,0 +1,55 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from laboratorio import performance_metrics as metrics
+
+
+class PerformanceMetricsTests(unittest.TestCase):
+    def test_summarize_reports_median_and_p95_for_each_metric(self):
+        samples = [
+            metrics.Sample(cpu=10, memory=20, launcher_ms=100, settings_ms=200),
+            metrics.Sample(cpu=20, memory=30, launcher_ms=120, settings_ms=220),
+            metrics.Sample(cpu=30, memory=40, launcher_ms=140, settings_ms=240),
+            metrics.Sample(cpu=40, memory=50, launcher_ms=160, settings_ms=260),
+        ]
+
+        report = metrics.summarize('niri', 'idle', samples)
+
+        self.assertEqual(report['backend'], 'niri')
+        self.assertEqual(report['scenario'], 'idle')
+        self.assertEqual(report['samples'], 4)
+        self.assertEqual(report['metrics']['cpu']['median'], 25)
+        self.assertEqual(report['metrics']['cpu']['p95'], 40)
+        self.assertEqual(report['metrics']['launcher_ms']['mean'], 130)
+
+    def test_summarize_rejects_invalid_numeric_samples(self):
+        with self.assertRaises(ValueError):
+            metrics.Sample(cpu=float('nan'), memory=20, launcher_ms=1, settings_ms=1)
+        with self.assertRaises(ValueError):
+            metrics.Sample(cpu=101, memory=20, launcher_ms=1, settings_ms=1)
+
+    def test_compare_keeps_missing_backends_explicit(self):
+        reports = [metrics.summarize('hyprland', 'idle', [
+            metrics.Sample(cpu=10, memory=20, launcher_ms=1, settings_ms=2),
+        ])]
+
+        result = metrics.compare(reports, backends=('hyprland', 'niri'))
+
+        self.assertEqual(result['backends']['hyprland']['status'], 'ok')
+        self.assertEqual(result['backends']['niri']['status'], 'unavailable')
+
+    def test_write_report_is_stable_json(self):
+        report = metrics.summarize('labwc', 'settings', [
+            metrics.Sample(cpu=1, memory=2, launcher_ms=3, settings_ms=4),
+        ])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'report.json'
+            metrics.write_report(path, report)
+            loaded = json.loads(path.read_text())
+        self.assertEqual(loaded, report)
+
+
+if __name__ == '__main__':
+    unittest.main()

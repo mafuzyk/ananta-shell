@@ -172,6 +172,17 @@ Scope {
     property string calendarTheme: "auto"
     readonly property string calendarSkin: calendarTheme === "auto" ? barTheme : calendarTheme
     property string desktopIcon: "off"
+    property var desktopApps: []
+    function validDesktopKey(key:var):bool {
+        return validDockPinKey(key) && key.startsWith("app:") && !key.includes("/") && !key.includes("..")
+    }
+    function toggleDesktopApp(key:string):void {
+        if (desktopApps.includes(key)) desktopApps=desktopApps.filter(id=>id!==key)
+        else if (desktopApps.length<32 && validDesktopKey(key) && apps.some(app=>app.id===key))
+            desktopApps=desktopApps.concat([key])
+        else return
+        save()
+    }
     property bool useFavorites: false
     property string dockStyle: "cards"
     property string dockLayout: "compact"
@@ -494,6 +505,10 @@ Scope {
             host.holdPalette(Looks.palette("metro", darkFor("fluent") ? "dark" : "light"))
         if (key==="settingsTone" && lookId==="ananta" && !host.follow)
             host.holdPalette(Looks.palette("ananta", darkFor("material") ? "dark" : "light"))
+        if (key==="settingsTone" && lookId.startsWith("system:") && !host.follow && lookId!=="system:windows81") {
+            const style=Looks.systems.find(s=>"system:"+s.key===lookId)
+            if (style) host.holdPalette(Looks.palette(style.theme,darkFor(style.theme)?"dark":"light"))
+        }
         save()
     }
     function appearance(): var { return Looks.snapshot(prefs) }
@@ -613,7 +628,9 @@ Scope {
             if (o.colors && (!follow || (item.undo && !palette))) {
                 const metroLight = !item.undo && item.id === "system:windows81" && !darkFor("fluent")
                 const anantaColors = !item.undo && item.id === "ananta" ? Looks.palette("ananta", tone) : null
-                host.holdPalette(anantaColors || (metroLight ? Looks.palette("metro", "light") : o.colors))
+                const systemColors = !item.undo && item.system && item.id!=="system:windows81" ?
+                    Looks.palette(options.barTheme,darkFor(options.barTheme)?"dark":"light") : null
+                host.holdPalette(systemColors || anantaColors || (metroLight ? Looks.palette("metro", "light") : o.colors))
             }
             host.paletteOled = !!o.oled
             host.selectedScheme = o.scheme
@@ -842,7 +859,7 @@ Scope {
         return Looks.copy(Object.assign(appearance(),{
             notes, wellnessLog, trailBest, doNotDisturb, deviceOptions, showThumbnails, rememberPreviews, welcomeSeen, language, dynamicColors, lockWeather, lockMedia, worldZones,
             avatarPath, portraitPath, presetPhotos, barGapBeforeConcave, launcherIconPath, includeBackdrop, includeZones,
-            dockPinChanges, slots, dockOrder, reduceMotion, todos, city, forecast, bars, defaultApps,
+            dockPinChanges, slots, dockOrder, desktopApps, reduceMotion, todos, city, forecast, bars, defaultApps,
             folder, recent, lookId, customLooks,
             wallpaper:host.activePath, scheme:host.selectedScheme, follow:host.follow, oled:host.paletteOled, colors:host.palette
         }))
@@ -865,11 +882,20 @@ Scope {
             if (Array.isArray(p.bars) && p.bars.length===3 && p.bars.every(z=>Looks.validGroups(z,moduleIds))) bars=p.bars
             deviceOptions=Looks.cleanPreferences(tuneIndex,p.deviceOptions,true)
             useAppearance(Object.assign({tuning:{}},p))
+            // Upgrade only the exact old stock bar; keep user-edited groups.
+            if (p.lookId==="system:windows81" && JSON.stringify(bars[deckStyle])===
+                    JSON.stringify([["spaces"],["menu","dock","search"],["weather","controls","agenda"]])) {
+                const next=bars.slice()
+                next[deckStyle]=Looks.copy(Looks.systems.find(s=>s.key==="windows81").options.groups)
+                bars=next
+            }
             barGapBeforeConcave = barStyle==="concave" && Number.isInteger(p.barGapBeforeConcave)
                 && p.barGapBeforeConcave>=0 && p.barGapBeforeConcave<=64 ? p.barGapBeforeConcave : -1
             presetPhotos = p.presetPhotos && typeof p.presetPhotos==="object" && !Array.isArray(p.presetPhotos)
                 ? p.presetPhotos : {}
             dockPinChanges = readDockPins(p.dockPinChanges)
+            desktopApps = Array.isArray(p.desktopApps) && p.desktopApps.length<=32 &&
+                p.desktopApps.every((key,i)=>validDesktopKey(key) && p.desktopApps.indexOf(key)===i) ? p.desktopApps.slice() : []
             dockOrder = Array.isArray(p.dockOrder) && p.dockOrder.length <= 256 &&
                 p.dockOrder.every(validDockPinKey) ? p.dockOrder.slice() : []
             defaultApps = readDefaultApps(p.defaultApps)

@@ -253,6 +253,7 @@ ShellRoot {
     DeskService {id:deskService;host:root}
     readonly property var stats: telemetry
     SystemStats { id: telemetry; active: desktop.page==="dashboard" || options.showMetrics ||
+        (desktop.page==="menu" && options.lookId==="system:windows81") ||
         (options.lockPanels && (lockService.locked || desktop.page==="lock-preview" || (root.expanded && lab.page==="lock"))) }
     property bool expanded: !session && !observation.desktopRequested
     property real settingsPresence: expanded ? 1 : 0

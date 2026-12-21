@@ -25,7 +25,9 @@ sys.path[:0] = [str(HERE), str(HERE.parents[1])]
 import session_identity
 import hypr_motion
 from hypr_bindings import Problem, combination, validate_custom
-from hypr_values import DISPLAY, FIELDS, INVALID, UNSET_INPUT, Snapshot, monitor_script, valid_output, validate
+from hypr_values import (DISPLAY, FIELDS, GRADIENT, INVALID, UNSET_INPUT, Snapshot,
+                         gradient_literal, matugen_border_literals, monitor_script,
+                         valid_hex, valid_output, validate)
 
 UNVERIFIED = "Os ajustes exigem uma sessão Hyprland verificada."
 INCOMPATIBLE = "O editor requer Hyprland com configuração Lua."
@@ -97,10 +99,19 @@ class Connection:
 
 EMPTY = {"version": 1, "overrides": {}, "undo": None}
 _DOC_BASE = set(EMPTY)
-_DOC_ALLOWED = _DOC_BASE | {"customShortcuts"}
+_DOC_ALLOWED = _DOC_BASE | {"customShortcuts", "matugenBorders"}
 _UNDO_BASE = {"connector", "before", "after", "previous", "keyboard"}
 _UNDO_CUSTOM = {"beforeCustom", "afterCustom"}
+_MB_KEYS = frozenset({"beforeActive", "beforeInactive", "appliedActive", "appliedInactive"})
 MOTION = "ananta_motion_preset"
+
+
+def validated_matugen_borders(value):
+    if not isinstance(value, dict) or set(value) != _MB_KEYS:
+        raise Problem(BAD_FILE)
+    if any(not isinstance(v, str) or not GRADIENT.fullmatch(v) for v in value.values()):
+        raise Problem(BAD_FILE)
+    return value
 
 
 def validated_animations(leaves):
@@ -143,6 +154,8 @@ def read_file(path):
             if not custom:
                 raise Problem(BAD_FILE)
             doc["customShortcuts"] = custom
+        if "matugenBorders" in doc:
+            validated_matugen_borders(doc["matugenBorders"])
         if doc["undo"] is not None:
             backup = doc["undo"]
             if (not isinstance(backup, dict) or
@@ -429,6 +442,117 @@ def edit(peer, path, payload, confirm=confirmation, *, journal=None):
                     _custom_tokens(snap.bindings.custom_keys) == _custom_item_tokens(undo["afterCustom"]))
         return True
 
+    if op == "sync_borders":
+        errors = (OSError, ValueError, KeyError, TypeError, RuntimeError,
+                  IndexError, AttributeError, OverflowError)
+
+        def save_future(future):
+            if read_file(path) != doc:
+                raise Problem(STALE)
+            try:
+                path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                store_file(path, future)
+            except OSError as error:
+                raise Problem(UNSAVED) from error
+
+        def apply_borders(script, inverse, cur_a, cur_i, future_for):
+            nonlocal snap, doc
+            try:
+                peer.apply(script)
+                after = peer.snapshot(connector)
+                future = future_for(after)
+                save_future(future)
+            except errors as original:
+                if isinstance(original, Problem) and str(original) == STALE:
+                    # A different client now owns the borders. Do not undo its edit.
+                    raise
+                failed = None
+                try:
+                    peer.apply(inverse)
+                    restored = peer.snapshot(connector)
+                    if (restored.raw.get("general:col.active_border") != cur_a or
+                            restored.raw.get("general:col.inactive_border") != cur_i):
+                        failed = Problem(INCOMPLETE)
+                except errors as error:
+                    failed = error
+                if failed is not None:
+                    raise Problem(INCOMPLETE) from failed
+                if isinstance(original, Problem) and str(original) != FAILED:
+                    raise
+                raise Problem(REVERTED) from original
+            snap, doc = after, future
+
+        def borders_response(**extra):
+            return dict(ok=True, revision=revision(), backup=revertible(), exists=True,
+                        values=snap.values, serviceKeys=snap.bindings.service_keys(),
+                        customShortcuts=doc.get("customShortcuts", []), **extra)
+
+        if journal is not None:
+            return borders_response(skipped="temporary")
+        mb = doc.get("matugenBorders")
+        if payload.get("disable") is True:
+            if not mb:
+                return borders_response()
+            cur_a = snap.raw.get("general:col.active_border")
+            cur_i = snap.raw.get("general:col.inactive_border")
+            future = {k: v for k, v in doc.items() if k != "matugenBorders"}
+            if cur_a != mb["appliedActive"] or cur_i != mb["appliedInactive"]:
+                save_future(future)
+                doc = future
+                return borders_response(skipped="external")
+            script = ('hl.config({["general.col.active_border"]='
+                      + gradient_literal(mb["beforeActive"])
+                      + ',["general.col.inactive_border"]='
+                      + gradient_literal(mb["beforeInactive"]) + '})')
+            inverse = ('hl.config({["general.col.active_border"]='
+                       + gradient_literal(cur_a)
+                       + ',["general.col.inactive_border"]='
+                       + gradient_literal(cur_i) + '})')
+
+            def restore_future(after):
+                if (after.raw.get("general:col.active_border") != mb["beforeActive"] or
+                        after.raw.get("general:col.inactive_border") != mb["beforeInactive"]):
+                    raise Problem(STALE)
+                return future
+            apply_borders(script, inverse, cur_a, cur_i, restore_future)
+            return borders_response()
+
+        active = payload.get("active")
+        secondary = payload.get("secondary")
+        inactive = payload.get("inactive")
+        if not (valid_hex(active) and valid_hex(secondary) and valid_hex(inactive)):
+            raise Problem(INVALID)
+        full_gradient = payload.get("fullGradient", True)
+        if type(full_gradient) is not bool:
+            raise Problem(INVALID)
+        cur_a = snap.raw.get("general:col.active_border")
+        cur_i = snap.raw.get("general:col.inactive_border")
+        if mb:
+            if cur_a != mb["appliedActive"] or cur_i != mb["appliedInactive"]:
+                return borders_response(skipped="external")
+            before_a, before_i = mb["beforeActive"], mb["beforeInactive"]
+        else:
+            before_a, before_i = cur_a, cur_i
+        act_lit, inact_lit = matugen_border_literals(
+            before_a, before_i, active, secondary, inactive, full_gradient=full_gradient)
+        script = ('hl.config({["general.col.active_border"]=' + act_lit
+                  + ',["general.col.inactive_border"]=' + inact_lit + '})')
+        inverse = ('hl.config({["general.col.active_border"]='
+                   + gradient_literal(cur_a)
+                   + ',["general.col.inactive_border"]='
+                   + gradient_literal(cur_i) + '})')
+
+        def matugen_future(after):
+            after_a = after.raw.get("general:col.active_border")
+            after_i = after.raw.get("general:col.inactive_border")
+            if gradient_literal(after_a) != act_lit or gradient_literal(after_i) != inact_lit:
+                raise Problem(STALE)
+            return dict(doc, matugenBorders={
+                "beforeActive": before_a, "beforeInactive": before_i,
+                "appliedActive": after_a, "appliedInactive": after_i})
+        apply_borders(script, inverse, cur_a, cur_i, matugen_future)
+        return borders_response()
+
     if op in ("save", "undo") and payload.get("revision") != revision():
         raise Problem(STALE)
     edits, future, keyboard = {}, doc, None
@@ -468,6 +592,8 @@ def edit(peer, path, payload, confirm=confirmation, *, journal=None):
         future = dict(version=1, overrides=saved, undo=undo_doc)
         if requested_custom:
             future["customShortcuts"] = requested_custom
+        if "matugenBorders" in doc and not ({"theme_focused_border_color", "theme_border_color"} & edits.keys()):
+            future["matugenBorders"] = doc["matugenBorders"]
     elif op == "undo":
         if not revertible():
             raise Problem(NO_BACKUP)
@@ -481,6 +607,8 @@ def edit(peer, path, payload, confirm=confirmation, *, journal=None):
                 future["customShortcuts"] = custom_after
         elif custom_before:
             future["customShortcuts"] = custom_before
+        if "matugenBorders" in doc and not ({"theme_focused_border_color", "theme_border_color"} & edits.keys()):
+            future["matugenBorders"] = doc["matugenBorders"]
     elif op == "restore":
         # Only keys that a user actually saved in this desktop's private file.
         # A removed option is not replaced with a new default.
@@ -489,6 +617,8 @@ def edit(peer, path, payload, confirm=confirmation, *, journal=None):
                  and not (k in UNSET_INPUT and snap.values[k] == "default")}
         if custom_before and _custom_tokens(snap.bindings.custom_keys) != _custom_item_tokens(custom_before):
             custom_after = custom_before
+        if "matugenBorders" in doc and {"theme_focused_border_color", "theme_border_color"} & edits.keys():
+            future = {k: v for k, v in doc.items() if k != "matugenBorders"}
     elif op != "read":
         raise Problem(INVALID)
 
@@ -522,13 +652,17 @@ def main():
     if len(sys.argv) != 2 or len(sys.argv[1]) > 65536:
         raise Problem(INVALID)
     payload = json.loads(sys.argv[1])
-    if not isinstance(payload, dict) or payload.get("op") not in ("save", "read", "undo", "restore") or \
+    if not isinstance(payload, dict) or payload.get("op") not in ("save", "read", "undo", "restore", "sync_borders") or \
             not valid_output(payload.get("connector")):
         raise Problem(INVALID)
     os.umask(0o077)
     peer = Connection(os.environ)
     with exclusive(os.environ) as path:
-        return edit(peer, path, payload, journal=trial_path(os.environ))
+        journal = trial_path(os.environ)
+        # Standalone also has an events socket, but no temporary handoff to restore.
+        if payload['op'] == 'sync_borders' and os.environ.get('ANANTA_DAILY_STANDALONE') == '1':
+            journal = None
+        return edit(peer, path, payload, journal=journal)
 
 
 if __name__ == "__main__":

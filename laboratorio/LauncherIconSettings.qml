@@ -39,13 +39,17 @@ Item {
         id: tryIt
         objectName:"icon-try"
         anchors.right:parent.right; y:-5
-        width:101; height:35
+        width:Math.max(101, tryRow.implicitWidth + 24); height:35
         text:I18n.t("Testar")
         onClicked:picker.host.tools.action("menu",true)
-        contentItem: Row {
-            leftPadding:12; spacing:6
-            Label {glyph:"play_arrow";size:18;anchors.verticalCenter:parent.verticalCenter}
-            Label {text:tryIt.text;size:14;anchors.verticalCenter:parent.verticalCenter}
+        contentItem: Item {
+            Row {
+                id: tryRow
+                anchors.centerIn: parent
+                spacing: 6
+                Label {glyph:"play_arrow";size:18;anchors.verticalCenter:parent.verticalCenter}
+                Label {text:tryIt.text;size:14;anchors.verticalCenter:parent.verticalCenter}
+            }
         }
     }
     Grid {

@@ -26,7 +26,7 @@ Item {
         required property string symbol
         readonly property bool on: !!sheet.prefs[field]
         width: parent.width
-        height: 70
+        height: 60
         hoverEnabled: true
         focusPolicy: Qt.StrongFocus
         Accessible.name: text
@@ -78,13 +78,14 @@ Item {
         required property string title
         property bool byPlace: false
         readonly property var options: sheet.fields.find(item => item.id===field).choices
-        readonly property var order: ["topLeft","topCenter","topRight","bottomLeft","bottomCenter","bottomRight","auto"]
+        readonly property var order: ["topLeft","topCenter","topRight","bottomLeft","bottomCenter","bottomRight"]
+        readonly property var autoItem: group.byPlace ? group.options.find(item=>item.value==="auto") : null
         width: parent.width
-        spacing: 12
+        spacing: 8
         Label { text: group.title; weight: 640; size: 17 }
         Grid {
             columns: 3
-            spacing: 8
+            spacing: 6
             Repeater {
                 model: group.byPlace ? group.order.map(key=>group.options.find(item=>item.value===key)) : group.options
                 Action {
@@ -92,20 +93,34 @@ Item {
                     readonly property string value: modelData.value
                     objectName: "alerts-" + group.field + "-" + value
                     readonly property bool chosen: sheet.prefs[group.field]===value
-                    width: Math.floor((group.width-16)/3); height: 41
+                    width: Math.floor((group.width-12)/3); height: 36
                     roundness: 13
                     primary: chosen
                     Accessible.selected: chosen
                     text: group.byPlace ? ({"topLeft":I18n.t("Topo esq."),"topCenter":I18n.t("Topo"),"topRight":I18n.t("Topo dir."),
-                        "bottomCenter":I18n.t("Base"),"bottomLeft":I18n.t("Base esq."),"bottomRight":I18n.t("Base dir."),"auto":I18n.t("Automática")})[value] : I18n.t(modelData.label)
+                        "bottomCenter":I18n.t("Base"),"bottomLeft":I18n.t("Base esq."),"bottomRight":I18n.t("Base dir.")})[value] : I18n.t(modelData.label)
                     title: I18n.t(modelData.label)
-                    glyph: group.byPlace ? value==="auto" ? "auto_awesome" : "arrow_forward" : chosen ? "check" : ""
+                    glyph: group.byPlace ? "arrow_forward" : chosen ? "check" : ""
                     glyphAngle: ({"topLeft":-135,"topCenter":-90,"topRight":-45,
                         "bottomLeft":135,"bottomCenter":90,"bottomRight":45})[value] || 0
                     glyphSize: 17
                     onClicked: sheet.prefs.setOption(group.field,value)
                 }
             }
+        }
+        Action {
+            visible: group.byPlace && !!group.autoItem
+            objectName: "alerts-" + group.field + "-auto"
+            readonly property bool chosen: sheet.prefs[group.field]==="auto"
+            width: group.width; height: 36
+            roundness: 13
+            primary: chosen
+            Accessible.selected: chosen
+            text: I18n.t("Automática")
+            title: group.autoItem ? I18n.t(group.autoItem.label) : I18n.t("Automática")
+            glyph: "auto_awesome"
+            glyphSize: 17
+            onClicked: sheet.prefs.setOption(group.field, "auto")
         }
     }
     Plate {
@@ -180,25 +195,39 @@ Item {
     Plate {
         anchors.right: parent.right
         width: parent.width-430; height: parent.height
-        Column {
-            x: 21; y: 13; width: parent.width-42
-            Toggle {
-                objectName: "alerts-dnd"
-                text: I18n.t("Não perturbe"); field: "doNotDisturb"; symbol: "notifications_off"
-                note: I18n.t("Guarda novos avisos na central sem interromper.")
+        Flickable {
+            id: rightFlick
+            anchors.fill: parent
+            anchors.margins: 16
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            contentWidth: width
+            contentHeight: rightCol.implicitHeight
+            Controls.ScrollBar.vertical: Controls.ScrollBar {
+                policy: Controls.ScrollBar.AsNeeded
             }
-            Toggle {
-                objectName: "alerts-banners"
-                text: I18n.t("Exibir banners"); field: "showBanners"; symbol: "notifications"
-                note: sheet.prefs.doNotDisturb ? I18n.t("Pausados até você desligar Não perturbe.") : I18n.t("Mostra os avisos sobre os aplicativos.")
+            Column {
+                id: rightCol
+                width: rightFlick.width
+                bottomPadding: 8
+                Toggle {
+                    objectName: "alerts-dnd"
+                    text: I18n.t("Não perturbe"); field: "doNotDisturb"; symbol: "notifications_off"
+                    note: I18n.t("Guarda novos avisos na central sem interromper.")
+                }
+                Toggle {
+                    objectName: "alerts-banners"
+                    text: I18n.t("Exibir banners"); field: "showBanners"; symbol: "notifications"
+                    note: sheet.prefs.doNotDisturb ? I18n.t("Pausados até você desligar Não perturbe.") : I18n.t("Mostra os avisos sobre os aplicativos.")
+                }
+                Rectangle {
+                    width: parent.width; height: 1; color: Qt.alpha(sheet.theme.ink,.13)
+                }
+                Item { width: 1; height: 12 }
+                Choices { title: I18n.t("Estilo dos avisos"); field: "notificationsTheme" }
+                Item { width: 1; height: 14 }
+                Choices { title: I18n.t("Posição dos avisos e da central"); field: "notificationPlace"; byPlace: true }
             }
-            Rectangle {
-                width: parent.width; height: 1; color: Qt.alpha(sheet.theme.ink,.13)
-            }
-            Item { width: 1; height: 17 }
-            Choices { title: I18n.t("Estilo dos avisos"); field: "notificationsTheme" }
-            Item { width: 1; height: 22 }
-            Choices { title: I18n.t("Posição dos avisos e da central"); field: "notificationPlace"; byPlace: true }
         }
     }
 }

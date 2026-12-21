@@ -44,27 +44,33 @@ class InstallTests(unittest.TestCase):
                 "xdg-desktop-portal", "xdg-desktop-portal-hyprland",
                 "xdg-desktop-portal-gtk", "xdg-user-dirs",
                 "kf6-kwallet", "kwallet-pam", "polkit-kde-agent",
+                "plasma-integration", "breeze", "breeze-icons", "breeze-gtk-theme",
             },
             "arch": {
                 "xdg-desktop-portal", "xdg-desktop-portal-hyprland",
                 "xdg-desktop-portal-gtk", "xdg-user-dirs",
                 "kwallet", "kwallet-pam", "polkit-kde-agent",
+                "plasma-integration", "breeze", "breeze-icons", "breeze-gtk",
             },
             "fedora": {
                 "xdg-desktop-portal", "xdg-desktop-portal-hyprland",
                 "xdg-desktop-portal-gtk", "xdg-user-dirs",
                 "kf6-kwallet", "pam-kwallet", "polkit-kde",
+                "plasma-integration", "plasma-breeze", "breeze-icon-theme", "breeze-gtk",
             },
             "ubuntu": {
                 "xdg-desktop-portal", "xdg-desktop-portal-hyprland",
                 "xdg-desktop-portal-gtk", "xdg-user-dirs",
                 "polkit-kde-agent-1", "libpam-kwallet5",
+                "plasma-integration", "breeze", "breeze-icon-theme", "breeze-gtk-theme",
             },
             "nixos": {
                 "xdg-desktop-portal", "xdg-desktop-portal-hyprland",
                 "xdg-desktop-portal-gtk", "xdg-user-dirs",
                 "kdePackages.kwallet", "kdePackages.kwallet-pam",
                 "kdePackages.polkit-kde-agent-1",
+                "kdePackages.plasma-integration", "kdePackages.breeze",
+                "kdePackages.breeze-icons", "kdePackages.breeze-gtk",
             },
         }
         for distro, packages in expected.items():
@@ -441,7 +447,7 @@ class InstallerLanguageTests(unittest.TestCase):
             out = self.output("--lang", "en", "--yes", "--source", self.empty.name)
         packages.assert_called_once_with(self.inventory.plan(pkgs.DEFAULT))
         install.assert_called_once()
-        configure.assert_called_once_with(os.environ)
+        configure.assert_called_once_with(os.environ, hardware=True)
         for part in ("1/4", "2/4", "3/4", "4/4", "Configuring Hyprland session",
                      "Sessão configurada",
                      "Log in to the Hyprland session to use Ananta"):
@@ -780,7 +786,7 @@ class InstallerLanguageTests(unittest.TestCase):
                 out = self.output("--lang", language, "--yes", keyboard_flag, "br-abnt2",
                                   services_flag, "--source", self.empty.name, command=command)
                 configure.assert_called_once_with(
-                    os.environ, keyboard="br-abnt2", enable_session_services=False)
+                    os.environ, keyboard="br-abnt2", enable_session_services=False, hardware=True)
                 self.assertIn("doctor", out)
 
     def test_local_repair_with_setup_flags_uses_configure_session(self):

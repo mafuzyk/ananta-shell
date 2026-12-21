@@ -24,7 +24,7 @@ Controls.Popup {
     readonly property color accentInk: Looks.foregroundFor(accentColor)
     readonly property color chipColor: theme.chip || theme.button || Qt.alpha(inkColor, isLight ? 0.08 : 0.14)
     readonly property color rimColor: Qt.alpha(inkColor, isLight ? 0.18 : 0.24)
-    readonly property color errorColor: Looks.fitAccent(isLight ? "#b11d32" : "#ffb4ab", surface, 4.5)
+    readonly property color errorColor: Looks.fitAccent(isLight ? "#b11d32" : "#f28b82", surface, 4.5)
     readonly property string uiFamily: theme.family || "Noto Sans"
     readonly property string symFamily: theme.symbolFamily || "Material Symbols Rounded"
 
@@ -133,6 +133,9 @@ Controls.Popup {
     padding: 20
     modal: true
     focus: true
+    Controls.Overlay.modal: Rectangle {
+        color: Qt.alpha(dlg.isLight ? "#101218" : "#050609", dlg.isLight ? 0.30 : 0.58)
+    }
     closePolicy: recording ? Controls.Popup.CloseOnPressOutside : (Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside)
     property bool freshOpen: true
     onAboutToShow: {
@@ -314,6 +317,8 @@ Controls.Popup {
         property string hint: text
         implicitHeight: 36
         implicitWidth: Math.max(36, abRow.implicitWidth + 22)
+        padding: 0
+        opacity: enabled ? 1 : 0.42
         hoverEnabled: true
         focusPolicy: Qt.StrongFocus
         Accessible.name: hint
@@ -324,33 +329,35 @@ Controls.Popup {
         background: Rectangle {
             radius: Math.min(height / 2, (dlg.theme.corner ?? 8) + 2)
             color: (ab.primary || ab.active) ? dlg.accentColor : dlg.chipColor
-            border.width: ab.visualFocus ? 2 : (ab.primary || ab.active) ? 0 : 1
-            border.color: ab.visualFocus ? dlg.inkColor : dlg.rimColor
+            border.width: ab.visualFocus ? 2 : 0
+            border.color: dlg.inkColor
             Rectangle {
                 anchors.fill: parent
                 radius: parent.radius
                 color: dlg.inkColor
-                opacity: ab.hovered ? 0.08 : 0
+                opacity: ab.enabled && ab.hovered ? 0.08 : 0
             }
         }
-        contentItem: Row {
-            id: abRow
-            anchors.centerIn: parent
-            spacing: 6
-            Sym {
-                visible: !!ab.glyph
-                text: ab.glyph
-                size: 17
-                color: (ab.primary || ab.active) ? dlg.accentInk : dlg.inkColor
-                anchors.verticalCenter: parent.verticalCenter
-            }
-            Txt {
-                visible: !!ab.text
-                text: ab.text
-                size: 13
-                weight: 575
-                color: (ab.primary || ab.active) ? dlg.accentInk : dlg.inkColor
-                anchors.verticalCenter: parent.verticalCenter
+        contentItem: Item {
+            Row {
+                id: abRow
+                anchors.centerIn: parent
+                spacing: 6
+                Sym {
+                    visible: !!ab.glyph
+                    text: ab.glyph
+                    size: 17
+                    color: (ab.primary || ab.active) ? dlg.accentInk : dlg.inkColor
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Txt {
+                    visible: !!ab.text
+                    text: ab.text
+                    size: 13
+                    weight: 575
+                    color: (ab.primary || ab.active) ? dlg.accentInk : dlg.inkColor
+                    anchors.verticalCenter: parent.verticalCenter
+                }
             }
         }
     }
@@ -511,34 +518,43 @@ Controls.Popup {
                         leftPadding: 10
                         rightPadding: 10
                         spacing: 9
-                        Image {
+                        Item {
                             width: 20
                             height: 20
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: !!opt.modelData.iconName && status === Image.Ready
-                            source: opt.modelData.iconName && dlg.host?.iconUrl ? (dlg.host.iconUrl(opt.modelData.iconName) || "") : ""
-                            sourceSize: Qt.size(40, 40)
-                            fillMode: Image.PreserveAspectFit
-                            asynchronous: true
-                        }
-                        Sym {
-                            visible: !opt.modelData.iconName
-                            text: opt.modelData.glyph || "apps"
-                            size: 18
-                            color: opt.selected ? dlg.accentColor : dlg.mutedColor
-                            anchors.verticalCenter: parent.verticalCenter
+                            Image {
+                                id: optImg
+                                anchors.fill: parent
+                                visible: !!opt.modelData.iconName && status === Image.Ready
+                                source: opt.modelData.iconName && dlg.host?.iconUrl ? (dlg.host.iconUrl(opt.modelData.iconName) || "") : ""
+                                sourceSize: Qt.size(40, 40)
+                                fillMode: Image.PreserveAspectFit
+                                asynchronous: true
+                            }
+                            Sym {
+                                anchors.centerIn: parent
+                                visible: !optImg.visible
+                                text: opt.modelData.glyph || "apps"
+                                size: 17
+                                color: opt.selected ? dlg.accentColor : dlg.mutedColor
+                            }
                         }
                         Txt {
-                            width: opt.width - 78
+                            width: Math.max(80, opt.width - 78)
                             text: opt.modelData.label
                             weight: opt.selected ? 630 : 500
                             anchors.verticalCenter: parent.verticalCenter
                         }
-                        Sym {
-                            visible: opt.selected
-                            text: "check_circle"
-                            size: 18
+                        Item {
+                            width: 20
+                            height: 20
                             anchors.verticalCenter: parent.verticalCenter
+                            Sym {
+                                anchors.centerIn: parent
+                                visible: opt.selected
+                                text: "check_circle"
+                                size: 18
+                            }
                         }
                     }
                 }

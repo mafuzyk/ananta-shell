@@ -472,6 +472,9 @@ Item {
                         width:Math.floor((catalog.width-14-grid.spacing)/2); height:34
                         hoverEnabled:true
                         focusPolicy:Qt.StrongFocus
+                        Controls.ToolTip.visible:(option.hovered || option.visualFocus) && modTitle.truncated
+                        Controls.ToolTip.delay:450
+                        Controls.ToolTip.text:modTitle.text
                         Accessible.name:modelData.name+(placed?I18n.t(", na barra"):I18n.t(", oculto"))
                         Accessible.selected:selected
                         onVisualFocusChanged:if (visualFocus) catalog.reveal(option)
@@ -505,6 +508,7 @@ Item {
                             Preview { x:10;visible:option.modelData.id==="menu";ink:option.fg }
                             Symbol { visible:option.modelData.id!=="menu";x:10;width:22;height:parent.height;color:option.fg;text:option.modelData.symbol }
                             Title {
+                                id:modTitle
                                 x:38;width:parent.width-66;height:parent.height;color:option.fg;font.pixelSize:14
                                 text:option.modelData.id==="clipboard"?I18n.t("Histórico"):option.modelData.name
                             }

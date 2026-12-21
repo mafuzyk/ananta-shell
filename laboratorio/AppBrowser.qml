@@ -22,12 +22,14 @@ Item {
     property int hoveredFavorite: -1
     property real wheelAccum: 0
 
-    readonly property bool gridMode: prefs.launcherMode === "grid" && !query
+    property bool searchRequested: false
+    readonly property bool metroSearch: startScreen && (searchRequested || !!query)
+    readonly property bool gridMode: prefs.launcherMode === "grid" && !query && !metroSearch
     readonly property bool motion: prefs.motion !== false
     readonly property bool hints: prefs.showHints !== false
     readonly property string errorText: I18n.t(tools.error)
     readonly property var apps: prefs.apps || []
-    readonly property var favorites: query ? [] : (prefs.menu || [])
+    readonly property var favorites: query || metroSearch ? [] : (prefs.menu || [])
 
     readonly property var matches:!visible?[]:query.trim()?tools.finder.search(query):apps
     readonly property int columns: Math.max(3, Math.min(12,
@@ -37,7 +39,7 @@ Item {
     // Medidas acompanham a tela de 800x600 até 4K.
     readonly property real edge: Math.max(14, Math.min(width, height) * .045)
     readonly property real k: Math.max(.8, Math.min(1.4, Math.min(width / 1570, height / 1000)*prefs.size/100))
-    readonly property real panelW: Math.max(320, Math.min(width - edge * 2, (query ? 630 : gridMode ? 1160 : 690) * k))
+    readonly property real panelW: metroSearch ? Math.min(width,Math.max(400,540*k)) : Math.max(320, Math.min(width - edge * 2, (query ? 630 : gridMode ? 1160 : 690) * k))
     readonly property real pad: Math.max(18, Math.round(27 * k))
     readonly property real innerW: panelW - pad * 2
     readonly property real headH: Math.max(52, Math.round(66 * k))
@@ -64,6 +66,12 @@ Item {
     }
     readonly property bool squareCurve: prefs.panelCurve === "square"
     readonly property bool metro: prefs.lookId === "system:windows81"
+    readonly property bool startScreen: metro && prefs.launcherMode === "grid"
+    function showDashboard(name:string):void {
+        searchRequested=false
+        query=""
+        if (metroPane.item) metroPane.item.tab=name
+    }
     readonly property real curve: squareCurve
         ? Math.max(4, Math.round(6 * Math.max(.85, Math.min(k, 1.6))))
         : Math.max(10, Math.round((prefs.panelCurve === "soft" ? 22 : 30)
@@ -107,7 +115,7 @@ Item {
     readonly property real blockH: !matches.length ? emptyH
         : gridMode ? Math.max(1, rows) * (cellH + gridGap) - gridGap
         : matches.length * rowH
-    readonly property real panelH: Math.max(240, Math.min(height - edge * 2,
+    readonly property real panelH: metroSearch ? height : Math.max(240, Math.min(height - edge * 2,
         (gridMode ? 795 : 670) * Math.max(1, k),
         listY + blockH + gap + (hints ? footH : 0) + pad * .75))
     readonly property real footY: panelH - pad * .75 - (hints ? footH : 0)
@@ -144,6 +152,7 @@ Item {
         return ""
     }
     function reset(): void {
+        searchRequested = startScreen && tools.page === "search"
         query = ""
         selected = apps.length ? 0 : -1
         favorite = favorites.length ? 0 : -1
@@ -154,6 +163,7 @@ Item {
     }
     function openApps(): void {
         reset()
+        if (metroPane.item) { metroPane.item.tab=""; metroPane.item.apps() }
     }
     function openApp(index: int, pointer: bool): void {
         const item = matches[index]
@@ -258,7 +268,8 @@ Item {
         step(backwards ? -1 : 1)
     }
     function dismissOrReset(): void {
-        if (query) {
+        if (query || metroSearch) {
+            searchRequested = false
             query = ""
             selected = matches.length ? 0 : -1
             zone = 1
@@ -278,6 +289,7 @@ Item {
         tools.dismiss()
     }
     function press(e: var): void {
+        if (!metroSearch && metroPane.item?.press(e)) return
         if (e.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) {
             if (e.key === Qt.Key_Comma && !e.isAutoRepeat) tools.action("customize", true)
             return
@@ -743,10 +755,13 @@ Item {
 
     Item {
         id: holder
-        anchors.centerIn: parent
+        visible: !browser.startScreen || browser.metroSearch
+        z: 2
+        x: browser.metroSearch ? parent.width-width : (parent.width-width)/2
+        y: (parent.height-height)/2
         width: browser.panelW
         height: browser.panelH
-        readonly property bool anchored: browser.tools.pointerOpen && browser.tools.triggerAnchor.valid
+        readonly property bool anchored: !browser.metroSearch && browser.tools.pointerOpen && browser.tools.triggerAnchor.valid
         readonly property var triggerShift: browser.tools.triggerOffsetFor(x, y, width, height, 14)
         transformOrigin: anchored ? browser.tools.originFor(x, y, width, height, Item.Center) : Item.Center
         scale: 1 - (browser.tools.pointerOpen ? 0.032 : 0.022) * browser.tools.retreat
@@ -759,7 +774,7 @@ Item {
         Rectangle {
             id: panel
             anchors.fill: parent
-            radius: browser.curve
+            radius: browser.metroSearch ? 0 : browser.curve
             color: browser.panelColor
             border.width: 1
             border.color: Qt.alpha(browser.accentOnPaper, browser.metro ? .46 : browser.prefs.panelTone === "glass" ? .42 : .30)
@@ -1024,7 +1039,7 @@ Item {
                     clip: true
                     spacing: browser.favGap
                     Repeater {
-                        model: browser.visible && browser.gridMode ? browser.favorites : []
+                        model: browser.visible && browser.gridMode && !browser.startScreen ? browser.favorites : []
                         delegate: FavoriteTile {}
                     }
                 }
@@ -1096,7 +1111,7 @@ Item {
                 columns: browser.gridMode ? browser.columns : 1
                 gap: browser.gridMode ? browser.gridGap : 0
                 rowHeight: browser.gridMode ? browser.cellH : browser.rowH
-                model: browser.matches
+                model: holder.visible ? browser.matches : []
                 currentIndex: browser.selected
                 delegate: browser.gridMode ? gridTile : listRow
                 Component { id: gridTile; AppTile {} }
@@ -1175,8 +1190,22 @@ Item {
         }
     }
 
+    Loader {
+        id: metroPane
+        anchors.fill:parent
+        active:browser.startScreen
+        sourceComponent:MetroStart { browser:metroPane.browserRoot }
+        readonly property var browserRoot: browser
+    }
+    MouseArea {
+        visible:browser.metroSearch; anchors.fill:parent
+        acceptedButtons:Qt.LeftButton | Qt.RightButton
+        onClicked:browser.dismissOrReset()
+        Rectangle { anchors.fill:parent; color:"#55000000" }
+    }
     // A roda rola a grade/lista; nos favoritos gira a faixa sem perder o foco.
     WheelHandler {
+        enabled: holder.visible
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onWheel: event => {
             if (resultsGrid && resultsGrid.contains(resultsGrid.mapFromItem(browser, event.x, event.y))) {

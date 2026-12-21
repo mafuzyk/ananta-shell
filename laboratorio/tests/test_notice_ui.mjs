@@ -10,6 +10,7 @@ const button = read("NoticeButton.qml")
 const card = read("NoticeCard.qml")
 const panel = read("NoticePanel.qml")
 const banner = read("NoticeBanner.qml")
+const noticeSettings = read("NoticeSettings.qml")
 
 const looks = {}
 runInNewContext(read("Looks.js"), looks)
@@ -268,4 +269,52 @@ test("NoticeCard and NoticeButton use crisp, interruptible motion", () => {
         assert.doesNotMatch(source, /\bproperty color on[A-Z]/, label)
         assert.doesNotMatch(source, /Easing\.OutCubic/, label)
     }
+})
+
+test("NoticeSettings uses a bounded Flickable, compact heights, full-width auto row, and alerts- ids", () => {
+    assert.match(noticeSettings, /Flickable\s*\{\s*id:\s*rightFlick[\s\S]*?anchors\.fill:\s*parent[\s\S]*?anchors\.margins:\s*16[\s\S]*?clip:\s*true[\s\S]*?boundsBehavior:\s*Flickable\.StopAtBounds[\s\S]*?contentWidth:\s*width[\s\S]*?contentHeight:\s*rightCol\.implicitHeight/)
+    assert.match(noticeSettings, /Controls\.ScrollBar\.vertical:\s*Controls\.ScrollBar\s*\{\s*policy:\s*Controls\.ScrollBar\.AsNeeded\s*\}/)
+    assert.match(noticeSettings, /Column\s*\{\s*id:\s*rightCol[\s\S]*?bottomPadding:\s*8/)
+    assert.match(noticeSettings, /component Toggle:[\s\S]*?height:\s*60/)
+    assert.match(noticeSettings, /component Choices:[\s\S]*?spacing:\s*8/)
+    assert.match(noticeSettings, /Grid\s*\{\s*columns:\s*3\s*spacing:\s*6/)
+    assert.match(noticeSettings, /width:\s*Math\.floor\(\(group\.width-12\)\/3\);\s*height:\s*36/)
+    assert.match(noticeSettings, /Item \{ width: 1; height: 12 \}/)
+    assert.match(noticeSettings, /Item \{ width: 1; height: 14 \}/)
+
+    const orderMatch = noticeSettings.match(/readonly property var order:\s*(\[[^\]]+\])/)
+    assert.ok(orderMatch)
+    assert.deepEqual(JSON.parse(orderMatch[1]),
+        ["topLeft", "topCenter", "topRight", "bottomLeft", "bottomCenter", "bottomRight"])
+
+    const gridStart = noticeSettings.indexOf("Grid {")
+    const gridEnd = noticeSettings.indexOf("\n        }\n        Action {", gridStart)
+    const autoStart = noticeSettings.indexOf('objectName: "alerts-" + group.field + "-auto"')
+    assert.ok(gridStart >= 0 && gridEnd > gridStart && autoStart > gridEnd,
+        "full-width auto Action must appear after the 3x2 directional Grid")
+    const autoBlockStart = noticeSettings.lastIndexOf("Action {", autoStart)
+    const autoBlockEnd = noticeSettings.indexOf("\n        }", autoStart)
+    assert.ok(autoBlockStart >= 0 && autoBlockEnd > autoBlockStart)
+    const autoBlock = noticeSettings.slice(autoBlockStart, autoBlockEnd + 10)
+    assert.match(autoBlock, /visible:\s*group\.byPlace && !!group\.autoItem/)
+    assert.match(autoBlock, /width:\s*group\.width;\s*height:\s*36/)
+    assert.match(autoBlock, /glyph:\s*"auto_awesome"/)
+    assert.match(autoBlock, /primary:\s*chosen/)
+    assert.match(autoBlock, /Accessible\.selected:\s*chosen/)
+    assert.match(autoBlock, /text:\s*I18n\.t\("Automática"\)/)
+    assert.match(autoBlock, /onClicked:\s*sheet\.prefs\.setOption\(group\.field, "auto"\)/)
+
+    for (const id of [
+        'objectName: "alerts-" + group.field + "-" + value',
+        'objectName: "alerts-" + group.field + "-auto"',
+        'objectName: "alerts-test"',
+        'objectName: "alerts-open"',
+        'objectName: "alerts-dnd"',
+        'objectName: "alerts-banners"'
+    ]) {
+        assert.ok(noticeSettings.includes(id), `missing ${id}`)
+    }
+    assert.doesNotMatch(noticeSettings, /#ffb4a[ab]|#ffc9c2/i, "NoticeSettings.qml")
+    assert.doesNotMatch(noticeSettings, /\bproperty color on[A-Z]/, "NoticeSettings.qml")
+    assert.doesNotMatch(noticeSettings, /\bColorAnimation\b/, "NoticeSettings.qml")
 })

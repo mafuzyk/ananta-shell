@@ -30,6 +30,24 @@ def synthetic_binaries(*names):
 
 
 class HandoffTests(unittest.TestCase):
+    def test_flatpak_dirs(self):
+        with tempfile.TemporaryDirectory() as home:
+            user = Path(home)/'.local/share/flatpak/exports/share'
+            system = Path(home)/'system'
+            env = {'HOME':home}
+            daily.ensure_flatpak_data_dirs(env, system_root=str(system))
+            self.assertNotIn('XDG_DATA_DIRS', env)
+            user.mkdir(parents=True)
+            system.mkdir()
+            for flag in ('ANANTA_GUEST','MAFU_NESTED'):
+                self.assertNotIn('XDG_DATA_DIRS', daily.ensure_flatpak_data_dirs({**env,flag:'1'}, system_root=str(system)))
+            for _ in range(2):
+                daily.ensure_flatpak_data_dirs(env, system_root=str(system))
+                self.assertEqual(env['XDG_DATA_DIRS'],f'/usr/local/share:/usr/share:{user}:{system}')
+            env['XDG_DATA_DIRS']=f'/custom:{system}/'
+            daily.ensure_flatpak_data_dirs(env, system_root=str(system))
+            self.assertEqual(env['XDG_DATA_DIRS'], f'/custom:{system}/:{user}')
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

@@ -9,6 +9,9 @@ import "Motion.js" as Motion
 // A visão do dia abre em uma camada independente, sem passar pelos ajustes.
 Item {
     id: dash
+    property bool embedded:false
+    signal backRequested()
+    function leave():void { if (embedded) backRequested(); else tools.dismiss() }
     required property var tools
     readonly property var theme: tools.theme
     readonly property var host: tools.host
@@ -53,10 +56,10 @@ Item {
         Qt.tint(rawCard,Qt.alpha(theme.base,dark?.16:.055)) : rawCard
     readonly property color deep: Qt.tint(surface,Qt.alpha(ink,dark?.042:.032))
     readonly property color border: Qt.alpha(ink,kde?.22:mac?.14:win?.11:ubuntu?.17:.095)
-    readonly property int cardRadius: kde?5:win?9:mac?13:ubuntu?14:Math.min(27,theme.curve)
-    readonly property int boardRadius: kde?7:win?13:mac?17:ubuntu?18:theme.curve
-    readonly property int buttonRadius: kde?4:win?6:mac?7:ubuntu?9:22
-    readonly property bool attached: prefs.panelPlace==="edge"
+    readonly property int cardRadius: embedded?0:kde?5:win?9:mac?13:ubuntu?14:Math.min(27,theme.curve)
+    readonly property int boardRadius: embedded?0:kde?7:win?13:mac?17:ubuntu?18:theme.curve
+    readonly property int buttonRadius: embedded?0:kde?4:win?6:mac?7:ubuntu?9:22
+    readonly property bool attached: !embedded && prefs.panelPlace==="edge"
     readonly property bool side: attached && prefs.vertical
     readonly property bool columnMode: side && tab==="home"
     readonly property bool bottomEdge: prefs.panelPlace==="bottom" || (attached && prefs.barEdge==="bottom")
@@ -81,7 +84,8 @@ Item {
     property bool changingCity: false
     property real progress: 0
     readonly property bool hasFocus: taskInput.activeFocus || locationInput.activeFocus
-    readonly property real factor: compact || columnMode ? Math.min(1,availableWidth/boardWidth) :
+    readonly property real factor: embedded ? Math.min(availableWidth/boardWidth,availableHeight/normalHeight) :
+        compact || columnMode ? Math.min(1,availableWidth/boardWidth) :
         Math.min(1,availableWidth/boardWidth,availableHeight/normalHeight)
     readonly property var currentScroll: tab==="home"?homeFlick:tab==="agenda"?agendaPage:
         tab==="music"?musicPage:tab==="system"?systemPage:weatherPage
@@ -163,7 +167,7 @@ Item {
             if (changingCity) { changingCity=false; tools.focusOverlay() }
             else if (editing) editing=false
             else if (hasFocus) tools.focusOverlay()
-            else tools.dismiss()
+            else leave()
         } else if ([Qt.Key_Tab,Qt.Key_Backtab].includes(e.key)) {
             if (e.modifiers & Qt.ControlModifier) jump(e.key === Qt.Key_Backtab || (e.modifiers & Qt.ShiftModifier) ? -1 : 1)
             else e.accepted = false
@@ -460,8 +464,8 @@ Item {
 
     Rectangle {
         anchors.fill:parent
-        color:"#2b070713"
-        MouseArea { anchors.fill:parent; onClicked:dash.tools.dismiss() }
+        color:dash.embedded?"transparent":"#2b070713"
+        MouseArea { anchors.fill:parent; onClicked:dash.leave() }
     }
     Rectangle {
         id: board
@@ -471,13 +475,13 @@ Item {
         x:dash.leftPad + Math.max(0,dash.availableWidth-width*scale) *
             (dash.side ? (dash.prefs.barEdge==="left" ? 0 : 1) : .5)
         y:dash.topPad + Math.max(0,dash.availableHeight-height*scale) *
-            (dash.columnMode ? 0 : dash.side || dash.prefs.panelPlace==="center" ? .5 : dash.bottomEdge ? 1 : 0)
+            (dash.embedded ? .35 : dash.columnMode ? 0 : dash.side || dash.prefs.panelPlace==="center" ? .5 : dash.bottomEdge ? 1 : 0)
         readonly property bool anchored: dash.tools.pointerOpen && dash.tools.triggerAnchor.valid
         readonly property var triggerShift: dash.tools.triggerOffsetFor(x, y, width * scale, height * scale, 14)
         transformOrigin: board.anchored ? dash.tools.originFor(x, y, width * scale, height * scale, Item.TopLeft) : Item.TopLeft
         scale:dash.factor
-        color:dash.boardFill
-        border.width:1; border.color:dash.border
+        color:dash.embedded?"transparent":dash.boardFill
+        border.width:dash.embedded?0:1; border.color:dash.border
         radius:dash.boardRadius
         topLeftRadius:dash.attached && dash.prefs.barEdge==="left"?5:radius
         bottomLeftRadius:topLeftRadius
@@ -528,7 +532,7 @@ Item {
                 dash.material && !dash.compact && !dash.columnMode?12:dash.kde?61:70
             width:dash.rail?142:dash.kde && !dash.columnMode?parent.width-34:nav.width+(dash.ubuntu?18:14)
             height:dash.rail?Math.max(1,board.height-railTop-17):(dash.material || dash.bottomNav)?54:43
-            radius:dash.material?27:dash.kde?4:dash.mac?10:dash.ubuntu?19:9
+            radius:dash.embedded?0:dash.material?27:dash.kde?4:dash.mac?10:dash.ubuntu?19:9
             color:dash.kde || (dash.win && !dash.rail)?"transparent":dash.mac?dash.chip:
                 dash.bottomNav?dash.deep:dash.surface
             border.width:dash.mac || dash.rail || dash.bottomNav?1:0
@@ -577,7 +581,7 @@ Item {
                 onClicked:dash.editing=!dash.editing
             }
             Btn { symbol:"settings";title:I18n.t("Abrir configurações");onClicked:dash.tools.action("settings",true) }
-            Btn { symbol:"close";title:I18n.t("Fechar");onClicked:dash.tools.dismiss() }
+            Btn { symbol:dash.embedded?"arrow_back":"close";title:dash.embedded?I18n.t("Voltar"):I18n.t("Fechar");onClicked:dash.leave() }
         }
 
         Item {

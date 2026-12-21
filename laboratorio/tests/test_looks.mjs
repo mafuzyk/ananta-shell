@@ -144,6 +144,13 @@ test("Cinco estilos de sistema com grupos, fundos, controles e lançadores próp
     assert.equal(profile.name,"Windows 8.1 Revamped")
     assert.equal(profile.data.panelCurve,"square")
     assert.equal(profile.data.barRadius,0)
+    assert.deepEqual(local(profile.data.groups[0]),['menu','dock'])
+    for(const skin of ['apple','yaru','fluent','breeze']) {
+        for(const dark of [false,true]) assert.equal(looks.barSkinColors(skin,false,dark).dark,dark)
+        const light=looks.palette(skin,'light'), dark=looks.palette(skin,'dark')
+        assert.ok(looks.luminance(light.surface)>.6 && looks.luminance(dark.surface)<.2)
+        assert.ok(looks.contrastRatio(light.surface,light.on_surface)>=7)
+    }
     assert.equal(profile.backdrop.wallpaper,paths.windows81)
     assert.equal(profile.asset,"windows81")
     assert.equal(profile.backdrop.colors.primary,looks.themeTokens("metro",true).accent)

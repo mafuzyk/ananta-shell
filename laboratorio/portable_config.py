@@ -63,17 +63,22 @@ NIRI_MOTION_START = "// >>> ananta-niri:motion >>>"
 NIRI_MOTION_END = "// <<< ananta-niri:motion <<<"
 NIRI_KEYBOARD_START = "// >>> ananta-niri:keyboard >>>"
 NIRI_KEYBOARD_END = "// <<< ananta-niri:keyboard <<<"
+NIRI_ENV_START = "// >>> ananta-niri:env >>>"
+NIRI_ENV_END = "// <<< ananta-niri:env <<<"
 NIRI_BLOCKS = (
     (NIRI_START, NIRI_END),
     (NIRI_KEYS_START, NIRI_KEYS_END),
     (NIRI_SECTION_START, NIRI_SECTION_END),
     (NIRI_MOTION_START, NIRI_MOTION_END),
     (NIRI_KEYBOARD_START, NIRI_KEYBOARD_END),
+    (NIRI_ENV_START, NIRI_ENV_END),
 )
 
 MANGO_START = "# >>> ananta-mangowc >>>"
 MANGO_END = "# <<< ananta-mangowc <<<"
-MANGO_BLOCKS = ((MANGO_START, MANGO_END),)
+MANGO_ENV_START = "# >>> ananta-mangowc:env >>>"
+MANGO_ENV_END = "# <<< ananta-mangowc:env <<<"
+MANGO_BLOCKS = ((MANGO_START, MANGO_END), (MANGO_ENV_START, MANGO_ENV_END))
 
 LABWC_START = "<!-- >>> ananta-labwc >>> -->"
 LABWC_END = "<!-- <<< ananta-labwc <<< -->"
@@ -81,9 +86,36 @@ LABWC_AUTOSTART_START = "# >>> ananta-labwc >>>"
 LABWC_AUTOSTART_END = "# <<< ananta-labwc <<<"
 LABWC_KEYBOARD_START = "# >>> ananta-labwc:keyboard >>>"
 LABWC_KEYBOARD_END = "# <<< ananta-labwc:keyboard <<<"
+LABWC_THEME_START = "# >>> ananta-labwc:theme >>>"
+LABWC_THEME_END = "# <<< ananta-labwc:theme <<<"
 LABWC_BLOCKS = ((LABWC_START, LABWC_END),)
 LABWC_AUTOSTART_BLOCKS = ((LABWC_AUTOSTART_START, LABWC_AUTOSTART_END),)
 LABWC_KEYBOARD_BLOCKS = ((LABWC_KEYBOARD_START, LABWC_KEYBOARD_END),)
+LABWC_THEME_BLOCKS = ((LABWC_THEME_START, LABWC_THEME_END),)
+
+_THEME_ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_THEME_ENV_VALUE_RE = re.compile(r"^[A-Za-z0-9_;:-]+$")
+
+
+def _detect_theme_env() -> dict[str, str]:
+    try:
+        import sys
+        here = str(Path(__file__).resolve().parent)
+        if here not in sys.path:
+            sys.path.insert(0, here)
+        import kde_theme_sync
+        detected = kde_theme_sync.detect_theme_env()
+    except Exception:
+        return {}
+    if not isinstance(detected, dict):
+        return {}
+    clean: dict[str, str] = {}
+    for key, value in detected.items():
+        if (isinstance(key, str) and isinstance(value, str)
+                and _THEME_ENV_KEY_RE.fullmatch(key)
+                and _THEME_ENV_VALUE_RE.fullmatch(value)):
+            clean[key] = value
+    return clean
 
 NIRI_BASE = """// Base do Niri criada pela Ananta (terminal e sair).
 // Configuração e atalhos do usuário são preservados.
@@ -890,6 +922,41 @@ def _niri_insert_keyboard(text: str, preset: tuple[str, str, str] | None) -> str
     return _insert_lines_before_close(text, tokens[xclose].start, lines, "    ")
 
 
+def _niri_existing_env_keys(text: str, tokens: list[_Tok]) -> set[str]:
+    keys: set[str] = set()
+    for _start, open_index, close_index in _niri_find_nodes(
+            tokens, 0, len(tokens), "environment"):
+        body = text[tokens[open_index].end:tokens[close_index].start]
+        for part in re.split(r"[;\n]", body):
+            match = re.match(r'\s*([A-Za-z_][A-Za-z0-9_]*)\s+"', part)
+            if match:
+                keys.add(match.group(1))
+    return keys
+
+
+def _niri_insert_env(text: str, theme_env: dict[str, str]) -> str:
+    if not theme_env:
+        return text
+    tokens = _kdl_tokens(text)
+    nodes = _niri_find_nodes(tokens, 0, len(tokens), "environment")
+    if len(nodes) > 1:
+        raise ConfigError("Mais de uma seção environment no Niri; configuração ambígua.")
+    existing = _niri_existing_env_keys(text, tokens)
+    missing = [(key, value) for key, value in theme_env.items() if key not in existing]
+    if not missing:
+        return text
+    if nodes:
+        _start, _open_index, close_index = nodes[0]
+        lines = [NIRI_ENV_START]
+        lines.extend(f'{key} "{value}"' for key, value in missing)
+        lines.append(NIRI_ENV_END)
+        return _insert_lines_before_close(text, tokens[close_index].start, lines, "    ")
+    lines = [NIRI_ENV_START, "environment {"]
+    lines.extend(f'    {key} "{value}"' for key, value in missing)
+    lines.extend(["}", NIRI_ENV_END])
+    return _append_managed(text, lines)
+
+
 def _norm_mods(parts, aliases):
     mods = set()
     for part in parts:
@@ -1073,6 +1140,7 @@ def _keep_editor_values(backend, path, old, generated, *, reset_keyboard=False):
 
 def _configure_niri(config_root: Path, home: Path, enable: bool, dry_run: bool,
                     keyboard: tuple[str, str, str] | None) -> list[Path]:
+    theme_env = _detect_theme_env() if enable else {}
     path = config_root / "niri" / "config.kdl"
     old_raw, old_text, old_mode = _read_regular(path)
     if not enable:
@@ -1101,6 +1169,7 @@ def _configure_niri(config_root: Path, home: Path, enable: bool, dry_run: bool,
     launcher = _launcher(home, "niri")
     new_text = _niri_insert_motion(base)
     new_text = _niri_insert_keyboard(new_text, keyboard)
+    new_text = _niri_insert_env(new_text, theme_env)
     if keyboard and NIRI_KEYBOARD_START in new_text:
         preset = next(key for key, value in KEYBOARD_PRESETS.items() if value == keyboard)
         new_text = new_text.replace(NIRI_KEYBOARD_START, NIRI_KEYBOARD_START + f'\n// ananta-keyboard: {preset}', 1)
@@ -1446,8 +1515,53 @@ def _mango_toml_ensure_base(text: str) -> str:
     return text + prefix + "\n[bind.default]\n" + "\n".join(lines) + "\n"
 
 
+def _mango_conf_env_keys(text: str) -> set[str]:
+    keys: set[str] = set()
+    for raw_line in text.splitlines():
+        line = _strip_mango_comment(raw_line)
+        match = re.match(r"^\s*env\s*=\s*([A-Za-z_][A-Za-z0-9_]*)\s*,", line)
+        if match:
+            keys.add(match.group(1))
+    return keys
+
+
+def _mango_toml_env_keys(text: str) -> set[str]:
+    return {key for section, key, _value in _mango_toml_entries(text)
+            if section == "env"}
+
+
+def _mango_toml_env_header_index(lines: list[str]) -> int | None:
+    for index, line in enumerate(lines):
+        clean = _strip_mango_comment(line).strip()
+        match = re.fullmatch(r"\[([^\[\]]+)\]", clean)
+        if match and match.group(1).strip().lower() == "env":
+            return index
+    return None
+
+
+def _mango_toml_insert_env(text: str, items: list[tuple[str, str]]) -> str:
+    lines = text.splitlines(keepends=True)
+    header = _mango_toml_env_header_index(lines)
+    if header is None:
+        return text
+    end = len(lines)
+    for index in range(header + 1, len(lines)):
+        clean = _strip_mango_comment(lines[index]).strip()
+        if re.fullmatch(r"\[\[?[^\[\]]+\]\]?", clean):
+            end = index
+            break
+    block = [MANGO_ENV_START + "\n"]
+    block.extend(f"{key} = {_toml_literal(value)}\n" for key, value in items)
+    block.append(MANGO_ENV_END + "\n")
+    prefix = lines[:end]
+    if prefix and not prefix[-1].endswith("\n"):
+        prefix[-1] += "\n"
+    return "".join(prefix + block + lines[end:])
+
+
 def _configure_mangowc(config_root: Path, home: Path, enable: bool, dry_run: bool,
                         keyboard: tuple[str, str, str] | None) -> list[Path]:
+    theme_env = _detect_theme_env() if enable else {}
     reset_keyboard = keyboard is not None
     conf_path = config_root / "mango" / "config.conf"
     toml_path = config_root / "mango" / "config.toml"
@@ -1490,6 +1604,17 @@ def _configure_mangowc(config_root: Path, home: Path, enable: bool, dry_run: boo
         candidate = system if system and system.strip() else fallback
         base = _mango_toml_ensure_base(candidate) if is_toml else _mango_ensure_base(candidate)
     launcher = _launcher(home, "mangowc")
+    theme_items: list[tuple[str, str]] = []
+    if theme_env:
+        existing_env = (_mango_toml_env_keys(base) if is_toml
+                        else _mango_conf_env_keys(base))
+        theme_items = [(key, value) for key, value in theme_env.items()
+                       if key not in existing_env]
+    toml_env_in_place = False
+    if is_toml and theme_items:
+        if _mango_toml_env_header_index(base.splitlines(keepends=True)) is not None:
+            base = _mango_toml_insert_env(base, theme_items)
+            toml_env_in_place = True
     if is_toml:
         entries = _mango_toml_entries(base)
         reserved = _mango_toml_reserved(entries)
@@ -1535,10 +1660,16 @@ def _configure_mangowc(config_root: Path, home: Path, enable: bool, dry_run: boo
             lines.append("[global]")
             lines.extend(global_lines)
             lines.append("")
+        if theme_items and not toml_env_in_place:
+            lines.append("[env]")
+            lines.extend(f"{key} = {_toml_literal(value)}" for key, value in theme_items)
+            lines.append("")
         lines.append("[bind.default]")
         lines.extend(bind_lines)
     else:
         lines.extend(global_lines)
+        if theme_items:
+            lines.extend(f"env={key},{value}" for key, value in theme_items)
         lines.append("key_mode=default")
         lines.extend(bind_lines)
     lines.append(MANGO_END)
@@ -1725,6 +1856,29 @@ def _labwc_has_startup(text: str, launcher: Path) -> bool:
     return False
 
 
+def _managed_block_payload_lines(text: str, start: str, end: str) -> list[str]:
+    lines = text.splitlines()
+    payload: list[str] = []
+    inside = False
+    for line in lines:
+        marker = line.strip()
+        if marker == start:
+            if inside:
+                raise ConfigError("Bloco gerenciado aninhado ou incompleto.")
+            inside = True
+            payload = []
+            continue
+        if marker == end:
+            if not inside:
+                raise ConfigError("Marcador final sem início correspondente.")
+            return payload
+        if inside:
+            payload.append(line)
+    if inside:
+        raise ConfigError("Bloco gerenciado sem marcador final.")
+    return []
+
+
 def _labwc_env_keys(text: str) -> set[str]:
     keys = set()
     for line in text.splitlines():
@@ -1740,13 +1894,14 @@ def _labwc_env_keys(text: str) -> set[str]:
 def _configure_labwc(env: Mapping[str, str], config_root: Path, home: Path,
                      launcher: Path, enable: bool, dry_run: bool,
                      keyboard: tuple[str, str, str] | None) -> list[Path]:
+    theme_env = _detect_theme_env() if enable else {}
     rc_path = config_root / "labwc" / "rc.xml"
     auto_path = config_root / "labwc" / "autostart"
     env_path = config_root / "labwc" / "environment"
     rc_raw, rc_text, rc_mode = _read_regular(rc_path)
     auto_raw, auto_text, auto_mode = _read_regular(auto_path)
     env_raw = env_text = env_mode = None
-    if not enable or keyboard is not None:
+    if not enable or keyboard is not None or theme_env:
         env_raw, env_text, env_mode = _read_regular(env_path)
     changed_paths: list[Path] = []
 
@@ -1770,7 +1925,8 @@ def _configure_labwc(env: Mapping[str, str], config_root: Path, home: Path,
                 if changed:
                     changed_paths.append(auto_path)
         if env_text is not None:
-            stripped, found = _remove_blocks(env_text, LABWC_KEYBOARD_BLOCKS)
+            stripped, found = _remove_blocks(
+                env_text, LABWC_KEYBOARD_BLOCKS + LABWC_THEME_BLOCKS)
             if found:
                 new_env = _disable_result(env_path, stripped)
                 changed = _commit_text(env_path, env_raw, env_text, env_mode, new_env,
@@ -1824,24 +1980,45 @@ def _configure_labwc(env: Mapping[str, str], config_root: Path, home: Path,
                                 0o755, dry_run=dry_run, backup=True)
     if auto_changed:
         changed_paths.append(auto_path)
-    if keyboard is not None:
+    if keyboard is not None or theme_env:
+        preserved_keyboard_lines: list[str] = []
+        if keyboard is None and env_text is not None:
+            preserved_keyboard_lines = _managed_block_payload_lines(
+                env_text, LABWC_KEYBOARD_START, LABWC_KEYBOARD_END)
         stripped_env = ""
         if env_text is not None and env_text.strip():
-            stripped_env, _found = _remove_blocks(env_text, LABWC_KEYBOARD_BLOCKS)
+            stripped_env, _found = _remove_blocks(
+                env_text, LABWC_KEYBOARD_BLOCKS + LABWC_THEME_BLOCKS)
         env_base = stripped_env
         existing_env_keys = _labwc_env_keys(env_base)
-        layout, model, variant = keyboard
-        env_lines = []
-        if "XKB_DEFAULT_LAYOUT" not in existing_env_keys:
-            env_lines.append(f"XKB_DEFAULT_LAYOUT={layout}")
-            if variant and "XKB_DEFAULT_VARIANT" not in existing_env_keys:
-                env_lines.append(f"XKB_DEFAULT_VARIANT={variant}")
-            if model and "XKB_DEFAULT_MODEL" not in existing_env_keys:
-                env_lines.append(f"XKB_DEFAULT_MODEL={model}")
-        if env_lines:
-            new_env_text = _append_managed(
-                env_base, [LABWC_KEYBOARD_START] + env_lines + [LABWC_KEYBOARD_END])
+        keyboard_env_lines: list[str] = []
+        if keyboard is not None:
+            layout, model, variant = keyboard
+            if "XKB_DEFAULT_LAYOUT" not in existing_env_keys:
+                keyboard_env_lines.append(f"XKB_DEFAULT_LAYOUT={layout}")
+                if variant and "XKB_DEFAULT_VARIANT" not in existing_env_keys:
+                    keyboard_env_lines.append(f"XKB_DEFAULT_VARIANT={variant}")
+                if model and "XKB_DEFAULT_MODEL" not in existing_env_keys:
+                    keyboard_env_lines.append(f"XKB_DEFAULT_MODEL={model}")
         else:
+            keyboard_env_lines = preserved_keyboard_lines
+        keyboard_keys = {line.split("=", 1)[0] for line in keyboard_env_lines
+                         if "=" in line}
+        skip_theme_keys = existing_env_keys | keyboard_keys
+        theme_env_lines = [
+            f"{key}={value}" for key, value in theme_env.items()
+            if key not in skip_theme_keys
+        ]
+        new_env_text = env_base
+        if keyboard_env_lines:
+            new_env_text = _append_managed(
+                new_env_text,
+                [LABWC_KEYBOARD_START] + keyboard_env_lines + [LABWC_KEYBOARD_END])
+        if theme_env_lines:
+            new_env_text = _append_managed(
+                new_env_text,
+                [LABWC_THEME_START] + theme_env_lines + [LABWC_THEME_END])
+        if not keyboard_env_lines and not theme_env_lines:
             new_env_text = env_base if env_base.strip() else None
         env_changed = _commit_text(env_path, env_raw, env_text, env_mode, new_env_text,
                                    0o644, dry_run=dry_run, backup=True)

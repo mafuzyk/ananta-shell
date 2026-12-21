@@ -15,7 +15,7 @@ Rectangle {
     readonly property string groupId: editor.group?.id || ""
     readonly property var prefs: editor.theme?.preferences || skin.prefs || null
     readonly property var host: editor.theme?.model || skin.host || null
-    readonly property color surfaceBase: skin.cardColor || skin.surface || Looks.popupSurface(skin)
+    readonly property color surfaceBase: skin.sidebarColor || skin.surface || skin.editorCard || Looks.popupSurface(skin)
     readonly property bool isLight: Looks.luminance(surfaceBase) >= 0.5
     readonly property color inkColor: Looks.fitAccent(skin.ink || "#f4f6fb", surfaceBase, 4.5)
     readonly property color mutedColor: Looks.fitAccent(skin.muted || skin.faint || Qt.alpha(inkColor, 0.72), surfaceBase, 4.5)
@@ -94,6 +94,8 @@ Rectangle {
         property string hint: text
         implicitHeight: 34
         implicitWidth: Math.max(34, cbRow.implicitWidth + 20)
+        padding: 0
+        opacity: enabled ? 1 : 0.42
         hoverEnabled: true
         focusPolicy: Qt.StrongFocus
         Accessible.name: hint
@@ -104,33 +106,35 @@ Rectangle {
         background: Rectangle {
             radius: Math.min(height / 2, card.compact ? (card.skin.corner ?? 6) + 2 : 17)
             color: cb.primary ? card.accentColor : card.chipColor
-            border.width: cb.visualFocus ? 2 : cb.primary ? 0 : 1
-            border.color: cb.visualFocus ? card.inkColor : card.borderLine
+            border.width: cb.visualFocus ? 2 : 0
+            border.color: card.inkColor
             Rectangle {
                 anchors.fill: parent
                 radius: parent.radius
                 color: card.inkColor
-                opacity: cb.hovered ? 0.08 : 0
+                opacity: cb.enabled && cb.hovered ? 0.08 : 0
             }
         }
-        contentItem: Row {
-            id: cbRow
-            anchors.centerIn: parent
-            spacing: 6
-            Sym {
-                visible: !!cb.glyph
-                text: cb.glyph
-                size: 17
-                color: cb.primary ? card.accentInk : card.inkColor
-                anchors.verticalCenter: parent.verticalCenter
-            }
-            Txt {
-                visible: !!cb.text
-                text: cb.text
-                size: 13
-                weight: 580
-                color: cb.primary ? card.accentInk : card.inkColor
-                anchors.verticalCenter: parent.verticalCenter
+        contentItem: Item {
+            Row {
+                id: cbRow
+                anchors.centerIn: parent
+                spacing: 6
+                Sym {
+                    visible: !!cb.glyph
+                    text: cb.glyph
+                    size: 17
+                    color: cb.primary ? card.accentInk : card.inkColor
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Txt {
+                    visible: !!cb.text
+                    text: cb.text
+                    size: 13
+                    weight: 580
+                    color: cb.primary ? card.accentInk : card.inkColor
+                    anchors.verticalCenter: parent.verticalCenter
+                }
             }
         }
     }
@@ -285,6 +289,16 @@ Rectangle {
                             }
                         }
                     }
+                    Rectangle {
+                        visible: parent.visualFocus
+                        anchors.fill: parent
+                        anchors.margins: -3
+                        radius: card.skin.metro ? 5 : 12
+                        color: "transparent"
+                        border.width: 2
+                        border.color: Looks.fitAccent(card.accentColor, card.stageBg, 3.0)
+                        z: 5
+                    }
                 }
                 Txt {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -333,10 +347,20 @@ Rectangle {
                         color: card.inkColor
                     }
                 }
+                Rectangle {
+                    visible: parent.visualFocus
+                    anchors.fill: parent
+                    anchors.margins: -3
+                    radius: width / 2
+                    color: "transparent"
+                    border.width: 2
+                    border.color: Looks.fitAccent(card.accentColor, card.stageBg, 3.0)
+                    z: 5
+                }
             }
         }
 
-        // SHORTCUTS summary & create trigger
+        // SHORTCUTS summary
         Item {
             visible: card.isShortcuts
             anchors.fill: parent
@@ -361,15 +385,6 @@ Rectangle {
                     color: card.mutedColor
                     font.features: ({ "tnum": 1 })
                 }
-                ChipBtn {
-                    visible: !card.compact && card.editor.hyprland
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    primary: true
-                    glyph: "add"
-                    text: I18n.t("Novo atalho")
-                    enabled: card.editor.ready
-                    onClicked: card.editor.openCustomShortcutDialog(null)
-                }
             }
         }
 
@@ -379,6 +394,7 @@ Rectangle {
             anchors.fill: parent
             Column {
                 anchors.centerIn: parent
+                width: parent.width
                 spacing: card.compact ? 4 : 10
                 Sym {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -391,6 +407,17 @@ Rectangle {
                     size: card.compact ? 12 : 14
                     weight: 600
                     font.features: ({ "tnum": 1 })
+                }
+                Txt {
+                    visible: !card.compact
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
+                    maximumLineCount: 2
+                    text: I18n.t("Salvo automaticamente neste computador")
+                    size: 12
+                    color: card.mutedColor
                 }
             }
         }
@@ -462,8 +489,10 @@ Rectangle {
                             radius: Math.min(28, (card.v.decoration_rounding || 0) * (card.compact ? 0.45 : 0.68))
                             opacity: (tileBtn.focused ? card.v.decoration_active_opacity : card.v.decoration_inactive_opacity) ?? 1
                             color: card.v.decoration_dim_inactive && !tileBtn.focused ? Qt.darker(card.tileBg, 1.35) : card.tileBg
-                            border.width: Math.max(tileBtn.visualFocus ? 2 : 0, Math.min(6, card.v.theme_border_width ?? 2))
-                            border.color: (tileBtn.focused ? card.v.theme_focused_border_color : card.v.theme_border_color) || card.accentColor
+                            border.width: Math.min(6, card.v.theme_border_width ?? 2)
+                            border.color: card.prefs?.setup?.hyprMatugenBorders === true
+                                ? (tileBtn.focused ? card.accentColor : card.mutedColor)
+                                : ((tileBtn.focused ? card.v.theme_focused_border_color : card.v.theme_border_color) || card.accentColor)
                             Behavior on radius { MotionNumber { prefs: card.prefs; base: 140; curveName: "expressiveFastEffects" } }
                         }
                         contentItem: Item {
@@ -473,6 +502,16 @@ Rectangle {
                                 size: card.compact ? 17 : 24
                                 color: tileBtn.focused ? card.accentColor : card.mutedColor
                             }
+                        }
+                        Rectangle {
+                            visible: parent.visualFocus
+                            anchors.fill: parent
+                            anchors.margins: -3
+                            radius: Math.min(31, (card.v.decoration_rounding || 0) * (card.compact ? 0.45 : 0.68) + 3)
+                            color: "transparent"
+                            border.width: 2
+                            border.color: Looks.fitAccent(card.accentColor, card.stageBg, 3.0)
+                            z: 5
                         }
                     }
                 }
@@ -550,14 +589,6 @@ Rectangle {
                     text: "r " + (card.v.decoration_rounding ?? 0) + " px"
                 }
             }
-        }
-        ChipBtn {
-            visible: card.isShortcuts && card.editor.hyprland
-            primary: true
-            glyph: "add"
-            text: I18n.t("Novo atalho")
-            enabled: card.editor.ready
-            onClicked: card.editor.openCustomShortcutDialog(null)
         }
     }
 }

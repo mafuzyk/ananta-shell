@@ -171,6 +171,24 @@ def discover_hyprland_env(source):
     return env
 
 
+def ensure_flatpak_data_dirs(env, *, system_root="/var/lib/flatpak/exports/share"):
+    if env.get('MAFU_NESTED') or env.get('ANANTA_GUEST'):
+        return env
+    home = env.get('HOME', '')
+    data = env.get('XDG_DATA_HOME') or os.path.join(home, '.local/share')
+    candidates = [system_root]
+    if os.path.isabs(home) and home != '/nonexistent' and os.path.isabs(data):
+        candidates.insert(0, os.path.join(data, 'flatpak/exports/share'))
+    parts = [p for p in (env.get('XDG_DATA_DIRS') or '/usr/local/share:/usr/share').split(':') if p]
+    seen = {os.path.normpath(p) for p in parts}
+    for path in candidates:
+        if ':' not in path and os.path.normpath(path) not in seen and os.path.isdir(path):
+            parts.append(path)
+            seen.add(os.path.normpath(path))
+            env['XDG_DATA_DIRS'] = ':'.join(parts)
+    return env
+
+
 def desktop_env(source, hardware=False, persistent=False, *, standalone=False):
     require(os.getuid() != 0 and not any(key in source for key in (
         "WAYLAND_SOCKET", "MAFU_NESTED", "ANANTA_GUEST", "ANANTA_LAB_PIN",
@@ -185,6 +203,7 @@ def desktop_env(source, hardware=False, persistent=False, *, standalone=False):
     env = identity.hyprland_desktop(clean, hypr_exe)
     require(env["ANANTA_SESSION_ROLE"] == "attached", "A sessão não foi confirmada.")
     env.update(ANANTA_DAILY="1", PYTHONDONTWRITEBYTECODE="1")
+    ensure_flatpak_data_dirs(env)
     if env.get("QT_QPA_PLATFORMTHEME") == "kde" and not env.get("KDE_SESSION_VERSION"):
         env["KDE_SESSION_VERSION"] = "6"
     if not standalone:

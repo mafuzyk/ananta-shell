@@ -12,6 +12,13 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import daily_install as deploy
 
+THEME_ENV = {
+    "QT_QPA_PLATFORMTHEME": "kde",
+    "KDE_SESSION_VERSION": "6",
+    "XDG_MENU_PREFIX": "plasma-",
+    "QT_QPA_PLATFORM": "wayland;xcb",
+}
+
 
 class InstallTests(unittest.TestCase):
     def setUp(self):
@@ -19,6 +26,9 @@ class InstallTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root=Path(tmp.name)/"home com espaço"
         self.env={"HOME":str(self.root)}
+        theme_patch = patch.object(deploy, "_detect_theme_env", return_value={})
+        theme_patch.start()
+        self.addCleanup(theme_patch.stop)
         self.file=self.root/".config/hypr/hyprland/execs.lua"
         self.file.parent.mkdir(parents=True)
         self.original=(b'-- do not change\nhl.on("hyprland.start", function ()\n'
@@ -188,6 +198,9 @@ class StandaloneTargetsTests(unittest.TestCase):
         self.root=Path(tmp.name)/"home com espaço"
         self.root.mkdir(mode=0o700)
         self.env={"HOME":str(self.root)}
+        theme_patch = patch.object(deploy, "_detect_theme_env", return_value={})
+        theme_patch.start()
+        self.addCleanup(theme_patch.stop)
         self.source=self.root/"sample"
         lab=self.source/"laboratorio"
         lab.mkdir(parents=True)
@@ -372,7 +385,7 @@ class StandaloneTargetsTests(unittest.TestCase):
         target.path.parent.mkdir(parents=True)
         target.path.write_bytes(b"# user\n")
         self.assertTrue(deploy.enable_standalone(self.env,self.source,self.version))
-        self.assertIn(b"XDG_CONFIG_HOME XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME",
+        self.assertIn(b"XDG_CONFIG_HOME XDG_STATE_HOME XDG_DATA_HOME XDG_DATA_DIRS XDG_CACHE_HOME",
                       target.path.read_bytes())
         # And with XDG_CONFIG_HOME set, the block lives under that root.
         deploy.disable_standalone(self.env)
@@ -1047,6 +1060,145 @@ class StandaloneTargetsTests(unittest.TestCase):
         )
         execs.write_bytes(original)
         return execs
+
+    def test_theme_env_emission_in_conf_and_lua_before_autostart(self):
+        conf = deploy.hyprland_conf_target(self.env)
+        lua = deploy.hyprland_lua_target(self.env)
+        conf_text = conf.render_block(theme_env=THEME_ENV).decode("utf-8")
+        lua_text = lua.render_block(theme_env=THEME_ENV).decode("utf-8")
+        for key, value in THEME_ENV.items():
+            line = f"env = {key},{value}\n"
+            self.assertIn(line, conf_text)
+            self.assertLess(conf_text.index(line), conf_text.index("exec-once = "))
+            self.assertIn(f'hl.env("{key}", "{value}")\n', lua_text)
+            self.assertLess(lua_text.index(f'hl.env("{key}", "{value}")'),
+                            lua_text.index('hl.on("hyprland.start"'))
+
+    def test_theme_env_skips_user_defined_vars_outside_block(self):
+        conf_path = self.root / ".config/hypr/hyprland.conf"
+        conf_path.parent.mkdir(parents=True, mode=0o700)
+        original_conf = (
+            b"# user config\n"
+            b"env = QT_QPA_PLATFORMTHEME,gtk\n"
+        )
+        conf_path.write_bytes(original_conf)
+        conf = deploy.hyprland_conf_target(self.env)
+        with patch.object(deploy, "_detect_theme_env", return_value=THEME_ENV):
+            conf.enable(self.source, self.version)
+        text = conf_path.read_text(encoding="utf-8")
+        self.assertNotIn("env = QT_QPA_PLATFORMTHEME,", text.split("# >>> ananta-hyprland >>>")[1])
+        self.assertIn("env = KDE_SESSION_VERSION,6\n", text)
+        self.assertTrue(conf.disable())
+        self.assertEqual(conf_path.read_bytes(), original_conf)
+
+        lua_path = self.root / ".config/hypr/hyprland.lua"
+        lua_path.write_bytes(
+            b'-- user lua\nhl.env("QT_QPA_PLATFORMTHEME", "gtk")\n'
+            b'-- hl.env("KDE_SESSION_VERSION", "5")\n'
+        )
+        original_lua = lua_path.read_bytes()
+        lua = deploy.hyprland_lua_target(self.env)
+        with patch.object(deploy, "_detect_theme_env", return_value=THEME_ENV):
+            lua.enable(self.source, self.version)
+        text = lua_path.read_text(encoding="utf-8")
+        block = text.split("-- >>> ananta-hyprland >>>")[1]
+        self.assertNotIn('hl.env("QT_QPA_PLATFORMTHEME"', block)
+        self.assertIn('hl.env("KDE_SESSION_VERSION", "6")', block)
+        self.assertIn('hl.env("XDG_MENU_PREFIX", "plasma-")', block)
+        self.assertTrue(lua.disable())
+        self.assertEqual(lua_path.read_bytes(), original_lua)
+
+    def test_theme_env_helpers_ignore_comments(self):
+        conf = b"# env = COMMENTED,x\nenv = QT_QPA_PLATFORMTHEME,kde\n  env=KDE_SESSION_VERSION,6\n"
+        self.assertEqual(
+            deploy._extract_existing_env_vars(conf),
+            {"QT_QPA_PLATFORMTHEME", "KDE_SESSION_VERSION"},
+        )
+        lua = (
+            b'hl.env("QT_QPA_PLATFORMTHEME", "kde")\n'
+            b"-- hl.env('KDE_SESSION_VERSION', '5')\n"
+            b"hl.env( 'XDG_MENU_PREFIX' , 'plasma-')\n"
+        )
+        self.assertEqual(
+            deploy._extract_existing_lua_env_vars(lua),
+            {"QT_QPA_PLATFORMTHEME", "XDG_MENU_PREFIX"},
+        )
+
+    def test_standalone_status_flags_missing_theme_env_but_accepts_user_or_block(self):
+        with patch.object(deploy, "_detect_theme_env", return_value=THEME_ENV):
+            lua_path = self.root / ".config/hypr/hyprland.lua"
+            lua_path.parent.mkdir(parents=True, mode=0o700)
+            self._write_unit(self.version)
+            lua = deploy.hyprland_lua_target(self.env)
+            fresh_block = lua.render_block(existing_binds={((), "super_l")},
+                                           theme_env=THEME_ENV)
+            self.assertIn(b'hl.env("QT_QPA_PLATFORMTHEME", "kde")', fresh_block)
+            lua_path.write_bytes(b"-- user\n" + fresh_block)
+            self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "")
+
+            legacy_block = b"\n".join(
+                line for line in fresh_block.splitlines()
+                if b'hl.env("QT_QPA_PLATFORMTHEME"' not in line
+            ) + b"\n"
+            lua_path.write_bytes(b"-- user\n" + legacy_block)
+            self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "lua")
+
+            lua_path.write_bytes(
+                b'-- user\nhl.env("QT_QPA_PLATFORMTHEME", "kde")\n' + legacy_block
+            )
+            self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "")
+
+            lua_path.write_bytes(
+                b'-- user\nhl.env("QT_QPA_PLATFORMTHEME", "kde")\n'
+                + fresh_block.replace(
+                    b'hl.env("QT_QPA_PLATFORMTHEME", "kde")\n', b""
+                )
+            )
+            self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "")
+
+            lua_path.unlink()
+            conf_path = self.root / ".config/hypr/hyprland.conf"
+            conf = deploy.hyprland_conf_target(self.env)
+            fresh_conf = conf.render_block(existing_binds={((), "super_l")},
+                                           theme_env=THEME_ENV)
+            self.assertIn(b"env = QT_QPA_PLATFORMTHEME,kde\n", fresh_conf)
+            legacy_conf = b"\n".join(
+                line for line in fresh_conf.splitlines()
+                if b"env = QT_QPA_PLATFORMTHEME,kde" not in line
+            ) + b"\n"
+            conf_path.write_bytes(
+                b"# user\nbindr = , Super_L, global, quickshell:mine\n" + legacy_conf)
+            self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "conf")
+            conf_path.write_bytes(
+                b"# user\nbindr = , Super_L, global, quickshell:mine\n"
+                b"env = QT_QPA_PLATFORMTHEME,gtk\n" + legacy_conf
+            )
+            self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "")
+
+    @unittest.skipUnless(shutil.which("Hyprland"), "Hyprland unavailable")
+    def test_hyprland_lua_with_theme_env_passes_compositor_verification(self):
+        lua = self.root / ".config/hypr/hyprland.lua"
+        lua.parent.mkdir(parents=True, mode=0o700)
+        lua.write_bytes(b"-- minimal config\nhl.config({ general = { gaps_in = 5 } })\n")
+        with patch.object(deploy, "_detect_theme_env", return_value=THEME_ENV):
+            target = deploy.hyprland_lua_target(self.env)
+            target.enable(self.source, self.version)
+        self.assertIn(b'hl.env("QT_QPA_PLATFORMTHEME", "kde")', lua.read_bytes())
+        runtime = self.root / "runtime"
+        runtime.mkdir(mode=0o700)
+        hyprland = shutil.which("Hyprland")
+        result = subprocess.run(
+            [hyprland, "--verify-config", "--config", str(lua)],
+            capture_output=True, text=True, timeout=30,
+            env={
+                "HOME": str(self.root),
+                "XDG_RUNTIME_DIR": str(runtime),
+                "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            },
+        )
+        combined = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, combined)
+        self.assertIn("config ok", combined)
 
     def test_standalone_status_is_read_only_without_config(self):
         self.assertFalse((self.root / ".config").exists())

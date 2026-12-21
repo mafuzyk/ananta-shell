@@ -43,10 +43,15 @@ POLKIT_AGENT_COMMS = frozenset({
     "xfce-polkit",
 })
 _SYNC_VARS = (
+    "XDG_DATA_DIRS",
     "WAYLAND_DISPLAY",
     "HYPRLAND_INSTANCE_SIGNATURE",
     "XDG_CURRENT_DESKTOP",
     "XDG_SESSION_TYPE",
+    "QT_QPA_PLATFORMTHEME",
+    "KDE_SESSION_VERSION",
+    "XDG_MENU_PREFIX",
+    "QT_QPA_PLATFORM",
     "PAM_KWALLET5_LOGIN",
 )
 _PORTAL_CONF = b"[preferred]\ndefault=hyprland;gtk\n"

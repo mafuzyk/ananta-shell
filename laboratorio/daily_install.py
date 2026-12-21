@@ -75,7 +75,8 @@ STANDARD_KEYBINDS: tuple[tuple[str, str], ...] = (
 HYPRLAND_TEMPLATE_DIRS = (Path("/usr/share/hypr"), Path("/usr/local/share/hypr"))
 _SESSION_IMPORT_VARS = (
     "WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP XDG_SESSION_TYPE "
-    "XDG_CONFIG_HOME XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME "
+    "XDG_CONFIG_HOME XDG_STATE_HOME XDG_DATA_HOME XDG_DATA_DIRS XDG_CACHE_HOME "
+    "XDG_MENU_PREFIX QT_QPA_PLATFORM "
     "QT_QPA_PLATFORMTHEME KDE_SESSION_VERSION PAM_KWALLET5_LOGIN"
 )
 _SYSTEMD_START_CMD = (
@@ -102,6 +103,62 @@ _LUA_MANAGED_EQUIVALENTS = frozenset({
     "cheatsheetToggle",
 })
 _SUPER_L_COMBOS = (((), "super_l"), (("SUPER",), "super_l"))
+_THEME_ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_THEME_ENV_VALUE_RE = re.compile(r"^[A-Za-z0-9_;:-]+$")
+
+
+def _detect_theme_env() -> dict[str, str]:
+    try:
+        import sys
+        here = str(Path(__file__).resolve().parent)
+        if here not in sys.path:
+            sys.path.insert(0, here)
+        import kde_theme_sync
+        detected = kde_theme_sync.detect_theme_env()
+    except Exception:
+        return {}
+    if not isinstance(detected, dict):
+        return {}
+    clean: dict[str, str] = {}
+    for key, value in detected.items():
+        if (isinstance(key, str) and isinstance(value, str)
+                and _THEME_ENV_KEY_RE.fullmatch(key)
+                and _THEME_ENV_VALUE_RE.fullmatch(value)):
+            clean[key] = value
+    return clean
+
+
+def _clean_theme_env(theme_env: dict[str, str] | None) -> dict[str, str]:
+    if not isinstance(theme_env, dict):
+        return {}
+    clean: dict[str, str] = {}
+    for key, value in theme_env.items():
+        if (isinstance(key, str) and isinstance(value, str)
+                and _THEME_ENV_KEY_RE.fullmatch(key)
+                and _THEME_ENV_VALUE_RE.fullmatch(value)):
+            clean[key] = value
+    return clean
+
+
+def _extract_existing_env_vars(data: bytes) -> set[str]:
+    """Extract env=KEY,... names already defined by the user outside our block."""
+    names: set[str] = set()
+    text = data.decode("utf-8", errors="replace")
+    for raw_line in text.splitlines():
+        line = raw_line.split("#", 1)[0]
+        match = re.match(r"^\s*env\s*=\s*([A-Za-z_][A-Za-z0-9_]*)\s*,", line)
+        if match:
+            names.add(match.group(1))
+    return names
+
+
+def _extract_existing_lua_env_vars(data: bytes) -> set[str]:
+    """Extract hl.env("KEY", ...) names already defined outside our block."""
+    text = _strip_lua_comments(data.decode("utf-8", errors="replace"))
+    names: set[str] = set()
+    for match in re.finditer(r"\bhl\.env\s*\(\s*(?:\"([A-Za-z_][A-Za-z0-9_]*)\"|'([A-Za-z_][A-Za-z0-9_]*)')", text):
+        names.add(match.group(1) or match.group(2))
+    return names
 
 
 def payload(folder):
@@ -924,6 +981,8 @@ class HyprlandConfTarget:
         keybinds: bool = True,
         use_systemd: bool = True,
         existing_binds: set[tuple[tuple[str, ...], str]] | None = None,
+        existing_env: set[str] | None = None,
+        theme_env: dict[str, str] | None = None,
         trim_leading_newline: bool = False,
         keyboard: str | None = None,
         motion_preset: str | None = None,
@@ -931,6 +990,11 @@ class HyprlandConfTarget:
         lines = [HYPRLAND_BLOCK_START.decode("ascii")]
         if trim_leading_newline:
             lines.append(HYPRLAND_NO_TRAIL_MARKER.decode("ascii"))
+        detected_env = _detect_theme_env() if theme_env is None else theme_env
+        skip_env = existing_env or set()
+        for key, value in _clean_theme_env(detected_env).items():
+            if key not in skip_env:
+                lines.append(f"env = {key},{value}")
         if use_systemd:
             lines.append(f"exec-once = {_SYSTEMD_START_CMD}")
         else:
@@ -1011,12 +1075,14 @@ class HyprlandConfTarget:
             "A cópia de recuperação diverge do original.",
         )
         existing_binds = _extract_existing_binds(original) if keybinds else None
+        existing_env = _extract_existing_env_vars(original)
         block = self.render_block(
             release,
             hardware=hardware,
             keybinds=keybinds,
             use_systemd=use_systemd,
             existing_binds=existing_binds,
+            existing_env=existing_env,
             trim_leading_newline=trim_leading_newline,
             keyboard=keyboard,
             motion_preset=motion_preset,
@@ -1097,6 +1163,8 @@ class HyprlandLuaTarget:
         keybinds: bool = True,
         use_systemd: bool = True,
         existing_binds: set[tuple[tuple[str, ...], str]] | None = None,
+        existing_env: set[str] | None = None,
+        theme_env: dict[str, str] | None = None,
         trim_leading_newline: bool = False,
         keyboard: str | None = None,
         motion_preset: str | None = None,
@@ -1104,6 +1172,11 @@ class HyprlandLuaTarget:
         lines = [HYPRLAND_LUA_BLOCK_START.decode("ascii")]
         if trim_leading_newline:
             lines.append(HYPRLAND_LUA_NO_TRAIL_MARKER.decode("ascii"))
+        detected_env = _detect_theme_env() if theme_env is None else theme_env
+        skip_env = existing_env or set()
+        for key, value in _clean_theme_env(detected_env).items():
+            if key not in skip_env:
+                lines.append(f'hl.env("{key}", "{value}")')
         if use_systemd:
             lines.extend([
                 'hl.on("hyprland.start", function()',
@@ -1227,12 +1300,14 @@ class HyprlandLuaTarget:
             "A cópia de recuperação diverge do original.",
         )
         existing_binds = _extract_existing_lua_binds(original) if keybinds else None
+        existing_env = _extract_existing_lua_env_vars(original)
         block = self.render_block(
             release,
             hardware=hardware,
             keybinds=keybinds,
             use_systemd=use_systemd,
             existing_binds=existing_binds,
+            existing_env=existing_env,
             trim_leading_newline=trim_leading_newline,
             keyboard=keyboard,
             motion_preset=motion_preset,
@@ -1395,6 +1470,7 @@ def standalone_autostart_status(env: dict[str, str], expected: str) -> str:
             return "unknown"
         if lua_span is not None and conf_span is not None:
             return "unknown"
+        theme_required = "QT_QPA_PLATFORMTHEME" in _detect_theme_env()
         if lua_span is not None:
             lua_block = lua_data[lua_span[0]:lua_span[1]]
             if (
@@ -1402,6 +1478,13 @@ def standalone_autostart_status(env: dict[str, str], expected: str) -> str:
                 or b"PAM_KWALLET5_LOGIN" not in lua_block
             ):
                 return "lua"
+            if theme_required:
+                outside_lua = lua_data[:lua_span[0]] + lua_data[lua_span[1]:]
+                block_env = _extract_existing_lua_env_vars(lua_block)
+                user_env = _extract_existing_lua_env_vars(outside_lua)
+                if ("QT_QPA_PLATFORMTHEME" not in block_env
+                        and "QT_QPA_PLATFORMTHEME" not in user_env):
+                    return "lua"
         if lua_data is not None and lua_span is None and conf_span is None and unit._has_activation():
             return "lua"
         if conf_span is not None:
@@ -1418,6 +1501,12 @@ def standalone_autostart_status(env: dict[str, str], expected: str) -> str:
             )
             cut_start = conf_span[0] - 1 if trim_leading_newline else conf_span[0]
             original = conf_data[:cut_start] + conf_data[conf_span[1]:]
+            if theme_required:
+                block_env = _extract_existing_env_vars(existing_block)
+                user_env = _extract_existing_env_vars(original)
+                if ("QT_QPA_PLATFORMTHEME" not in block_env
+                        and "QT_QPA_PLATFORMTHEME" not in user_env):
+                    return "conf"
             existing = _extract_existing_binds(original)
             if (
                 b"quickshell:launcherToggle" not in existing_block
@@ -1473,7 +1562,7 @@ def _apply_standalone_locked(
 def _configure_standalone_locked(
     env, base, source: Path, expected: str, *,
     template_dirs=HYPRLAND_TEMPLATE_DIRS, trusted_uid=0,
-    keyboard: str | None = None,
+    keyboard: str | None = None, hardware: bool | None = None,
 ) -> str:
     normalize_keyboard_preset(keyboard)
     require(
@@ -1483,12 +1572,12 @@ def _configure_standalone_locked(
     unit = systemd_unit_target(env)
     before = unit._check_existing()
     if before is not None:
-        _old_pin, hardware = _parse_verified_unit(env, unit, before)
-    else:
-        hardware = False
+        _old_pin, previous_hardware = _parse_verified_unit(env, unit, before)
+        if hardware is None:
+            hardware = previous_hardware
     seed_hyprland_config(env, template_dirs=template_dirs, trusted_uid=trusted_uid)
     target_name = _apply_standalone_locked(
-        env, base, source, expected, hardware=hardware, keyboard=keyboard
+        env, base, source, expected, hardware=bool(hardware), keyboard=keyboard
     )
     return target_name or "systemd"
 

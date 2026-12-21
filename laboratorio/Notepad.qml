@@ -1296,7 +1296,7 @@ Item {
                         id: undoButton
                         objectName: "notepad-undo"
                         hoverEnabled: true
-                        implicitWidth: undoLabel.implicitWidth + 30
+                        implicitWidth: undoButtonRow.implicitWidth + 24
                         implicitHeight: 28
                         padding: 0
                         Accessible.role: Accessible.Button
@@ -1305,19 +1305,22 @@ Item {
                             radius: 14
                             color: undoButton.hovered ? Qt.alpha("#ffffff", .16) : Qt.alpha("#ffffff", .08)
                         }
-                        contentItem: Row {
-                            spacing: 5
-                            anchors.centerIn: parent
-                            Glyph { text: "undo"; size: 15; color: "#ffffff"; anchors.verticalCenter: parent.verticalCenter }
-                            Text {
-                                id: undoLabel
-                                text: I18n.t("Desfazer")
-                                textFormat: Text.PlainText
-                                color: "#ffffff"
-                                font.family: notepad.ui.family
-                                font.pixelSize: 13
-                                font.weight: 600
-                                anchors.verticalCenter: parent.verticalCenter
+                        contentItem: Item {
+                            Row {
+                                id: undoButtonRow
+                                spacing: 5
+                                anchors.centerIn: parent
+                                Glyph { text: "undo"; size: 15; color: "#ffffff"; anchors.verticalCenter: parent.verticalCenter }
+                                Text {
+                                    id: undoLabel
+                                    text: I18n.t("Desfazer")
+                                    textFormat: Text.PlainText
+                                    color: "#ffffff"
+                                    font.family: notepad.ui.family
+                                    font.pixelSize: 13
+                                    font.weight: 600
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
                             }
                         }
                         onClicked: notepad.undoDelete()

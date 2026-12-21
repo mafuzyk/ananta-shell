@@ -112,7 +112,13 @@ As duas imagens mostram a Ananta no Hyprland. Ao trocar de estilo, o lançador, 
 
 **Tema Ananta.** O estilo **Ananta** usa os papéis de parede próprios `ananta-noite.webp` e `ananta-aurora.webp`, barra côncava, dock em vidro e o ritmo Ananta de animação. Ajuste o conjunto pelo editor visual e salve como novo estilo; a tela de boas-vindas também oferece o atalho para experimentá-lo.
 
-**Windows 8.1 Revamped (Metro + Fluent).** Em **Estilos**, escolha o estilo de sistema **Windows 8.1 Revamped** (também presente na tela de boas-vindas). Ele combina blocos de cantos retos e acento azul do Metro com superfícies translúcidas do Fluent, nos tons claros (#eef2f6) e escuros (#14181f), *Live Tiles* compactos, acabamento Metro na barra, nos controles rápidos e nas notificações, papel de parede próprio (`metro-revamped.webp`) e entrada na tela de boas-vindas. É uma releitura para Hyprland/Quickshell, não um clone do Explorer ou do Win32.
+**Windows 8.1 Revamped (Metro + Fluent).** Escolha o estilo em **Estilos** ou na tela de boas-vindas. O Iniciar abre em tela cheia com grupos horizontais de blocos dinâmicos e Dashboard integrado. Use Tab para trocar de grupo, as setas para navegar e Enter para abrir um bloco. Digite para pesquisar. Esc volta da busca ou do Dashboard aos blocos. Por padrão, a barra inferior começa à esquerda.
+
+Os estilos nativos aceitam os modos claro e escuro. O Metro combina `metro-revamped.webp` com superfícies Fluent claras (`#eef2f6`) ou escuras (`#14181f`).
+
+**Aplicativos na área de trabalho.** Em **Estilos**, adicione ou remova até 32 atalhos nos temas nativos. No Metro, também dá para clicar com o botão direito no bloco de um aplicativo. Os atalhos ficam no computador ao exportar perfis. Ao iniciar, a shell procura os aplicativos exportados pelo Flatpak tanto na conta quanto no sistema.
+
+**Brilho no Hyprland.** Selecione **Telas e histórico** na instalação. Se as dependências já estiverem instaladas, execute `./install --local --repair --brightness --compositor hyprland` e entre novamente na sessão. O controle físico requer uma tela com retroiluminação compatível ou DDC/CI e permissão de acesso ao dispositivo.
 
 **Salve o layout.** Mova a barra, experimente a opção **Côncavas** e organize os widgets. Ao sair do formato côncavo, a barra recupera a distância anterior da borda. Em **Estilos**, escolha **Salvar como novo** para manter os dois layouts. Suas notas, tarefas e favoritos do lançador ficam no computador ao exportar um perfil.
 

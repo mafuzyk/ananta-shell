@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -175,6 +176,21 @@ class Schema(unittest.TestCase):
         self.assertIn("release=true",binds.script({"shell_launcher":"Super_L"}))
 
 
+def border_after_script(script, field):
+    tag = '["general.col.' + field + '"]='
+    if tag not in script:
+        return None
+    rest = script.split(tag, 1)[1]
+    single = re.match(r'"rgba\(([0-9a-f]{6})([0-9a-f]{2})\)"', rest)
+    if single:
+        return single.group(2) + single.group(1)
+    gradient_match = re.match(r'\{colors=\{([^}]*)\},angle=([0-9]+)\}', rest)
+    if gradient_match:
+        stops = re.findall(r'"rgba\(([0-9a-f]{6})([0-9a-f]{2})\)"', gradient_match.group(1))
+        return " ".join(alpha + rgb for rgb, alpha in stops) + " " + gradient_match.group(2) + "deg"
+    return None
+
+
 class FakePeer:
     session = [44,65,7,8]
     def __init__(self):
@@ -199,6 +215,13 @@ class FakePeer:
             self.snap.values["theme_border_width"]=int(script.split('["general.border_size"]=')[1].split("}")[0].split(",")[0])
         if script.startswith("hl.monitor("):
             self.snap.output["scale"]=self.snap.values["monitor_scale"]=float(script.split("scale=")[1].split(",")[0])
+        for field, key in (("active_border", "theme_focused_border_color"),
+                           ("inactive_border", "theme_border_color")):
+            raw = border_after_script(script, field)
+            if raw is not None:
+                self.snap.raw["general:col." + field] = raw
+                if key in self.snap.values:
+                    self.snap.values[key] = "#" + raw.split()[0][2:]
         if self.on_apply:
             self.on_apply(self)
 
@@ -220,6 +243,12 @@ class Editor(unittest.TestCase):
         if op=="save":
             data["values"]=initial["values"] | edits
         return app.edit(self.peer,self.path,data,confirm)
+
+    BORDERS = {"general:col.active_border": "ee112233 ee445566 45deg",
+               "general:col.inactive_border": "ee778899"}
+
+    def sync(self, **payload):
+        return app.edit(self.peer,self.path,{"op":"sync_borders","connector":DISPLAY["name"],**payload})
 
     def trial(self, values):
         current=self.call("read")
@@ -671,6 +700,134 @@ class Editor(unittest.TestCase):
         undone=self.call("undo",restored)
         self.assertEqual(undone["customShortcuts"],[])
         self.assertEqual(app.read_file(self.path),app.EMPTY)
+
+    def test_sync_borders_skipped_in_temporary_session(self):
+        result=app.edit(self.peer,self.path,{'op':'sync_borders','connector':DISPLAY['name']},journal=self.path.with_suffix('.trial'))
+        self.assertEqual(result['skipped'],'temporary')
+        self.assertFalse(self.peer.scripts)
+        self.assertFalse(self.path.exists())
+
+    def test_sync_borders_rejects_concurrent_external_overwrite_during_apply(self):
+        self.peer.snap=snapshot(RAW | self.BORDERS)
+        apply=self.peer.apply
+        def external(script):
+            apply(script)
+            self.peer.snap.raw['general:col.active_border']='ff123456'
+        self.peer.apply=external
+        with self.assertRaises(app.Problem):
+            self.sync(active='#112233',secondary='#aabbcc',inactive='#334455')
+        self.assertNotIn('matugenBorders',app.read_file(self.path))
+        self.assertEqual(len(self.peer.scripts),1)
+
+    def test_sync_borders_full_gradient_keeps_alpha_and_angle(self):
+        self.peer.snap=snapshot(RAW | self.BORDERS)
+        result=self.sync(active="#112233",secondary="#aabbcc",inactive="#334455",fullGradient=True)
+        self.assertTrue(result["ok"])
+        self.assertEqual(self.peer.scripts[-1],
+            'hl.config({["general.col.active_border"]={colors={"rgba(112233ee)","rgba(aabbccee)"},angle=45},'
+            '["general.col.inactive_border"]="rgba(334455ee)"})')
+        self.assertEqual(self.peer.snap.raw["general:col.active_border"],"ee112233 eeaabbcc 45deg")
+        self.assertEqual(self.peer.snap.raw["general:col.inactive_border"],"ee334455")
+        self.assertEqual(app.read_file(self.path)["matugenBorders"],{
+            "beforeActive":"ee112233 ee445566 45deg",
+            "beforeInactive":"ee778899",
+            "appliedActive":"ee112233 eeaabbcc 45deg",
+            "appliedInactive":"ee334455"})
+
+    def test_sync_borders_partial_gradient_keeps_extra_stops(self):
+        self.peer.snap=snapshot(RAW | {
+            "general:col.active_border":"ee112233 ff445566 65deg",
+            "general:col.inactive_border":"aa778899 bb001122 30deg"})
+        self.sync(active="#abcdef",secondary="#aabbcc",inactive="#123456",fullGradient=False)
+        self.assertEqual(self.peer.scripts[-1],
+            'hl.config({["general.col.active_border"]={colors={"rgba(abcdefee)","rgba(445566ff)"},angle=65},'
+            '["general.col.inactive_border"]={colors={"rgba(123456aa)","rgba(001122bb)"},angle=30}})')
+        self.assertEqual(self.peer.snap.raw["general:col.active_border"],"eeabcdef ff445566 65deg")
+        self.assertEqual(self.peer.snap.raw["general:col.inactive_border"],"aa123456 bb001122 30deg")
+
+    def test_repeated_sync_borders_preserves_original_borders(self):
+        self.peer.snap=snapshot(RAW | self.BORDERS)
+        self.sync(active="#112233",secondary="#aabbcc",inactive="#334455")
+        self.sync(active="#654321",secondary="#123456",inactive="#abcdef")
+        mb=app.read_file(self.path)["matugenBorders"]
+        self.assertEqual(mb["beforeActive"],"ee112233 ee445566 45deg")
+        self.assertEqual(mb["beforeInactive"],"ee778899")
+        self.assertEqual(mb["appliedActive"],"ee654321 ee123456 45deg")
+        self.assertEqual(mb["appliedInactive"],"eeabcdef")
+        self.assertIn('"rgba(654321ee)","rgba(123456ee)"',self.peer.scripts[-1])
+
+    def test_sync_borders_skips_external_border_edit(self):
+        self.peer.snap=snapshot(RAW | self.BORDERS)
+        self.sync(active="#112233",secondary="#aabbcc",inactive="#334455")
+        saved=self.path.read_bytes()
+        scripts=len(self.peer.scripts)
+        self.peer.snap.raw["general:col.active_border"]="ff000000 ff111111 10deg"
+        result=self.sync(active="#654321",secondary="#123456",inactive="#abcdef")
+        self.assertEqual(result.get("skipped"),"external")
+        self.assertEqual(len(self.peer.scripts),scripts)
+        self.assertEqual(self.path.read_bytes(),saved)
+        self.assertEqual(self.peer.snap.raw["general:col.active_border"],"ff000000 ff111111 10deg")
+
+    def test_disable_sync_borders_restores_original_gradient(self):
+        self.peer.snap=snapshot(RAW | self.BORDERS)
+        self.sync(active="#112233",secondary="#aabbcc",inactive="#334455")
+        result=self.sync(disable=True)
+        self.assertTrue(result["ok"])
+        self.assertEqual(self.peer.scripts[-1],
+            'hl.config({["general.col.active_border"]={colors={"rgba(112233ee)","rgba(445566ee)"},angle=45},'
+            '["general.col.inactive_border"]="rgba(778899ee)"})')
+        self.assertEqual(self.peer.snap.raw["general:col.active_border"],"ee112233 ee445566 45deg")
+        self.assertEqual(self.peer.snap.raw["general:col.inactive_border"],"ee778899")
+        self.assertNotIn("matugenBorders",app.read_file(self.path))
+        self.assertEqual(self.peer.snap.values["theme_focused_border_color"],"#112233")
+
+    def test_disable_sync_borders_keeps_external_border_edit(self):
+        self.peer.snap=snapshot(RAW | self.BORDERS)
+        self.sync(active="#112233",secondary="#aabbcc",inactive="#334455")
+        scripts=len(self.peer.scripts)
+        self.peer.snap.raw["general:col.active_border"]="ff000000 ff111111 10deg"
+        result=self.sync(disable=True)
+        self.assertEqual(result.get("skipped"),"external")
+        self.assertEqual(len(self.peer.scripts),scripts)
+        self.assertEqual(self.peer.snap.raw["general:col.active_border"],"ff000000 ff111111 10deg")
+        self.assertNotIn("matugenBorders",app.read_file(self.path))
+
+    def test_manual_border_save_clears_matugen_borders(self):
+        self.peer.snap=snapshot(RAW | self.BORDERS)
+        self.sync(active="#112233",secondary="#aabbcc",inactive="#334455")
+        current=self.call("read")
+        saved=app.edit(self.peer,self.path,{
+            "op":"save","connector":DISPLAY["name"],"revision":current["revision"],
+            "values":current["values"] | {"theme_focused_border_color":"#654321"}})
+        self.assertTrue(saved["ok"])
+        state=app.read_file(self.path)
+        self.assertNotIn("matugenBorders",state)
+        self.assertEqual(state["overrides"]["theme_focused_border_color"],"#654321")
+
+    def test_sync_borders_validates_colors_and_document(self):
+        self.peer.snap=snapshot(RAW | self.BORDERS)
+        for payload in (
+            {"active":"#12345","secondary":"#aabbcc","inactive":"#334455"},
+            {"active":"#AABBCC","secondary":"#aabbcc","inactive":"#334455"},
+            {"active":"#112233","secondary":"aabbcc","inactive":"#334455"},
+            {"active":"#112233","secondary":"#aabbcc","inactive":None},
+            {"active":"#112233","secondary":"#aabbcc","inactive":"#334455","fullGradient":"yes"},
+        ):
+            with self.subTest(payload=payload), self.assertRaises(Problem) as exc:
+                self.sync(**payload)
+            self.assertEqual(str(exc.exception),"Valor inválido para os ajustes do Hyprland.")
+        self.assertFalse(self.path.exists())
+        self.assertFalse(self.peer.scripts)
+        self.sync(active="#112233",secondary="#aabbcc",inactive="#334455")
+        state=json.loads(self.path.read_text())
+        state["matugenBorders"]["beforeActive"]="not-a-gradient"
+        self.path.write_text(json.dumps(state))
+        with self.assertRaisesRegex(Problem,"não é válido"):
+            app.read_file(self.path)
+        state["matugenBorders"]={"beforeActive":"ee112233"}
+        self.path.write_text(json.dumps(state))
+        with self.assertRaisesRegex(Problem,"não é válido"):
+            app.read_file(self.path)
 
 
 if __name__=="__main__":

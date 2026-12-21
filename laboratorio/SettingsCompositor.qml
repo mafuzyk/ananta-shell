@@ -38,7 +38,7 @@ Item {
     // Interactive preview banner for Hyprland groups
     HyprPreviewCard {
         id: previewCard
-        visible: page.editor.hyprland && !page.appsPage
+        visible: page.editor.hyprland && !page.appsPage && page.height >= 470
         x: page.margin
         y: page.skin.mac ? 4 : 10
         width: page.width - 2 * x
@@ -119,6 +119,13 @@ Item {
             id: rightActions
             anchors.right: parent.right
             spacing: 6
+            Button {
+                visible: page.themeColors && page.editor.hyprland
+                height: 34
+                text: I18n.t("Bordas pelo Matugen")
+                primary: !!page.view.prefs?.setup?.hyprMatugenBorders
+                onClicked: page.view.prefs.setTune("hyprMatugenBorders", !page.view.prefs.setup.hyprMatugenBorders)
+            }
             Button {
                 visible: page.editor.hyprland && page.editor.modified > 0
                 height: 34
@@ -353,7 +360,7 @@ Item {
         visible: !page.appsPage
         y: parent.height - height
         width: parent.width
-        height: page.skin.mac ? 81 : 92
+        height: footerFlow.y + footerFlow.implicitHeight + 12
         color: "transparent"
         Rectangle { width: parent.width; height: 1; color: page.skin.border }
         Label {
@@ -370,20 +377,19 @@ Item {
             Controls.ToolTip.visible: over.hovered && truncated
             HoverHandler { id: over }
         }
-        Button {
+        Flow {
+            id: footerFlow
             x: page.margin
-            y: 36
-            text: I18n.t("Restaurar padrões")
-            hint: I18n.t("Restaurar padrões desta seção")
-            glyph: "restart_alt"
-            enabled: page.editor.ready
-            onClicked: page.editor.defaults()
-        }
-        Row {
-            anchors.right: parent.right
-            anchors.rightMargin: page.margin
-            y: 36
+            y: 34
+            width: parent.width - 2 * x
             spacing: 7
+            Button {
+                text: I18n.t("Restaurar padrões")
+                hint: I18n.t("Restaurar padrões desta seção")
+                glyph: "restart_alt"
+                enabled: page.editor.ready
+                onClicked: page.editor.defaults()
+            }
             Button {
                 objectName: "native-undo"
                 text: page.editor.history.length ? I18n.t("Desfazer") : I18n.t("Restaurar")

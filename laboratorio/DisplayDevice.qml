@@ -43,6 +43,8 @@ Scope {
     property int pendingStep: 0
     property int pendingValue: -1
     readonly property string lightStatus: {
+        if (!hardware && tools.host.hyprlandDaily && validOutput && Quickshell.env("ANANTA_HARDWARE")!=="1")
+            return I18n.t("Ative Telas e histórico no instalador e entre novamente no Hyprland.")
         if (!hardware) return I18n.t("O brilho físico só funciona na sessão dedicada.")
         if (lightBusy) return I18n.t("Consultando o monitor…")
         if (reason === "unconfirmed") return brightness >= 0 ?

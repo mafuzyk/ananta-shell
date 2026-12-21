@@ -5,7 +5,7 @@
 // Launcher.qml. No Qt runtime, display, session, personal data, network or IPC.
 import test from "node:test"
 import assert from "node:assert/strict"
-import {readFileSync} from "node:fs"
+import {readFileSync, readdirSync} from "node:fs"
 
 const source = readFileSync(new URL("../Launcher.qml", import.meta.url), "utf8")
 
@@ -556,4 +556,69 @@ test("roda do mouse pagina a busca, só nela, e não interfere em Ctrl+,", () =>
     assert.equal(h.launcher.query, "a")
     assert.equal(h.launcher.offset, 16)
     assert.equal(h.launcher.selected, 0)
+})
+
+function stripComments(text) {
+    const lines = text.split(/\r?\n/)
+    let inBlock = false
+    return lines.map(line => {
+        let out = ""
+        for (let i = 0; i < line.length; i++) {
+            if (inBlock) {
+                const end = line.indexOf("*/", i)
+                if (end < 0) return out
+                i = end + 1
+                inBlock = false
+                continue
+            }
+            if (line[i] === "/" && line[i + 1] === "/") break
+            if (line[i] === "/" && line[i + 1] === "*") { inBlock = true; i++; continue }
+            out += line[i]
+        }
+        return out
+    })
+}
+
+test("nenhum id: em laboratorio/*.qml sombreia function do mesmo arquivo", () => {
+    const dir = new URL("../", import.meta.url)
+    const names = readdirSync(dir).filter(name => name.endsWith(".qml")).sort()
+    assert.ok(names.length > 0, "expected QML files in laboratorio/")
+    for (const name of names) {
+        const lines = stripComments(readFileSync(new URL(name, dir), "utf8"))
+        const functions = new Set()
+        for (const line of lines) {
+            const match = /^\s*function\s+([A-Za-z_]\w*)\s*\(/.exec(line)
+            if (match) functions.add(match[1])
+        }
+        for (let i = 0; i < lines.length; i++) {
+            const match = /^\s*id\s*:\s*([A-Za-z_]\w*)\s*(?:;|$)/.exec(lines[i])
+            if (!match) continue
+            assert.ok(!functions.has(match[1]),
+                `${name}:${i + 1} id: ${match[1]} shadows function ${match[1]} in the same file`)
+        }
+    }
+})
+
+test("Esc e clique central (choose(-1)) voltam de Aplicativos para Favoritos", () => {
+    assert.doesNotMatch(source, /^\s*id\s*:\s*back\s*(?:;|$)/m)
+    assert.match(source, /^\s*id\s*:\s*backButton\s*$/m)
+    for (const name of ["choose", "press"]) {
+        const fn = readFunction(name)
+        assert.match(fn, /launcher\.back\(\)/, `${name} must call launcher.back()`)
+        assert.doesNotMatch(fn, /(^|[^.\w])back\(\)/, `${name} must not call unqualified back()`)
+    }
+
+    const escape = makeLauncher()
+    escape.api.openApps()
+    assert.equal(escape.launcher.browsing, true)
+    escape.api.press(key(Qt.Key_Escape))
+    assert.equal(escape.launcher.browsing, false)
+    assert.equal(escape.calls.dismissed, 0)
+
+    const center = makeLauncher()
+    center.api.openApps()
+    assert.equal(center.launcher.browsing, true)
+    center.api.choose(-1)
+    assert.equal(center.launcher.browsing, false)
+    assert.equal(center.calls.dismissed, 0)
 })

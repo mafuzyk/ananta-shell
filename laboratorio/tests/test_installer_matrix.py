@@ -171,7 +171,7 @@ class InstallerMatrixTests(unittest.TestCase):
                             ["install", "--lang", language, "--yes"], inv)
                     self.assertEqual(code, 0, err)
                     self.assertEqual(run.call_count, 1)
-                    configure.assert_called_once_with(os.environ)
+                    configure.assert_called_once_with(os.environ, hardware=True)
                     repair.assert_not_called()
                     self.assertIn("1/4", out)
                     self.assertIn("4/4", out)
@@ -228,7 +228,7 @@ class InstallerMatrixTests(unittest.TestCase):
                          keyboard_flag, "br-abnt2", services_flag], inv)
                 self.assertEqual(code, 0, err)
                 configure.assert_called_once_with(
-                    os.environ, keyboard="br-abnt2", enable_session_services=False)
+                    os.environ, keyboard="br-abnt2", enable_session_services=False, hardware=True)
                 repair.assert_not_called()
                 self.assertIn("4/4", out)
 

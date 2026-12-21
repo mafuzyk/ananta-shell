@@ -15,7 +15,7 @@ Item {
     readonly property var host: editor.theme?.model || skin.host || null
     readonly property var prefs: editor.theme?.preferences || skin.prefs || null
     readonly property var tools: host?.tools || null
-    readonly property color surfaceBase: skin.cardColor || skin.surface || Looks.popupSurface(skin)
+    readonly property color surfaceBase: skin.sidebarColor || skin.surface || skin.editorCard || Looks.popupSurface(skin)
     readonly property bool isLight: Looks.luminance(surfaceBase) >= 0.5
     readonly property color inkColor: Looks.fitAccent(skin.ink || "#f4f6fb", surfaceBase, 4.5)
     readonly property color mutedColor: Looks.fitAccent(skin.muted || skin.faint || Qt.alpha(inkColor, 0.72), surfaceBase, 4.5)
@@ -23,7 +23,7 @@ Item {
     readonly property color accentInk: Looks.foregroundFor(accentColor)
     readonly property color chipColor: skin.button || skin.chip || Qt.alpha(inkColor, isLight ? 0.08 : 0.14)
     readonly property color borderLine: skin.border || Qt.alpha(inkColor, isLight ? 0.16 : 0.2)
-    readonly property color errorColor: Looks.fitAccent(isLight ? "#b11d32" : "#ffb4ab", surfaceBase, 4.5)
+    readonly property color errorColor: Looks.fitAccent(isLight ? "#b11d32" : "#f28b82", surfaceBase, 4.5)
     readonly property string uiFamily: skin.family || "Noto Sans"
     readonly property string symFamily: skin.symbolFamily || "Material Symbols Rounded"
     readonly property string pythonBin: Quickshell.env("ANANTA_PYTHON") || "python3"
@@ -173,7 +173,9 @@ Item {
         property bool active: false
         property string hint: text
         implicitHeight: 34
-        implicitWidth: Math.max(34, btnRow.implicitWidth + (text ? 20 : 10))
+        implicitWidth: Math.max(34, btnRow.implicitWidth + (text ? 22 : 10))
+        padding: 0
+        opacity: enabled ? 1 : 0.42
         hoverEnabled: true
         focusPolicy: Qt.StrongFocus
         Accessible.name: hint
@@ -182,35 +184,37 @@ Item {
         scale: down && root.prefs?.motion !== false ? 0.97 : 1
         Behavior on scale { MotionNumber { prefs: root.prefs; base: 120; curveName: "expressiveFastEffects" } }
         background: Rectangle {
-            radius: Math.min(height / 2, (root.skin.corner ?? 6) + 2)
+            radius: Math.min(height / 2, (root.skin.corner ?? 10) + 6)
             color: btn.active ? root.accentColor : root.chipColor
-            border.width: btn.visualFocus ? 2 : btn.active ? 0 : 1
-            border.color: btn.visualFocus ? root.inkColor : root.borderLine
+            border.width: btn.visualFocus ? 2 : 0
+            border.color: root.inkColor
             Rectangle {
                 anchors.fill: parent
                 radius: parent.radius
                 color: root.inkColor
-                opacity: btn.hovered ? 0.08 : 0
+                opacity: btn.enabled && btn.hovered ? 0.08 : 0
             }
         }
-        contentItem: Row {
-            id: btnRow
-            anchors.centerIn: parent
-            spacing: 5
-            Sym {
-                visible: !!btn.glyph
-                text: btn.glyph
-                size: 16
-                color: btn.active ? root.accentInk : root.inkColor
-                anchors.verticalCenter: parent.verticalCenter
-            }
-            Txt {
-                visible: !!btn.text
-                text: btn.text
-                size: 12
-                weight: 590
-                color: btn.active ? root.accentInk : root.inkColor
-                anchors.verticalCenter: parent.verticalCenter
+        contentItem: Item {
+            Row {
+                id: btnRow
+                anchors.centerIn: parent
+                spacing: 5
+                Sym {
+                    visible: !!btn.glyph
+                    text: btn.glyph
+                    size: 16
+                    color: btn.active ? root.accentInk : root.inkColor
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Txt {
+                    visible: !!btn.text
+                    text: btn.text
+                    size: 12
+                    weight: 590
+                    color: btn.active ? root.accentInk : root.inkColor
+                    anchors.verticalCenter: parent.verticalCenter
+                }
             }
         }
     }
@@ -290,10 +294,10 @@ Item {
             readonly property string xdgValue: modelData.xdg ? String(root.xdgMap[modelData.id] || "") : ""
             width: list.width - 8
             height: 64
-            radius: Math.min(14, (root.skin.corner ?? 8) + 4)
+            radius: Math.min(16, (root.skin.corner ?? 10) + 6)
             color: root.surfaceBase
             border.width: 1
-            border.color: root.borderLine
+            border.color: Qt.alpha(root.inkColor, root.isLight ? 0.10 : 0.08)
 
             Image {
                 id: appIcon
@@ -326,8 +330,12 @@ Item {
                 Row {
                     spacing: 6
                     width: parent.width
-                    Txt { text: row.modelData.label; size: 14; weight: 620 }
+                    Txt {
+                        width: Math.min(implicitWidth, Math.max(40, parent.width - (customBadge.visible ? customBadge.width + 6 : 0) - (xdgBadge.visible ? xdgBadge.width + 6 : 0)))
+                        text: row.modelData.label; size: 14; weight: 620
+                    }
                     Rectangle {
+                        id: customBadge
                         visible: row.custom
                         height: 17
                         width: customBadgeTxt.implicitWidth + 10
@@ -344,6 +352,7 @@ Item {
                         }
                     }
                     Rectangle {
+                        id: xdgBadge
                         visible: row.modelData.xdg && !!row.xdgValue
                         height: 17
                         width: xdgBadgeTxt.implicitWidth + 10
@@ -380,11 +389,19 @@ Item {
                     hint: I18n.t("Voltar ao automático")
                     onClicked: root.chooseApp(row.modelData.id, "")
                 }
-                Btn {
-                    glyph: "open_in_new"
-                    hint: I18n.t("Abrir aplicativo")
-                    enabled: !!row.resolved?.entry
-                    onClicked: if (root.tools) root.tools.action(row.modelData.id, true)
+                Item {
+                    width: openAppBtn.width; height: openAppBtn.height
+                    HoverHandler { id: openAppHover }
+                    Btn {
+                        id: openAppBtn
+                        glyph: "open_in_new"
+                        hint: row.resolved?.entry ? I18n.t("Abrir aplicativo") : I18n.t("Aplicativo configurado ausente")
+                        enabled: !!row.resolved?.entry
+                        onClicked: if (root.tools) root.tools.action(row.modelData.id, true)
+                    }
+                    Controls.ToolTip.visible: !openAppBtn.enabled && openAppHover.hovered
+                    Controls.ToolTip.delay: 400
+                    Controls.ToolTip.text: I18n.t("Aplicativo configurado ausente")
                 }
                 Btn {
                     text: I18n.t("Alterar")
@@ -400,6 +417,25 @@ Item {
                 }
             }
         }
+        Column {
+            anchors.centerIn: parent
+            spacing: 10
+            width: Math.min(list.width - 32, 260)
+            visible: root.filteredCategories.length === 0
+            Txt {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: I18n.t("Nenhuma categoria encontrada")
+                size: 13
+                color: root.mutedColor
+            }
+            Btn {
+                visible: !!root.query
+                x: (parent.width - width) / 2
+                text: I18n.t("Limpar busca")
+                onClicked: root.clearSearch()
+            }
+        }
     }
 
     Controls.Popup {
@@ -411,6 +447,9 @@ Item {
         padding: 18
         modal: true
         focus: true
+        Controls.Overlay.modal: Rectangle {
+            color: Qt.alpha(root.isLight ? "#101218" : "#050609", root.isLight ? 0.30 : 0.58)
+        }
         closePolicy: pickerSearch.text ? Controls.Popup.CloseOnPressOutside : (Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside)
         onOpened: pickerSearch.forceActiveFocus()
         onVisibleChanged: if (root.editor && "pickingApp" in root.editor) root.editor.pickingApp = visible
@@ -481,6 +520,7 @@ Item {
                 anchors.topMargin: 8
                 anchors.bottom: pFooter.top
                 anchors.bottomMargin: 8
+                id: pickerList
                 width: parent.width
                 clip: true
                 spacing: 4
@@ -513,28 +553,63 @@ Item {
                         leftPadding: 10
                         rightPadding: 10
                         spacing: 10
-                        Image {
+                        Item {
                             width: 24
                             height: 24
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: !!appRow.modelData.entry?.icon && status === Image.Ready
-                            source: appRow.modelData.entry?.icon && root.host?.iconUrl ? (root.host.iconUrl(appRow.modelData.entry.icon) || "") : ""
-                            sourceSize: Qt.size(48, 48)
-                            fillMode: Image.PreserveAspectFit
-                            asynchronous: true
+                            Image {
+                                id: appRowIcon
+                                anchors.fill: parent
+                                visible: !!appRow.modelData.entry?.icon && status === Image.Ready
+                                source: appRow.modelData.entry?.icon && root.host?.iconUrl ? (root.host.iconUrl(appRow.modelData.entry.icon) || "") : ""
+                                sourceSize: Qt.size(48, 48)
+                                fillMode: Image.PreserveAspectFit
+                                asynchronous: true
+                            }
+                            Sym {
+                                anchors.centerIn: parent
+                                visible: !appRowIcon.visible
+                                text: root.activeCategoryObj?.glyph || "apps"
+                                size: 18
+                                color: root.mutedColor
+                            }
                         }
                         Column {
-                            width: appRow.width - 80
+                            width: Math.max(80, appRow.width - 84)
                             anchors.verticalCenter: parent.verticalCenter
                             Txt { width: parent.width; text: appRow.modelData.name; weight: appRow.active ? 630 : 520 }
                             Txt { width: parent.width; text: appRow.rawId; size: 11; color: root.mutedColor }
                         }
-                        Sym {
-                            visible: appRow.active
-                            text: "check_circle"
-                            size: 18
+                        Item {
+                            width: 20
+                            height: 20
                             anchors.verticalCenter: parent.verticalCenter
+                            Sym {
+                                anchors.centerIn: parent
+                                visible: appRow.active
+                                text: "check_circle"
+                                size: 18
+                            }
                         }
+                    }
+                }
+                Column {
+                    anchors.centerIn: parent
+                    spacing: 10
+                    width: Math.min(pickerList.width - 32, 260)
+                    visible: root.pickerApps.length === 0
+                    Txt {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        text: I18n.t("Nenhum aplicativo encontrado")
+                        size: 13
+                        color: root.mutedColor
+                    }
+                    Btn {
+                        visible: !!root.pickerQuery
+                        x: (parent.width - width) / 2
+                        text: I18n.t("Limpar busca")
+                        onClicked: pickerSearch.text = ""
                     }
                 }
             }

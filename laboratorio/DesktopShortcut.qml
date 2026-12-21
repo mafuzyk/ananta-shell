@@ -14,6 +14,49 @@ Item {
         return (prefs.barEdge===edge ? prefs.barSpace(output) : 0)
             + (prefs.dockVisible(output) && prefs.dockSide===edge ? prefs.dockWidth : 0)
     }
+    readonly property int rows: Math.max(1, Math.floor((height-margin("top")-margin("bottom")-12)/92))
+    readonly property var shortcuts: prefs.desktopApps.map(key=>prefs.apps.find(app=>app.id===key)).filter(Boolean)
+    Repeater {
+        model: desk.shortcuts
+        delegate: Controls.AbstractButton {
+            id: shortcut
+            required property int index
+            required property var modelData
+            readonly property int slot: index+(desk.prefs.desktopIcon==="trash"?1:0)
+            x: desk.margin("left")+4+Math.floor(slot/desk.rows)*94
+            y: desk.margin("top")+5+(slot%desk.rows)*92
+            width: 92; height: 90; padding: 0
+            hoverEnabled: true
+            Accessible.name: modelData.name
+            Accessible.onPressAction: desk.host.tools.fromScreen(modelData.id,desk.output)
+            onDoubleClicked: desk.host.tools.fromScreen(modelData.id,desk.output)
+            Controls.ToolTip.visible: hovered && label.truncated
+            Controls.ToolTip.delay: 500
+            Controls.ToolTip.text: modelData.name
+            background: Rectangle {
+                color: shortcut.hovered?"#29ffffff":"transparent"
+                border.color: shortcut.hovered?"#60ffffff":"transparent"
+                radius: 3
+            }
+            contentItem: Item {
+                SystemIcon {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: 4; width: 46; height: width
+                    host: desk.host; theme: desk.theme; skin: desk.prefs.barTheme
+                    name: shortcut.modelData.id; entry: shortcut.modelData.entry
+                }
+                Text {
+                    id: label
+                    y: 53; width: parent.width-4; x: 2
+                    text: shortcut.modelData.name; textFormat: Text.PlainText
+                    horizontalAlignment: Text.AlignHCenter
+                    font.family: desk.theme.family; font.pixelSize: 12
+                    color: "white"; style: Text.Outline; styleColor: "#ba000000"
+                    wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
+                }
+            }
+        }
+    }
     Loader {
         active:desk.prefs.desktopIcon!=="off"
         x:desk.home ? desk.width-width-desk.margin("right")-13 : desk.margin("left")+4

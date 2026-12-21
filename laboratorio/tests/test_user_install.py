@@ -229,6 +229,13 @@ class UserInstallTests(unittest.TestCase):
             enable_session_services=None,
         )
 
+    def test_display_feature_enables_hardware_and_repair_preserves_it(self):
+        self.run_cmd()
+        unit=self.home/'.config/systemd/user'/SYSTEMD_UNIT_NAME
+        for hardware in (True,None,False):
+            ui.configure_session(self.env,template_dirs=(),hardware=hardware)
+            self.assertEqual('_session --brilho' in unit.read_text(),hardware is not False)
+
     def test_configure_session_without_template_falls_back_to_systemd(self):
         self.run_cmd()
         digest = ui.deploy.version(self.src)
@@ -305,6 +312,38 @@ class UserInstallTests(unittest.TestCase):
         pref = ui.session_services.session_services_pref_path(self.env)
         self.assertEqual(pref.read_bytes(), b'{\n  "enabled": false\n}\n')
         self.assertFalse(ui.session_services.session_services_enabled(self.env))
+
+    def test_configure_session_applies_kde_and_gtk_theme(self):
+        self.run_cmd()
+        result = ui.configure_session(self.env, template_dirs=())
+        self.assertIn("systemd", result)
+        scheme = self.home / "dados/color-schemes/Ananta.colors"
+        self.assertTrue(scheme.is_file())
+        self.assertIn("ColorScheme=Ananta\n", scheme.read_text(encoding="utf-8"))
+        kdeglobals = self.home / ".config/kdeglobals"
+        self.assertTrue(kdeglobals.is_file())
+        self.assertIn("ColorScheme=Ananta\n", kdeglobals.read_text(encoding="utf-8"))
+        colors = self.home / ".config/gtk-3.0/ananta-colors.css"
+        self.assertTrue(colors.is_file())
+        self.assertIn("@define-color accent_color #c1c1ff;", colors.read_text(encoding="utf-8"))
+        self.assertTrue((self.home / ".config/gtk-4.0/ananta-colors.css").is_file())
+
+    def test_configure_session_skips_theme_when_session_services_disabled(self):
+        self.run_cmd()
+        ui.configure_session(
+            self.env, template_dirs=(), enable_session_services=False
+        )
+        self.assertFalse((self.home / "dados/color-schemes/Ananta.colors").exists())
+        self.assertFalse((self.home / ".config/kdeglobals").exists())
+        self.assertFalse((self.home / ".config/gtk-3.0/ananta-colors.css").exists())
+
+    def test_configure_session_skips_theme_in_nested_environment(self):
+        self.run_cmd()
+        nested = dict(self.env, MAFU_NESTED="1")
+        ui.configure_session(nested, template_dirs=())
+        self.assertFalse((self.home / "dados/color-schemes/Ananta.colors").exists())
+        self.assertFalse((self.home / ".config/kdeglobals").exists())
+        self.assertFalse((self.home / ".config/gtk-3.0/ananta-colors.css").exists())
 
     def test_rollback_syncs_systemd_login_pin_atomically(self):
         self.run_cmd()

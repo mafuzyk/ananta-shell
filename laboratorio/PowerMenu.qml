@@ -23,7 +23,7 @@ Item {
         suspend:I18n.t("Segure para suspender"), hibernate:I18n.t("Segure para hibernar"),
         reboot:I18n.t("Segure para reiniciar"), poweroff:I18n.t("Segure para desligar")
     })[chosen] || ""
-    readonly property string fallback:!power.desktop?I18n.t("Ações de energia disponíveis na sessão verificada."):
+    readonly property string fallback:!power.desktop?I18n.t("Estas ações exigem uma sessão verificada."):
         power.checking?I18n.t("Consultando o sistema…"):power.busy?I18n.t("Aguardando o sistema…"):
         power.message || (index<0?I18n.t("Nenhuma ação disponível."):"")
     readonly property var titles:({

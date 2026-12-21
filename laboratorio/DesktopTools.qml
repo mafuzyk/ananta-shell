@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "WindowKeys.js" as WindowKeys
 import "Motion.js" as Motion
+import "DesktopLaunch.js" as DesktopLaunch
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -487,6 +488,11 @@ Scope {
         }
         if (["dashboard","agenda","system","weather","now"].includes(key)) {
             const name = key === "dashboard" ? "home" : key === "now" ? "music" : key
+            if (prefs.lookId==="system:windows81" && prefs.launcherMode==="grid") {
+                if (page!=="menu" || workspaceMenu) open("menu",pointer)
+                if (page==="menu") currentMenu?.showDashboard(name)
+                return
+            }
             if (page === "dashboard" && dashboard?.tab === name) { dismiss(); return }
             if (page !== "dashboard") open("dashboard",pointer)
             dashboard?.resetView(name)
@@ -580,7 +586,7 @@ Scope {
             Quickshell.execDetached([koral.program])
         } else if (choice.entry) {
             dismiss()
-            choice.entry.execute()
+            launchEntry(choice.entry)
         } else {
             if (page !== "menu") open("menu",pointer)
             error = "Escolha outro aplicativo para esse atalho."
@@ -594,6 +600,22 @@ Scope {
         command: ["test","-x",program]
         running: true
         onExited: code => available = code === 0
+    }
+    function launchEntry(entry: var): void {
+        if (!entry) return
+        const needs = DesktopLaunch.needsHelper(entry, Quickshell.env("QT_QPA_PLATFORMTHEME") || "")
+        if (needs && !!entry.execString) {
+            const terminalCmd = entry.runInTerminal === true
+                ? (koral.available ? koral.program : (prefs.resolve("terminal")?.entry?.command?.[0] || ""))
+                : ""
+            Quickshell.execDetached(DesktopLaunch.helperArgs(
+                Quickshell.env("ANANTA_PYTHON") || "python3",
+                Quickshell.shellPath("desktop_launch.py"),
+                entry,
+                terminalCmd))
+        } else {
+            entry.execute()
+        }
     }
     function day(d: date, screen: var): void {
         preferredOutput=screen

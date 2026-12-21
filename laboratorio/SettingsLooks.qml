@@ -111,13 +111,15 @@ Column {
     }
     SettingsGroup {
         width:parent.width;view:gallery.view
-        block:Catalog.group("",[Catalog.pick("settingsTheme","Estilo dos ajustes",Catalog.linked,"settings","Automático acompanha o estilo da barra"),
+        block:Catalog.group("",[Catalog.pick("settingsTone","Modo",Catalog.modes,"dark_mode"),
+            Catalog.pick("settingsTheme","Estilo dos ajustes",Catalog.linked,"settings","Automático acompanha o estilo da barra"),
             Catalog.toggle("dynamicColors","Cores dinâmicas do papel de parede","palette","Puxa a paleta do wallpaper mesmo em presets de sistema ou end4"),
             Catalog.pick("includeBackdrop","Aplicar estilo",[[true,"Completo"],[false,"Só layout"]],"wallpaper",
                 gallery.prefs.includeBackdrop?"Inclui fundo, paleta, avatar e retrato.":"Mantém seu fundo, sua paleta e suas fotos."),
             Catalog.toggle("widgetGlass",I18n.t("Vidro nos widgets"),"blur_on"),
             Catalog.toggle("includeZones","Usar fusos do preset end4","public","Com a opção desligada, seus relógios mantêm as cidades escolhidas.")])
     }
+    DesktopAppPicker { width:parent.width; prefs:gallery.prefs; ink:gallery.skin.ink }
     Row {
         visible:!gallery.view.dialog
         spacing:6

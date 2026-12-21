@@ -29,7 +29,8 @@ BUNDLES = {
         "ffmpeg qt6-multimedia pipewire wireplumber",
         "grim wf-recorder wl-clipboard-rs imagemagick cairo",
         "ddcutil brightnessctl clang glibc-devel pkgconf wayland-devel wayland-protocols-devel wl-clipboard-rs",
-        "matugen qrencode curl networkmanager bluez upower polkit python-pygobject kf6-kwallet kwallet-pam polkit-kde-agent",
+        "matugen qrencode curl networkmanager bluez upower polkit python-pygobject kf6-kwallet kwallet-pam polkit-kde-agent "
+        "plasma-integration breeze breeze-icons breeze-gtk-theme",
     ),
     "arch": (
         "python quickshell hyprland hyprlock git systemd dbus qt6-declarative qt6-wayland qt6-svg qt6-imageformats xdg-utils "
@@ -37,7 +38,8 @@ BUNDLES = {
         "ffmpeg qt6-multimedia pipewire pipewire-audio wireplumber",
         "grim wf-recorder wl-clipboard imagemagick cairo",
         "ddcutil brightnessctl gcc pkgconf wayland wayland-protocols wl-clipboard",
-        "matugen qrencode curl networkmanager bluez upower polkit python-gobject kwallet kwallet-pam polkit-kde-agent",
+        "matugen qrencode curl networkmanager bluez upower polkit python-gobject kwallet kwallet-pam polkit-kde-agent "
+        "plasma-integration breeze breeze-icons breeze-gtk",
     ),
     "fedora": (
         "python3 quickshell hyprland hyprlock git systemd dbus-daemon qt6-qtdeclarative qt6-qtwayland qt6-qtsvg qt6-qtimageformats xdg-utils "
@@ -46,7 +48,8 @@ BUNDLES = {
         "grim wf-recorder wl-clipboard ImageMagick cairo",
         "ddcutil brightnessctl gcc glibc-devel pkgconf-pkg-config wayland-devel wayland-protocols-devel wl-clipboard",
         "matugen qrencode curl NetworkManager bluez upower polkit python3-gobject "
-        "xdg-desktop-portal-hyprland kf6-kwallet pam-kwallet polkit-kde",
+        "xdg-desktop-portal-hyprland kf6-kwallet pam-kwallet polkit-kde "
+        "plasma-integration plasma-breeze breeze-icon-theme breeze-gtk",
     ),
     "ubuntu": (
         "python3 quickshell hyprland hyprlock git systemd dbus-daemon dbus-user-session libpam-systemd qt6-wayland "
@@ -58,7 +61,8 @@ BUNDLES = {
         "grim wf-recorder wl-clipboard imagemagick libcairo2",
         "ddcutil brightnessctl gcc libc6-dev pkgconf libwayland-bin libwayland-dev wayland-protocols wl-clipboard",
         "matugen qrencode curl network-manager bluez upower polkitd python3-gi "
-        "xdg-desktop-portal-hyprland polkit-kde-agent-1 libpam-kwallet5",
+        "xdg-desktop-portal-hyprland polkit-kde-agent-1 libpam-kwallet5 "
+        "plasma-integration breeze breeze-icon-theme breeze-gtk-theme",
     ),
     "nixos": (
         "python3 quickshell hyprland hyprlock git systemd dbus qt6.qtdeclarative qt6.qtwayland qt6.qtsvg qt6.qtimageformats xdg-utils "
@@ -67,7 +71,8 @@ BUNDLES = {
         "grim wf-recorder wl-clipboard imagemagick cairo",
         "ddcutil brightnessctl gcc pkg-config wayland wayland.dev wayland-protocols wl-clipboard",
         "matugen qrencode curl networkmanager bluez upower polkit "
-        "kdePackages.kwallet kdePackages.kwallet-pam kdePackages.polkit-kde-agent-1",
+        "kdePackages.kwallet kdePackages.kwallet-pam kdePackages.polkit-kde-agent-1 "
+        "kdePackages.plasma-integration kdePackages.breeze kdePackages.breeze-icons kdePackages.breeze-gtk",
     ),
 }
 _HYPRLAND_ONLY = frozenset({"hyprland", "hyprlock", "xdg-desktop-portal-hyprland"})

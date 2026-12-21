@@ -12,10 +12,9 @@ Scope {
     readonly property bool eligible: !!host.desktopMode && !!host.profile?.ready &&
         !host.guard?.locked && !host.guard?.secure &&
         host.tools?.page !== "lock-preview" &&
-        Quickshell.env("ANANTA_DAILY") === "1" &&
+        (Quickshell.env("ANANTA_DAILY") === "1" || host.portableDaily === true) &&
         !Quickshell.env("MAFU_NESTED") &&
-        !Quickshell.env("ANANTA_GUEST") &&
-        Quickshell.env("QT_QPA_PLATFORMTHEME") === "kde"
+        !Quickshell.env("ANANTA_GUEST")
     property string lastSynced: ""
     property string sending: ""
     property bool queued: false

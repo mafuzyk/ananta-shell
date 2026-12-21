@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "laboratorio"))
 import ananta_state
 import daily_install as deploy
+import kde_theme_sync
 import session_services
 import installer_i18n as i18n
 from installer_i18n import tr
@@ -429,6 +430,12 @@ def configure_portable(env, compositor, *, enable=True, keyboard=None, enable_se
                 session_services.set_session_services_enabled(env, enable_session_services)
             if session_services.session_services_enabled(env):
                 session_services.ensure_portal_config(dict(env, ANANTA_SESSION_BACKEND=compositor))
+            if (enable_session_services is not False
+                    and session_services.session_services_enabled(env)):
+                try:
+                    kde_theme_sync.apply_on_install(env)
+                except (OSError, ValueError, Conflict):
+                    pass
         paths = portable_config.configure(env, compositor, enable=enable, keyboard=keyboard)
         return f"{compositor}: " + (", ".join(map(str, paths)) if paths else tr("pronto"))
 
@@ -454,6 +461,7 @@ def _cleanup_obsolete_preview_shortcut(env):
 def configure_session(
     env,
     *,
+    hardware: bool | None = None,
     template_dirs=deploy.HYPRLAND_TEMPLATE_DIRS,
     trusted_uid=0,
     keyboard=None,
@@ -485,6 +493,10 @@ def configure_session(
                 session_services.ensure_portal_config(env)
             except (OSError, Conflict):
                 pass
+            try:
+                kde_theme_sync.apply_on_install(env)
+            except (OSError, ValueError, Conflict):
+                pass
         runtime = env.get("XDG_RUNTIME_DIR")
         if runtime:
             runtime_dir = Path(runtime)
@@ -496,7 +508,7 @@ def configure_session(
         updated = deploy._configure_standalone_locked(
             env, base, target, versions[-1],
             template_dirs=template_dirs, trusted_uid=trusted_uid,
-            keyboard=keyboard,
+            keyboard=keyboard, hardware=hardware,
         )
         return tr("Sessão Hyprland configurada em {target} (versão {version}). Ao entrar no Hyprland, a Ananta iniciará automaticamente.").format(
             target=updated, version=versions[-1][:12])

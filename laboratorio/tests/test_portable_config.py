@@ -18,6 +18,12 @@ if str(LAB) not in sys.path:
 import portable_config as pc
 
 ACTIONS = ("menu", "controls", "notices", "settings", "power-menu")
+THEME_ENV = {
+    "QT_QPA_PLATFORMTHEME": "kde",
+    "KDE_SESSION_VERSION": "6",
+    "XDG_MENU_PREFIX": "plasma-",
+    "QT_QPA_PLATFORM": "wayland;xcb",
+}
 
 
 class PortableConfigTests(unittest.TestCase):
@@ -28,6 +34,9 @@ class PortableConfigTests(unittest.TestCase):
         self.root.mkdir()
         self.env = {"HOME": str(self.root)}
         self.config = self.root / ".config"
+        theme_patch = patch.object(pc, "_detect_theme_env", return_value={})
+        theme_patch.start()
+        self.addCleanup(theme_patch.stop)
 
     def launcher(self, compositor):
         return str(self.root / ".local/bin" / f"ananta-{compositor}")
@@ -55,16 +64,20 @@ class PortableConfigTests(unittest.TestCase):
         self.assertFalse(self.config.exists())
 
     def test_dry_run_lists_paths_without_creating_directories(self):
-        for compositor, expected in (
-            ("niri", [self.config / "niri/config.kdl"]),
-            ("mangowc", [self.config / "mango/config.conf"]),
-            ("labwc", [self.config / "labwc/rc.xml",
-                       self.config / "labwc/autostart"]),
-        ):
-            with self.subTest(compositor=compositor):
-                changed = pc.configure(self.env, compositor, dry_run=True)
-                self.assertEqual(changed, [str(path) for path in expected])
-                self.assertFalse(self.config.exists())
+        for detected in ({}, THEME_ENV):
+            with self.subTest(detected=bool(detected)), \
+                    patch.object(pc, "_detect_theme_env", return_value=detected):
+                for compositor, expected in (
+                    ("niri", [self.config / "niri/config.kdl"]),
+                    ("mangowc", [self.config / "mango/config.conf"]),
+                    ("labwc", [self.config / "labwc/rc.xml",
+                               self.config / "labwc/autostart"]
+                              + ([self.config / "labwc/environment"] if detected else [])),
+                ):
+                    with self.subTest(compositor=compositor):
+                        changed = pc.configure(self.env, compositor, dry_run=True)
+                        self.assertEqual(changed, [str(path) for path in expected])
+                        self.assertFalse(self.config.exists())
         self.assertFalse((self.root / ".local").exists())
 
     def test_niri_absent_base_shortcuts_motion_startup_and_disable(self):
@@ -503,6 +516,171 @@ class PortableConfigTests(unittest.TestCase):
         path.write_text(path.read_text() + "# user added later\n")
         pc.configure(self.env, "mangowc", enable=False)
         self.assertEqual(path.read_text(), original + "# user added later\n")
+
+    def test_niri_theme_env_creates_and_updates_environment_blocks(self):
+        with patch.object(pc, "_detect_theme_env", return_value=THEME_ENV):
+            paths = pc.configure(self.env, "niri")
+        path = self.config / "niri/config.kdl"
+        self.assertEqual(paths, [str(path)])
+        text = path.read_text()
+        self.assertIn(pc.NIRI_ENV_START, text)
+        self.assertIn(pc.NIRI_ENV_END, text)
+        self.assertIn("environment {", text)
+        for key, value in THEME_ENV.items():
+            self.assertIn(f'{key} "{value}"', text)
+        with patch.object(pc, "_detect_theme_env", return_value=THEME_ENV):
+            self.assertEqual(pc.configure(self.env, "niri"), [])
+            self.assertEqual(pc.configure(self.env, "niri", enable=False), [str(path)])
+        self.assertNotIn("ananta-niri", path.read_text())
+
+        original = (
+            "// my niri\n"
+            "environment {\n"
+            '    TERM "foot"\n'
+            '    QT_QPA_PLATFORMTHEME "gtk"\n'
+            "}\n"
+            "binds {\n"
+            '    Mod+T { spawn "foot"; }\n'
+            "}\n"
+        )
+        path.write_text(original)
+        with patch.object(pc, "_detect_theme_env", return_value=THEME_ENV):
+            pc.configure(self.env, "niri")
+        text = path.read_text()
+        self.assertIn('TERM "foot"', text)
+        self.assertEqual(text.count("QT_QPA_PLATFORMTHEME"), 1)
+        self.assertIn('QT_QPA_PLATFORMTHEME "gtk"', text)
+        self.assertIn('KDE_SESSION_VERSION "6"', text)
+        self.assertIn(pc.NIRI_ENV_START, text)
+        self.assertLess(text.index("environment {"), text.index(pc.NIRI_ENV_START))
+        with patch.object(pc, "_detect_theme_env", return_value=THEME_ENV):
+            pc.configure(self.env, "niri", enable=False)
+        self.assertEqual(path.read_text(), original)
+
+    def test_mangowc_theme_env_conf_and_toml_roundtrips(self):
+        with patch.object(pc, "_detect_theme_env", return_value=THEME_ENV):
+            paths = pc.configure(self.env, "mangowc")
+        conf = self.config / "mango/config.conf"
+        self.assertEqual(paths, [str(conf)])
+        text = conf.read_text()
+        for key, value in THEME_ENV.items():
+            self.assertIn(f"env={key},{value}\n", text)
+        with patch.object(pc, "_detect_theme_env", return_value=THEME_ENV):
+            self.assertEqual(pc.configure(self.env, "mangowc", enable=False), [str(conf)])
+        self.assertNotIn("ananta-mangowc", conf.read_text())
+        conf.unlink()
+
+        original = (
+            "# my mango\n"
+            "env=QT_QPA_PLATFORMTHEME,gtk\n"
+            "env=USER_VAR,keep\n"
+            "bind=Alt,Return,spawn,foot\nbind=SUPER,m,quit\n"
+        )
+        conf.write_text(original)
+        with patch.object(pc, "_detect_theme_env", return_value=THEME_ENV):
+            pc.configure(self.env, "mangowc")
+        text = conf.read_text()
+        self.assertEqual(text.count("env=QT_QPA_PLATFORMTHEME,"), 1)
+        self.assertIn("env=QT_QPA_PLATFORMTHEME,gtk\n", text)
+        self.assertIn("env=USER_VAR,keep\n", text)
+        self.assertIn("env=KDE_SESSION_VERSION,6\n", text)
+        self.assertIn("env=QT_QPA_PLATFORM,wayland;xcb\n", text)
+        with patch.object(pc, "_detect_theme_env", return_value=THEME_ENV):
+            pc.configure(self.env, "mangowc", enable=False)
+        self.assertEqual(conf.read_text(), original)
+        conf.unlink()
+
+        toml_path = self.config / "mango/config.toml"
+        original_toml = (
+            '[global]\n'
+            'xkb_rules_layout = "us"\n'
+            '\n'
+            '[bind.default]\n'
+            '"SUPER+space" = "spawn,my-launcher"\n'
+        )
+        toml_path.write_text(original_toml)
+        with patch.object(pc, "_detect_theme_env", return_value=THEME_ENV):
+            paths = pc.configure(self.env, "mangowc")
+        self.assertEqual(paths, [str(toml_path)])
+        text = toml_path.read_text()
+        self.assertEqual(text.count("[env]"), 1)
+        self.assertIn("[env]\n", text)
+        for key, value in THEME_ENV.items():
+            self.assertIn(f'{key} = "{value}"\n', text)
+        with patch.object(pc, "_detect_theme_env", return_value=THEME_ENV):
+            self.assertEqual(pc.configure(self.env, "mangowc"), [])
+            pc.configure(self.env, "mangowc", enable=False)
+        self.assertEqual(toml_path.read_text(), original_toml)
+
+        original_toml = (
+            '[global]\n'
+            'xkb_rules_layout = "us"\n'
+            '\n'
+            '[env]\n'
+            'USER_VAR = "keep"\n'
+            'QT_QPA_PLATFORMTHEME = "gtk"\n'
+            '\n'
+            '[bind.default]\n'
+            '"SUPER+space" = "spawn,my-launcher"\n'
+        )
+        toml_path.write_text(original_toml)
+        with patch.object(pc, "_detect_theme_env", return_value=THEME_ENV):
+            pc.configure(self.env, "mangowc")
+        text = toml_path.read_text()
+        self.assertIn('USER_VAR = "keep"\n', text)
+        self.assertEqual(text.count('QT_QPA_PLATFORMTHEME = "gtk"'), 1)
+        self.assertNotIn('QT_QPA_PLATFORMTHEME = "kde"', text)
+        self.assertEqual(text.count("[env]"), 1)
+        self.assertIn('KDE_SESSION_VERSION = "6"\n', text)
+        self.assertIn(pc.MANGO_ENV_START, text)
+        self.assertLess(text.index("[env]"), text.index(pc.MANGO_ENV_START))
+        with patch.object(pc, "_detect_theme_env", return_value=THEME_ENV):
+            pc.configure(self.env, "mangowc", enable=False)
+        self.assertEqual(toml_path.read_text(), original_toml)
+
+    def test_labwc_theme_env_blocks_skip_user_env_and_restore(self):
+        with patch.object(pc, "_detect_theme_env", return_value=THEME_ENV):
+            paths = pc.configure(self.env, "labwc")
+        env_path = self.config / "labwc/environment"
+        self.assertIn(str(env_path), paths)
+        text = env_path.read_text()
+        self.assertIn(pc.LABWC_THEME_START, text)
+        self.assertIn(pc.LABWC_THEME_END, text)
+        for key, value in THEME_ENV.items():
+            self.assertIn(f"{key}={value}\n", text)
+        with patch.object(pc, "_detect_theme_env", return_value=THEME_ENV):
+            self.assertEqual(pc.configure(self.env, "labwc", enable=False), paths)
+        self.assertFalse(env_path.exists())
+
+        folder = self.config / "labwc"
+        folder.mkdir(parents=True, exist_ok=True)
+        original_rc = (
+            "<labwc_config>\n"
+            "  <keyboard>\n"
+            "    <default />\n"
+            "  </keyboard>\n"
+            "</labwc_config>\n"
+        )
+        (folder / "rc.xml").write_text(original_rc)
+        original_env = "XCURSOR_THEME=Adwaita\nQT_QPA_PLATFORMTHEME=gtk\n"
+        env_path.write_text(original_env)
+        with patch.object(pc, "_detect_theme_env", return_value=THEME_ENV):
+            pc.configure(self.env, "labwc", keyboard="br")
+        text = env_path.read_text()
+        self.assertIn("XCURSOR_THEME=Adwaita\n", text)
+        self.assertIn("XKB_DEFAULT_LAYOUT=br\n", text)
+        self.assertEqual(text.count("QT_QPA_PLATFORMTHEME="), 1)
+        self.assertIn("QT_QPA_PLATFORMTHEME=gtk\n", text)
+        self.assertIn("KDE_SESSION_VERSION=6\n", text)
+        self.assertIn(pc.LABWC_KEYBOARD_START, text)
+        self.assertIn(pc.LABWC_THEME_START, text)
+        with patch.object(pc, "_detect_theme_env", return_value=THEME_ENV):
+            self.assertEqual(pc.configure(self.env, "labwc"), [])
+            self.assertIn("XKB_DEFAULT_LAYOUT=br\n", env_path.read_text())
+            self.assertIn("KDE_SESSION_VERSION=6\n", env_path.read_text())
+            pc.configure(self.env, "labwc", enable=False)
+        self.assertEqual(env_path.read_text(), original_env)
+        self.assertEqual((folder / "rc.xml").read_text(), original_rc)
 
     def test_disable_without_markers_is_noop(self):
         for compositor, relative in (

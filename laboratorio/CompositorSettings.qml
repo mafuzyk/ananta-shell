@@ -51,7 +51,7 @@ Item {
         I18n.t("Ajustes do Jay indisponíveis nesta sessão.")
     onBackendAvailableChanged: {
         if (backendAvailable) Qt.callLater(panel.readAvailableOutput)
-        else stopRecording()
+        else { borderSyncTimer.stop(); stopRecording() }
     }
     // A Wayland placeholder is not an output. Wait for the same named,
     // nonzero screens used for layer-shell before reading a live Jay profile.
@@ -311,11 +311,107 @@ Item {
     readonly property color base: theme.base
     readonly property color surfaceBg: Looks.popupSurface(theme)
     readonly property bool isLight: Looks.luminance(surfaceBg) >= 0.5
-    readonly property color cardBg: theme.cardColor || theme.surface || (isLight ? Qt.darker(surfaceBg, 1.04) : Qt.darker(surfaceBg, 1.24))
-    readonly property color flatBg: isLight ? Qt.darker(surfaceBg, 1.07) : Qt.lighter(surfaceBg, 1.18)
+    readonly property color cardBg: theme.sidebarColor || theme.surface || theme.editorCard || (isLight ? Qt.tint(surfaceBg, Qt.alpha(accent, 0.08)) : Qt.darker(surfaceBg, 1.24))
+    readonly property color flatBg: isLight ? Qt.darker(cardBg, 1.05) : Qt.lighter(surfaceBg, 1.18)
     readonly property color borderColor: theme.border || Qt.alpha(ink, isLight ? 0.16 : 0.22)
     readonly property color focusRing: Looks.fitAccent(accent, cardBg, 3.0)
-    readonly property color errorColor: Looks.fitAccent(isLight ? "#b11d32" : "#ffb4ab", cardBg, 4.5)
+    readonly property color errorColor: Looks.fitAccent(isLight ? "#b11d32" : "#f28b82", cardBg, 4.5)
+    readonly property bool matugenBorders: hyprland && !!theme.model.profile?.setup?.hyprMatugenBorders
+    readonly property bool matugenFullGradient: theme.model.profile?.setup?.hyprMatugenGradient !== false
+    property bool borderSyncPaused: false
+    readonly property string borderSyncNote: borderSyncPaused ? I18n.t("Sincronização pausada após edição manual das bordas.") : ""
+    property string lastBorderKey: ""
+    property string pendingBorderKey: ""
+    property bool prevMatugenBorders: false
+    property bool lastBorderDisabling: false
+    property bool borderSyncPending: false
+    readonly property bool borderSyncEligible: canSyncBorders() && !borderSync.running
+    onBorderSyncEligibleChanged: if (borderSyncEligible && borderSyncPending) borderSyncTimer.restart()
+    onMatugenBordersChanged: scheduleBorderSync()
+    onMatugenFullGradientChanged: scheduleBorderSync()
+    onReadyChanged: if (ready) scheduleBorderSync()
+    Connections {
+        target: panel.theme
+        function onColorsChanged(): void { panel.scheduleBorderSync() }
+    }
+    function canSyncBorders(): bool {
+        return hyprland && backendAvailable && ready && !loading && !helper.running &&
+            !modified && !theme.loading && !theme.model.profile?.preparing && !!usedConnector
+    }
+    function scheduleBorderSync(): void {
+        borderSyncPending = matugenBorders || prevMatugenBorders || borderSync.running
+        if (borderSyncEligible && borderSyncPending) borderSyncTimer.restart()
+    }
+    Timer {
+        id: borderSyncTimer
+        interval: 350
+        onTriggered: {
+            if (!panel.borderSyncEligible) return
+            panel.borderSyncPending = false
+            if (!panel.matugenBorders) {
+                if (!panel.prevMatugenBorders) return
+                panel.lastBorderDisabling = true
+                panel.pendingBorderKey = ""
+                const payload = { op: "sync_borders", connector: panel.usedConnector, disable: true }
+                borderSync.command = [(Quickshell.env("ANANTA_PYTHON") || "python3"), "-ISB", Quickshell.shellPath("adapters/hyprland/settings.py"), JSON.stringify(payload)]
+                borderSync.running = true
+                return
+            }
+            const c = panel.theme.colors || ({})
+            const active = String(c.primary || "").toLowerCase()
+            const secondary = String(c.tertiary || c.secondary || c.primary || "").toLowerCase()
+            const inactive = String(c.surface_container_highest || c.primary_container || c.surface || "").toLowerCase()
+            const hex = /^#[0-9a-f]{6}$/
+            if (!hex.test(active) || !hex.test(secondary) || !hex.test(inactive)) return
+            const key = panel.usedConnector + "|" + active + "|" + secondary + "|" + inactive + "|" + (panel.matugenFullGradient ? "1" : "0")
+            if (key === panel.lastBorderKey) return
+            panel.lastBorderDisabling = false
+            panel.pendingBorderKey = key
+            const payload = {
+                op: "sync_borders",
+                connector: panel.usedConnector,
+                active: active,
+                secondary: secondary,
+                inactive: inactive,
+                fullGradient: panel.matugenFullGradient
+            }
+            borderSync.command = [(Quickshell.env("ANANTA_PYTHON") || "python3"), "-ISB", Quickshell.shellPath("adapters/hyprland/settings.py"), JSON.stringify(payload)]
+            borderSync.running = true
+        }
+    }
+    Process {
+        id: borderSync
+        environment: ({ "PYTHONDONTWRITEBYTECODE": "1" })
+        stdout: StdioCollector { id: borderOut; waitForEnd: true }
+        onExited: (code, signal) => {
+            let result
+            try { result = JSON.parse(borderOut.text.trim().split("\n").pop()) } catch (err) {}
+            if (code !== 0 || signal || !result?.ok) {
+                if (result?.error) console.warn("sync_borders:", result.error)
+                return
+            }
+            panel.borderSyncPaused = result.skipped === "external"
+            if (panel.lastBorderDisabling) {
+                panel.lastBorderKey = ""
+                panel.prevMatugenBorders = false
+            } else {
+                panel.lastBorderKey = panel.pendingBorderKey
+                panel.prevMatugenBorders = true
+            }
+            if (!panel.modified && !panel.loading) {
+                panel.revision = result.revision
+                panel.hasBackup = !!result.backup
+                panel.exists = !!result.exists
+                panel.original = Object.assign({}, result.values)
+                panel.values = Object.assign({}, result.values)
+                if (Array.isArray(result.customShortcuts)) {
+                    panel.originalCustomShortcuts = result.customShortcuts.slice()
+                    panel.customShortcuts = panel.originalCustomShortcuts.slice()
+                }
+                if (result.serviceKeys) panel.serviceKeys = result.serviceKeys
+            }
+        }
+    }
 
     FileView {
         path: panel.hyprland ? Quickshell.shellPath("adapters/hyprland/settings.json") : ""
@@ -387,6 +483,10 @@ Item {
             panel.original = Object.assign({}, result.values)
             panel.values = Object.assign({}, result.values)
             panel.history = []
+            if (panel.lastOp === "save") {
+                panel.borderSyncPaused = false
+                panel.lastBorderKey = ""
+            }
             panel.status = panel.lastOp === "save" ? "Ajustes aplicados no Hyprland." :
                 panel.lastOp === "undo" ? "Cópia anterior recuperada." : ""
         }
@@ -590,9 +690,13 @@ Item {
         property string glyph: ""
         property bool selected: false
         property bool flat: false
+        property bool quiet: false
+        property int minWidth: 36
+        property int horizontalPad: 24
         property int textSize: 14
         property string caption: text
-        implicitWidth: Math.max(36, contents.implicitWidth + 24)
+        padding: 0
+        implicitWidth: Math.max(minWidth, contents.implicitWidth + horizontalPad)
         implicitHeight: 38
         hoverEnabled: true
         focusPolicy: Qt.StrongFocus
@@ -603,23 +707,17 @@ Item {
         Behavior on scale { MotionNumber { prefs: panel.theme.preferences; base: 120; curveName: "expressiveFastEffects" } }
         Accessible.name: caption
         background: Rectangle {
-            color: action.selected ? panel.accent : action.flat ? panel.flatBg : panel.chip
+            color: action.selected ? panel.accent
+                : action.quiet ? (action.enabled && action.hovered ? Qt.alpha(panel.ink, panel.isLight ? 0.07 : 0.09) : "transparent")
+                : action.flat ? panel.flatBg : panel.chip
             radius: Math.min(height / 2, (panel.theme.corner ?? 12) + 6)
             border.color: action.selected ? panel.ink : panel.focusRing
-            border.width: action.visualFocus ? 2 : action.selected ? 0 : 1
-            Rectangle {
-                visible: !action.visualFocus && !action.selected
-                anchors.fill: parent
-                radius: parent.radius
-                color: "transparent"
-                border.width: 1
-                border.color: panel.borderColor
-            }
+            border.width: action.visualFocus ? 2 : 0
             Rectangle {
                 anchors.fill: parent
                 radius: parent.radius
                 color: panel.ink
-                opacity: action.down ? .14 : action.hovered ? .07 : 0
+                opacity: action.enabled ? (action.down ? .14 : action.hovered && (!action.quiet || action.selected) ? .07 : 0) : 0
             }
         }
         contentItem: Item {
@@ -672,6 +770,7 @@ Item {
         width:Math.min(432,(parent?.width || 456)-24)
         height:Math.min(Math.max(172,confirmBody.implicitHeight+40),(parent?.height || 220)-24)
         padding:20;modal:true;focus:true
+        Controls.Overlay.modal: Rectangle { color: Qt.alpha(panel.isLight ? "#101218" : "#050609", panel.isLight ? 0.30 : 0.58) }
         property bool freshOpen: true
         onAboutToShow: {
             if (freshOpen) { opacity = 0; scale = 0.98 }
@@ -758,6 +857,7 @@ Item {
         focus: true
         modal: true
         padding: 20
+        Controls.Overlay.modal: Rectangle { color: Qt.alpha(panel.isLight ? "#101218" : "#050609", panel.isLight ? 0.30 : 0.58) }
         closePolicy: Controls.Popup.CloseOnPressOutside
         onOpened: grab.forceActiveFocus()
         onClosed: { freshOpen = true; panel.shortcut = null; panel.pendingMeta = ""; panel.heldKeys = []; panel.restoreReturnFocus() }
@@ -918,12 +1018,12 @@ Item {
             (field.choices.length>4 || field.choices.reduce((n,c)=>n+I18n.t(c.label).length,0)>40)
         readonly property bool stacked: kind === "range" || (kind === "choice" && !dropdown && field.choices.length > 3)
         color: panel.cardBg
-        border.width: 1
-        border.color: row.dirty ? panel.accent : panel.borderColor
-        radius: Math.min(10, (panel.theme.corner ?? 10))
-        topLeftRadius: index === 0 ? Math.min(21, (panel.theme.curve ?? 21)) : radius
+        border.width: row.dirty ? 1.5 : 1
+        border.color: row.dirty ? panel.accent : Qt.alpha(panel.ink, panel.isLight ? 0.09 : 0.07)
+        radius: 6
+        topLeftRadius: index === 0 ? 18 : radius
         topRightRadius: topLeftRadius
-        bottomLeftRadius: index === panel.filtered.length-1 ? Math.min(21, (panel.theme.curve ?? 21)) : radius
+        bottomLeftRadius: index === panel.filtered.length - 1 ? 18 : radius
         bottomRightRadius: bottomLeftRadius
         width: list.width - 10
         height: stacked ? 91 : field.help ? 78 : 65
@@ -959,7 +1059,9 @@ Item {
             enabled: !row.field.lockedDefault
             opacity: enabled ? 1 : 0.64
             property var owner: row
-            anchors.right: parent.right
+            anchors.left: row.stacked && (row.kind === "choice" || row.kind === "range") ? parent.left : undefined
+            anchors.leftMargin: 18
+            anchors.right: row.stacked && (row.kind === "choice" || row.kind === "range") ? undefined : parent.right
             anchors.rightMargin: 17
             y: row.stacked ? 41 : (parent.height - height) / 2
             sourceComponent: ({ bool: toggle, range: slider, choice: row.dropdown ? longMenu : options, color: colorButton, key: keyButton })[row.kind]
@@ -1009,7 +1111,7 @@ Item {
             Controls.Slider {
                 id: drag
                 objectName:"range-"+row.field.id
-                width: row.width - 38; height: 39
+                width: row.width - 36; height: 39
                 from: row.field.min
                 to: row.field.max
                 stepSize: row.field.step
@@ -1026,10 +1128,10 @@ Item {
                     recorded = pressed
                 }
                 background: Rectangle {
-                    height: 10
+                    height: 6
                     anchors.verticalCenter: parent.verticalCenter
                     width: drag.availableWidth
-                    color: panel.chip
+                    color: Qt.alpha(panel.ink, panel.isLight ? 0.14 : 0.16)
                     radius: height / 2
                     Rectangle {
                         height: parent.height
@@ -1041,7 +1143,7 @@ Item {
                 handle: Rectangle {
                     x: drag.visualPosition * (drag.availableWidth - width)
                     y: (drag.height - height) / 2
-                    width: 9; height: 28; radius: 5
+                    width: 14; height: 22; radius: 7
                     color: panel.accent
                     border.width: drag.visualFocus ? 2 : 0
                     border.color: panel.focusRing
@@ -1139,55 +1241,96 @@ Item {
         }
     }
 
-    Row {
-        id: tabs
-        height: 43
-        spacing: 4
+    function ensureActiveTabVisible(): void {
+        if (tabStrip.contentWidth <= tabStrip.width) {
+            tabStrip.contentX = 0
+            return
+        }
+        const item = tabRepeater.itemAt(groupIndex)
+        if (!item) return
+        const left = item.x - 8
+        const right = item.x + item.width + 8
+        const maxX = Math.max(0, tabStrip.contentWidth - tabStrip.width)
+        if (left < tabStrip.contentX) tabStrip.contentX = Math.max(0, left)
+        else if (right > tabStrip.contentX + tabStrip.width) tabStrip.contentX = Math.min(maxX, right - tabStrip.width)
+    }
+    onGroupIndexChanged: Qt.callLater(panel.ensureActiveTabVisible)
+
+    Rectangle {
+        id: tabBar
+        width: panel.width
+        height: 46
+        radius: Math.min(23, (panel.theme.curve ?? 21))
+        color: Qt.tint(panel.cardBg, Qt.alpha(panel.ink, panel.isLight ? 0.03 : 0.04))
         enabled: panel.backendAvailable && !panel.loading
-        Repeater {
-            model: panel.visibleGroups
-            Button {
-                required property var modelData
-                required property int index
-                width: (panel.width - 4 * (panel.visibleGroups.length - 1)) / panel.visibleGroups.length
-                height: 40
-                flat: true
-                textSize: panel.visibleGroups.length > 8 ? 12 : 13
-                objectName:"native-group-"+modelData.id
-                glyph: modelData.icon
-                text: I18n.t(modelData.title)
-                selected: panel.groupIndex === index
-                onClicked: panel.selectGroup(modelData.id)
+        Flickable {
+            id: tabStrip
+            anchors.fill: parent
+            anchors.margins: 4
+            clip: true
+            contentWidth: tabs.implicitWidth
+            contentHeight: height
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.HorizontalFlick
+            onWidthChanged: Qt.callLater(panel.ensureActiveTabVisible)
+            onContentWidthChanged: Qt.callLater(panel.ensureActiveTabVisible)
+            Row {
+                id: tabs
+                spacing: 4
+                height: tabStrip.height
+                Repeater {
+                    id: tabRepeater
+                    model: panel.visibleGroups
+                    Button {
+                        required property var modelData
+                        required property int index
+                        minWidth: 72
+                        horizontalPad: 22
+                        height: 38
+                        flat: false
+                        quiet: true
+                        textSize: 13
+                        objectName: "native-group-" + modelData.id
+                        glyph: modelData.icon
+                        text: modelData.id === "apps" ? I18n.t("Aplicativos") : I18n.t(modelData.title)
+                        caption: I18n.t(modelData.title)
+                        selected: panel.groupIndex === index
+                        onSelectedChanged: if (selected) Qt.callLater(panel.ensureActiveTabVisible)
+                        onClicked: panel.selectGroup(modelData.id)
+                    }
+                }
             }
         }
     }
 
     Column {
-        y: 56; spacing: 11
+        anchors.top: parent.top
+        anchors.topMargin: 56
+        anchors.bottom: parent.bottom
+        spacing: 12
         width: 317
         HyprPreviewCard {
             width: parent.width
-            height: 251
+            height: panel.isAppsGroup ? parent.height : 262
             editor: panel
             skin: panel.theme
             compact: false
         }
         Rectangle {
+            visible: !panel.isAppsGroup
             width: parent.width
-            height: 158
-            radius: Math.min(21, (panel.theme.curve ?? 21))
+            height: Math.max(150, parent.height - 274)
+            radius: 21
             color: panel.cardBg
-            border.width: 1
-            border.color: panel.borderColor
+            border.width: 0
             Label {
                 x: 15; y: 16
+                width: parent.width - 70
                 size: 17; weight: 615
-                text: panel.isAppsGroup ? I18n.t("Apps padrões") :
-                    panel.modified ? I18n.n(panel.modified, "%1 alteração", "%1 alterações") : panel.hyprland ? panel.compositorName : panel.live ? I18n.t("Sessão Jay") : panel.exists ? I18n.t("Perfil salvo") : I18n.t("Perfil de teste")
+                text: panel.modified ? I18n.n(panel.modified, "%1 alteração", "%1 alterações") : panel.hyprland ? panel.compositorName : panel.live ? I18n.t("Sessão Jay") : panel.exists ? I18n.t("Perfil salvo") : I18n.t("Perfil de teste")
             }
             Button {
-                visible: !panel.isAppsGroup
-                x: 260; y: 9; width: 40; height: 37
+                x: parent.width - width - 15; y: 9; width: 40; height: 37
                 objectName:"native-undo"
                 glyph: "undo"
                 caption: panel.history.length ? I18n.t("Desfazer mudança") : I18n.t("Restaurar cópia anterior")
@@ -1200,17 +1343,20 @@ Item {
                 maximumLineCount: 3
                 wrapMode: Text.Wrap
                 color: panel.failure ? panel.errorColor : panel.faint
-                text: panel.isAppsGroup ? I18n.t("Os apps padrões da shell são salvos automaticamente neste computador.") :
-                    panel.unavailable || I18n.message(panel.status) || (panel.modified && panel.group.id==="monitors" && panel.monitors.length>1 ?
+                text: panel.unavailable || I18n.message(panel.status) || (panel.modified && panel.group.id==="monitors" && panel.monitors.length>1 ?
                     I18n.t("Salve ou desfaça para trocar de monitor.") : panel.hyprland ? panel.resting : !panel.live ? I18n.t("O perfil separado vale para a próxima sessão Jay.") :
                     panel.original.auto_reload ? I18n.t("O Jay recarrega o perfil ao salvar.") : I18n.t("Recarregue o Jay após salvar as mudanças."))
             }
             Row {
-                visible: !panel.isAppsGroup
-                x: 14; y: 104
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
+                anchors.bottomMargin: 14
                 spacing: 8
                 Button {
-                    width: 142
+                    width: (parent.width - 8) / 2
                     objectName:"native-reset"
                     enabled: panel.backendAvailable && !panel.loading
                     text: panel.failure ? I18n.t("Recarregar") : panel.group.id === "theme" ? I18n.t("Usar paleta") : I18n.t("Restaurar")
@@ -1222,7 +1368,7 @@ Item {
                     }
                 }
                 Button {
-                    width: 138; selected: true
+                    width: (parent.width - 8) / 2; selected: true
                     objectName:"native-save"
                     text: panel.loading ? I18n.t("Aguarde…") : panel.hyprland ? I18n.t("Aplicar") : I18n.t("Salvar")
                     glyph: "save"
@@ -1459,6 +1605,98 @@ Item {
                             selected: true
                             enabled: panel.ready
                             onClicked: panel.openCustomShortcutDialog(null)
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                id: matugenBorderCard
+                visible: panel.hyprland && panel.group.id === "theme" && !panel.query.trim().length &&
+                    (panel.subGroup === "Todos" || panel.subGroup === "Bordas")
+                width: list.width - 10
+                height: matugenCardCol.implicitHeight + 24
+                radius: 18
+                color: panel.cardBg
+                border.width: panel.matugenBorders ? 1.5 : 1
+                border.color: panel.matugenBorders ? Qt.alpha(panel.accent, 0.55) : Qt.alpha(panel.ink, panel.isLight ? 0.12 : 0.14)
+                Column {
+                    id: matugenCardCol
+                    x: 18
+                    y: 12
+                    width: parent.width - 36
+                    spacing: 10
+                    Item {
+                        width: parent.width
+                        height: Math.max(40, matugenTextCol.implicitHeight)
+                        Column {
+                            id: matugenTextCol
+                            anchors.left: parent.left
+                            anchors.right: matugenSwitch.left
+                            anchors.rightMargin: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 2
+                            Label {
+                                width: parent.width
+                                text: I18n.t("Bordas das janelas com o Matugen")
+                                size: 15
+                                weight: 590
+                            }
+                            Label {
+                                width: parent.width
+                                text: panel.borderSyncNote || I18n.t("Atualiza as bordas ativa e inativa do Hyprland quando a paleta muda.")
+                                size: 12
+                                color: panel.borderSyncPaused ? panel.errorColor : panel.faint
+                                wrapMode: Text.WordWrap
+                                elide: Text.ElideNone
+                                maximumLineCount: 2
+                            }
+                        }
+                        Controls.AbstractButton {
+                            id: matugenSwitch
+                            objectName: "toggle-matugen-borders"
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 52
+                            height: 40
+                            enabled: panel.ready
+                            hoverEnabled: true
+                            focusPolicy: Qt.StrongFocus
+                            Keys.onReturnPressed: click()
+                            Keys.onEnterPressed: click()
+                            Accessible.role: Accessible.CheckBox
+                            Accessible.name: I18n.t("Bordas das janelas com o Matugen")
+                            Accessible.checked: panel.matugenBorders
+                            onClicked: panel.theme.model.profile.setTune("hyprMatugenBorders", !panel.matugenBorders)
+                            background: Item {
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: 49; height: 29; radius: 16
+                                    color: panel.matugenBorders ? panel.accent : Qt.alpha(panel.ink, panel.isLight ? 0.2 : 0.24)
+                                    border.width: matugenSwitch.visualFocus ? 2 : panel.matugenBorders ? 0 : 1
+                                    border.color: matugenSwitch.visualFocus ? panel.focusRing : panel.borderColor
+                                    Rectangle {
+                                        width: 21; height: 21; radius: 12
+                                        x: panel.matugenBorders ? 24 : 4; y: 4
+                                        color: panel.matugenBorders ? panel.accentText : panel.accent
+                                        Behavior on x { MotionNumber { prefs: panel.theme.preferences; base: 160; curveName: "expressiveFastEffects" } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Row {
+                        visible: panel.matugenBorders
+                        spacing: 8
+                        Button {
+                            height: 30
+                            textSize: 12
+                            horizontalPad: 16
+                            selected: panel.matugenFullGradient
+                            quiet: !selected
+                            enabled: panel.ready
+                            text: I18n.t("Gradiente completo")
+                            onClicked: panel.theme.model.profile.setTune("hyprMatugenGradient", !panel.matugenFullGradient)
                         }
                     }
                 }

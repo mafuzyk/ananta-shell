@@ -464,6 +464,8 @@ Item {
             Column {
                 id:systemRows
                 spacing:4
+                Segment {label:I18n.t("Modo");field:"settingsTone";options:[["auto",I18n.t("Automático")],["light",I18n.t("Claro")],["dark",I18n.t("Escuro")]]}
+                DesktopAppPicker { width:550; prefs:sheet.prefs; ink:sheet.theme.ink }
                 Segment {label:I18n.t("Barra");field:"barTheme";options:sheet.families}
                 Segment {label:I18n.t("Controles");field:"controlsTheme";options:sheet.families}
                 Segment {label:I18n.t("Lançador");field:"launcherMode";options:[["kickoff","KDE"],["start",I18n.t("Iniciar")],["launchpad","Launchpad"],["overview","GNOME"]]}

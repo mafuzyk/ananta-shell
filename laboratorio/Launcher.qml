@@ -56,7 +56,7 @@ Item {
         } else tools.dismiss()
     }
     function choose(n: int): void {
-        if (n < 0) { if (browsing) back(); else openApps(); return }
+        if (n < 0) { if (browsing) launcher.back(); else openApps(); return }
         const key = choices[n]?.id
         if (!key) return
         tools.finder.activate(choices[n],pointer)
@@ -82,7 +82,7 @@ Item {
             if (!e.isAutoRepeat) tools.action("customize", false)
             return
         }
-        if (e.key === Qt.Key_Escape) { back(); return }
+        if (e.key === Qt.Key_Escape) { launcher.back(); return }
         if (e.key === Qt.Key_PageUp || e.key === Qt.Key_PageDown) { movePage(e.key === Qt.Key_PageDown ? 1:-1); return }
         if (e.key === Qt.Key_Tab || e.key === Qt.Key_Backtab) { turn(e.key === Qt.Key_Backtab || (e.modifiers & Qt.ShiftModifier) ? -1:1); return }
         if ([Qt.Key_Up,Qt.Key_Down,Qt.Key_Right,Qt.Key_Left].includes(e.key)) {
@@ -98,7 +98,7 @@ Item {
             return
         }
         if (e.key === Qt.Key_Backspace) {
-            if (!query) back()
+            if (!query) launcher.back()
             else { query = query.slice(0,-1); offset = 0; selected = matches.length && query ? 0 : -1 }
             return
         }
@@ -228,13 +228,13 @@ Item {
             font.pixelSize:24; text: launcher.query
         }
         Controls.AbstractButton {
-            id: back
+            id: backButton
             width: 40; height: 40; x:parent.width-57; y:15
             padding: 0; hoverEnabled: true
             Accessible.name:I18n.t("Voltar ao menu")
             background:Rectangle {
-                radius:21; color:back.hovered ? launcher.rowHover : launcher.chip
-                border.width: back.activeFocus || back.visualFocus ? 2 : 0
+                radius:21; color:backButton.hovered ? launcher.rowHover : launcher.chip
+                border.width: backButton.activeFocus || backButton.visualFocus ? 2 : 0
                 border.color: launcher.accentOnPaper
             }
             contentItem: Text {

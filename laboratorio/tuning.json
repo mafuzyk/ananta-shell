@@ -82,7 +82,9 @@
     {"id":"bgColor","title":"Fundo personalizado","en":"Custom background","value":"","type":"color"},
     {"id":"fgColor","title":"Texto e ícones","en":"Text and icons","value":"","type":"color"},
     {"id":"activeColor","title":"Módulo ativo","en":"Active module","value":"","type":"color"},
-    {"id":"lineColor","title":"Borda","en":"Border","value":"","type":"color"}
+    {"id":"lineColor","title":"Borda","en":"Border","value":"","type":"color"},
+    {"id":"hyprMatugenBorders","title":"Bordas das janelas com o Matugen","en":"Sync window borders with Matugen","value":false,"local":true,"tip":"Atualiza as bordas ativa e inativa do Hyprland quando a paleta muda.","hint":"Updates Hyprland active and inactive window borders when the palette changes."},
+    {"id":"hyprMatugenGradient","title":"Gradiente completo do Matugen na borda ativa","en":"Use full Matugen gradient on active border","value":true,"local":true,"tip":"Substitui a borda ativa pelo gradiente primária/terciária do Matugen.","hint":"Replaces the active border with a primary/tertiary Matugen gradient."}
   ]},
   {"id":"notice","icon":"notifications","title":"Avisos na tela","en":"Popup notifications", "fields": [
     {"id":"noticeDaemon","title":"Receber avisos dos aplicativos","en":"Receive app notifications","value":true,"local":true,"tip":"Sessão dedicada. Desativar libera o serviço de notificações.","hint":"Dedicated session. Turn off to release the notification service."},

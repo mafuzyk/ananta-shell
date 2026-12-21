@@ -27,6 +27,7 @@ def environment(source, backend):
     env.update(ANANTA_DAILY_PERSISTENT="1", ANANTA_DAILY_STANDALONE="1", PYTHONDONTWRITEBYTECODE="1",
                XDG_CURRENT_DESKTOP="mango" if backend == "mangowc" else backend)
     env.update(binaries.resolve_env_map())
+    daily.ensure_flatpak_data_dirs(env)
     return env
 
 

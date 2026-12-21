@@ -505,12 +505,14 @@ def nix_module(groups, compositor="hyprland"):
             + "\n    ".join(names) + "\n  ];\n}")
 
 
-def _post_install_autostart(source, *, repair_flag: bool, keyboard=None, enable_session_services=True):
+def _post_install_autostart(source, *, repair_flag: bool, keyboard=None, enable_session_services=True, hardware=None):
     if repair_flag:
-        if keyboard is None and enable_session_services is True:
+        if keyboard is None and enable_session_services is True and hardware is None:
             print(user_install.repair(os.environ))
         else:
             kwargs = {}
+            if hardware is not None:
+                kwargs['hardware'] = hardware
             if keyboard is not None:
                 kwargs["keyboard"] = keyboard
             if not enable_session_services:
@@ -559,15 +561,12 @@ def perform(inv, groups, command, source=user_install.ROOT, repair=False, autost
                                                   enable_session_services=enable_session_services))
     elif autostart or repair:
         print(f"  4/{steps}  " + tr("Configurando a sessão Hyprland"), flush=True)
-        if keyboard is None and enable_session_services is True:
-            print(user_install.configure_session(os.environ))
-        else:
-            kwargs = {}
-            if keyboard is not None:
-                kwargs["keyboard"] = keyboard
-            if not enable_session_services:
-                kwargs["enable_session_services"] = False
-            print(user_install.configure_session(os.environ, **kwargs))
+        kwargs = {"hardware": "display" in groups}
+        if keyboard is not None:
+            kwargs["keyboard"] = keyboard
+        if not enable_session_services:
+            kwargs["enable_session_services"] = False
+        print(user_install.configure_session(os.environ, **kwargs))
     else:
         _post_install_autostart(source, repair_flag=False)
     if warnings:
@@ -670,6 +669,8 @@ def _parser(argv):
     action.add_argument("--nix", action="store_true", help=tr("imprime o módulo de pacotes para NixOS"))
     action.add_argument(*flags("--sim", "--yes"), dest="sim", action="store_true",
                         help=tr("pula a TUI e mantém a confirmação do gerenciador"))
+    options.add_argument(*flags("--brilho", "--brightness"), dest="brilho", action="store_true",
+                         help=tr("habilita brilho e gama no Hyprland com --local --repair"))
     action.add_argument("--local", action="store_true",
                         help=tr("copia só a Ananta e os atalhos, sem instalar pacotes"))
     options.add_argument(*flags("--minimo", "--minimal"), dest="minimo", action="store_true",
@@ -711,6 +712,8 @@ def _run(argv):
     os.umask(0o077)
     parser = _parser(argv)
     args = parser.parse_args(argv)
+    if args.brilho and (not args.local or not args.reparar or args.compositor != 'hyprland'):
+        parser.error(tr("--brightness exige --local --repair --compositor hyprland"))
     if args.sem_inicio and args.reparar:
         parser.error(tr("--no-autostart não pode ser usada com --repair"))
     if args.compositor == "none" and args.reparar:
@@ -745,7 +748,7 @@ def _run(argv):
         status = user_install.main(local_argv)
         if status == 0:
             _post_install_autostart(source, repair_flag=args.reparar, keyboard=args.keyboard,
-                                    enable_session_services=not args.sem_servicos)
+                                    enable_session_services=not args.sem_servicos, hardware=True if args.brilho else None)
         return status
     initial = args.compositor
     inv = packages.Inventory.scan(initial) if initial != 'hyprland' else packages.Inventory.scan()

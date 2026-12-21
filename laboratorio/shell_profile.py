@@ -869,7 +869,7 @@ APPEARANCE_KEYS = {*CHOICES, *RANGES, *FLAGS, *EXTRA_FLAGS,
 SHELL_UNDO_KEYS = (APPEARANCE_KEYS - PRIVATE_VISIBILITY_FLAGS) | BACKDROP_KEYS | {"lookId"}
 LOCAL_WRITABLE_KEYS = APPEARANCE_KEYS | BACKDROP_KEYS | set(PERSONAL_KEYS) | {
     "lookId", "welcomeSeen", "language", "barGapBeforeConcave", "presetPhotos", "dockPinChanges",
-    "dockOrder", "defaultApps",
+    "dockOrder", "defaultApps", "desktopApps",
 }
 
 
@@ -995,6 +995,10 @@ def _valid_local_value(key: str, value) -> bool:
         return _valid_default_apps(value)
     if key == "dockPinChanges":
         return _valid_dock_pins(value)
+    if key == 'desktopApps':
+        return (isinstance(value, list) and len(value) <= 32 and
+                all(_valid_dock_pin_key(item) and item.startswith('app:') and '/' not in item and '..' not in item for item in value)
+                and len(set(value)) == len(value))
     if key == "dockOrder":
         return (isinstance(value, list) and len(value) <= DOCK_PIN_LIMIT
                 and all(_valid_dock_pin_key(item) for item in value))

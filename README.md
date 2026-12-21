@@ -112,7 +112,13 @@ Both desktops below are Ananta running on Hyprland. Switching styles changes the
 
 **Ananta theme.** The **Ananta** style ships with its own `ananta-noite.webp` and `ananta-aurora.webp` wallpapers, concave bar, glass dock and Ananta motion rhythm. Tweak the set through the visual editor and save it as a new style; the welcome screen also offers it as a shortcut.
 
-**Windows 8.1 Revamped (Metro + Fluent).** In **Styles**, choose the **Windows 8.1 Revamped** system style (also available on the welcome screen). It pairs sharp Metro tiles and a blue accent with translucent Fluent surfaces in light (#eef2f6) and dark (#14181f) tones, compact *Live Tiles*, Metro bar, quick settings and notification finishes, its own `metro-revamped.webp` artwork and a welcome-screen entry. It is a Hyprland/Quickshell reinterpretation, not an Explorer or Win32 clone.
+**Windows 8.1 Revamped (Metro + Fluent).** Choose this style in **Styles** or on the welcome screen. Start opens full screen with horizontal groups of live tiles and a built-in Dashboard. Use Tab to switch groups, arrow keys to move and Enter to open a tile. Type to search. Esc returns from search or Dashboard to the tiles. The default bottom bar starts on the left.
+
+The built-in styles support light and dark modes. Metro pairs `metro-revamped.webp` with Fluent surfaces in light (`#eef2f6`) or dark (`#14181f`) tones.
+
+**Desktop apps.** In **Styles**, add or remove up to 32 app shortcuts across built-in styles. In Metro you can also right-click an application tile. Shortcuts stay local when exporting profiles. The shell checks both user and system Flatpak exports at startup.
+
+**Hyprland brightness.** Select **Displays and history** during installation. If the dependencies are already installed, run `./install --local --repair --brightness --compositor hyprland` and log back in. Physical controls require a supported backlight or DDC/CI monitor and device permissions.
 
 **Save a layout.** Move the bar, try **Concave** corners and arrange your widgets. Switching back from **Concave** restores your previous screen gap. In **Styles**, choose **Save as new** to keep both layouts. Your notes, tasks and launcher favorites stay on your machine when you export a profile.
 

@@ -473,6 +473,14 @@ function palette(name, mode, primaryName, secondaryName) {
     }
     const values = namedPalettes[name]
     if (!Array.isArray(values)) return null
+    if (mode === 'light') {
+        const t=themeTokens(name,false)
+        return Object.assign(basePalette(mode), {
+            surface:t.surface,on_surface:t.ink,primary:t.accent,on_primary:t.accentText,
+            primary_container:hexMix(t.surface,t.accent,.2),source_color:values[8],
+            surface_container_highest:hexMix(t.surface,t.ink,.1)
+        })
+    }
     const output={}
     colorNames.forEach((k,i)=>output[k]=values[i])
     return output
@@ -580,9 +588,7 @@ function fitAccent(value, background, minimum = 4.5) {
     }
     return blend(hi)
 }
-// The Ubuntu and translucent macOS top bars use light foreground glyphs
-// throughout the day. Automatic panels match them. An explicit light choice
-// still gives light panels; it need not invert these two native bars.
+// With no explicit tone use the native defaults for the automatic schedule.
 function darkScheme(skin, tone, hour, clear) {
     if (tone === "light" || tone === "dark") return tone === "dark"
     if (skin === "material") return true
@@ -624,9 +630,9 @@ function barSkinColors(skin, clear, dim, metro) {
         const ink = resolveTileContrast(surface, dark ? "#f3f5f8" : "#14181f")
         return {dark, surface, accent, ink}
     }
-    const dark = !!dim || skin === "apple" || skin === "yaru" || !!clear
-    const surface = ({apple:"#141417",yaru:"#131313",fluent:dark?"#202329":"#deebfa",breeze:dark?"#24282b":"#f0f2f5"})[skin] || "#191922"
-    const accent = ({apple:"#a9c8ff",yaru:"#ffab82",fluent:dark?"#60cdff":"#0067c0",breeze:dark?"#6ac6ff":"#116ea9"})[skin] || "#c5baff"
+    const dark = !!clear || (dim === undefined ? skin === "apple" || skin === "yaru" : !!dim)
+    const surface = ({apple:dark?"#141417":"#f5f5f7",yaru:dark?"#131313":"#f6f5f4",fluent:dark?"#202329":"#deebfa",breeze:dark?"#24282b":"#f0f2f5"})[skin] || "#191922"
+    const accent = ({apple:dark?"#a9c8ff":"#0064ce",yaru:dark?"#ffab82":"#a73508",fluent:dark?"#60cdff":"#0067c0",breeze:dark?"#6ac6ff":"#116ea9"})[skin] || "#c5baff"
     const ink = dark?"#ffffff":skin==="fluent"?"#141923":"#202429"
     return {dark, surface, accent, ink:resolveTileContrast(surface, ink)}
 }
@@ -635,7 +641,8 @@ function barSurface(prefs, theme) {
     const skin = prefs.barColors
     const base = prefs.setup?.bgColor || skin.surface
     const color = prefs.dynamicColors ? Qt.tint(base, Qt.alpha(theme.base, skin.dark ? .28 : .13)) : base
-    return Qt.alpha(color, prefs.barAlpha / 100)
+    const alpha = prefs.barTheme === 'apple' && !skin.dark ? Math.max(.82,prefs.barAlpha/100) : prefs.barAlpha/100
+    return Qt.alpha(color, alpha)
 }
 // Client-provided app IDs are icon *names*, never image paths.
 function iconKey(value) {
@@ -907,7 +914,7 @@ var systems = [
         options:{barEdge:"bottom",barStyle:"flush",barHeight:44,barMargin:0,barAlpha:94,barRadius:0,barBorder:true,
             panelCurve:"square",panelTone:"glass",panelAlpha:95,dockMode:"off",desktopIcon:"trash",
             launcherMode:"grid",lockClock:"wide",widgetLayout:"canvas",artShape:"square",widgetScale:95,
-            groups:[["spaces"],["menu","dock","search"],["weather","controls","agenda"]]}},
+            groups:[["menu","dock"],[],["controls","agenda"]]}},
     {key:"macos",name:"macOS Sonoma",note:"Menu no topo e dock de vidro",icon:"laptop_mac",theme:"apple",
         options:{barHeight:29,barAlpha:20,dockMode:"fixed",dockStyle:"glass",dockSize:53,dockEdge:"bottom",
             panelPlace:"center",launcherMode:"launchpad",groups:[["menu","active","menubar"],[],["search","controls","agenda"]]}},

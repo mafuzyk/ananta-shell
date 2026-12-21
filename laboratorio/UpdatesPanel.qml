@@ -226,7 +226,7 @@ Item {
         if (refreshButton && refreshButton.visible && refreshButton.enabled) ring.push(refreshButton)
         if (panel.showList) {
             if (searchField && searchField.visible && searchField.enabled) ring.push(searchField)
-            if (clearSearch && clearSearch.visible && clearSearch.enabled) ring.push(clearSearch)
+            if (clearSearchButton && clearSearchButton.visible && clearSearchButton.enabled) ring.push(clearSearchButton)
             for (let i = 0; i < chipRepeater.count; ++i) {
                 const chip = chipRepeater.itemAt(i)
                 if (chip && chip.visible && chip.enabled) ring.push(chip)
@@ -749,7 +749,7 @@ Item {
                         }
 
                         IconBtn {
-                            id: clearSearch
+                            id: clearSearchButton
                             anchors.right: parent.right
                             anchors.rightMargin: 5
                             anchors.verticalCenter: parent.verticalCenter

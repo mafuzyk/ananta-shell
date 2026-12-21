@@ -95,6 +95,39 @@ def gradient(before, color):
     return "{colors={" + ",".join(literals) + "},angle=" + str(int(match[2] or 0)) + "}"
 
 
+def valid_hex(color):
+    return isinstance(color, str) and re.fullmatch(r"#[0-9a-f]{6}", color) is not None
+
+
+def gradient_literal(raw_gradient):
+    match = GRADIENT.fullmatch(str(raw_gradient))
+    if not match:
+        raise Problem(UNSUPPORTED)
+    literals = ['"rgba(' + s[2:] + s[:2] + ')"' for s in match[1].split()]
+    if len(literals) == 1 and not int(match[2] or 0):
+        return literals[0]
+    return "{colors={" + ",".join(literals) + "},angle=" + str(int(match[2] or 0)) + "}"
+
+
+def matugen_border_literals(before_active, before_inactive, active_hex, secondary_hex,
+                            inactive_hex, *, full_gradient=True):
+    if not (valid_hex(active_hex) and valid_hex(secondary_hex) and valid_hex(inactive_hex)):
+        raise Problem(INVALID)
+    act_match = GRADIENT.fullmatch(str(before_active))
+    inact_match = GRADIENT.fullmatch(str(before_inactive))
+    if not act_match or not inact_match:
+        raise Problem(UNSUPPORTED)
+    if full_gradient:
+        alpha_a = act_match[1].split()[0][:2]
+        angle = int(act_match[2]) if act_match[2] else 45
+        act_lit = ('{colors={"rgba(' + active_hex[1:] + alpha_a + ')","rgba('
+                   + secondary_hex[1:] + alpha_a + ')"},angle=' + str(angle) + '}')
+        alpha_i = inact_match[1].split()[0][:2]
+        inact_lit = '"rgba(' + inactive_hex[1:] + alpha_i + ')"'
+        return act_lit, inact_lit
+    return (gradient(before_active, active_hex), gradient(before_inactive, inactive_hex))
+
+
 def valid_output(name):
     return isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}", name) is not None
 

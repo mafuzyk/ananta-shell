@@ -507,6 +507,15 @@ class ShellProfileTests(unittest.TestCase):
         path = Path(sp.export_profile("Ananta", include_assets=False)["path"])
         self.assertEqual(tomllib.loads(path.read_text())["meta"]["base"], "ananta")
 
+    def test_desktop_apps_stay_local(self):
+        self._seed_shell()
+        key = 'app:org.vinegarhq.Sober'
+        for bad in (['files'],[key,key],['app:'],[None],['app:../evil']):
+            self.assertFalse(sp._valid_local_value('desktopApps',bad))
+        self.assertTrue(sp.save_local({'desktopApps':{'before':{'present':False},'after':{'present':True,'value':[key]}}})['ok'])
+        self.assertEqual(sp._read_shell_json()['desktopApps'],[key])
+        self.assertNotIn(key,Path(sp.export_profile('Desktop',include_assets=False)['path']).read_text())
+
     def test_dock_order_is_local_only_and_validated(self):
         self._seed_shell()
         order = ["files", "app:org.kde.dolphin", "terminal"]

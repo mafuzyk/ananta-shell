@@ -381,6 +381,7 @@ Item {
                     enabled: row.live && !row.isDefault
                     hoverEnabled: true
                     focusPolicy: Qt.StrongFocus
+                    padding: 0
                     implicitHeight: 26
                     implicitWidth: defaultBadgeRow.implicitWidth + 16
                     Accessible.name: row.isDefault
@@ -403,21 +404,25 @@ Item {
                         border.width: defaultBtn.visualFocus ? 2 : 0
                         border.color: mixer.ink
                     }
-                    contentItem: Row {
-                        id: defaultBadgeRow
-                        anchors.centerIn: parent
-                        spacing: 4
-                        Glyph {
-                            visible: row.isDefault
-                            text: "check"
-                            font.pixelSize: 14
-                            color: mixer.accentForeground
-                        }
-                        Label {
-                            text: row.isDefault ? I18n.t("Padrão") : I18n.t("Usar")
-                            font.pixelSize: 11
-                            font.weight: 620
-                            color: row.isDefault ? mixer.accentForeground : mixer.ink
+                    contentItem: Item {
+                        Row {
+                            id: defaultBadgeRow
+                            anchors.centerIn: parent
+                            spacing: 4
+                            Glyph {
+                                visible: row.isDefault
+                                text: "check"
+                                font.pixelSize: 14
+                                color: mixer.accentForeground
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Label {
+                                text: row.isDefault ? I18n.t("Padrão") : I18n.t("Usar")
+                                font.pixelSize: 11
+                                font.weight: 620
+                                color: row.isDefault ? mixer.accentForeground : mixer.ink
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
                         }
                     }
                 }

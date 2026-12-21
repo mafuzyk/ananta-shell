@@ -46,6 +46,8 @@ def parser_message(message):
 
 
 EN = {
+    "habilita brilho e gama no Hyprland com --local --repair": "enable brightness and gamma on Hyprland with --local --repair",
+    "--brightness exige --local --repair --compositor hyprland": "--brightness requires --local --repair --compositor hyprland",
     "escolhe o compositor (C para abrir a lista no instalador)": "choose the compositor (C to open the list in the installer)",
     "Escolha o compositor": "Choose a compositor",
     "C  Trocar": "C  Change",

@@ -200,10 +200,12 @@ We check off each item when it ships and link to the release notes. The phases b
 
 - [x] [**v0.1.0-beta.1**](https://github.com/mafuzyk/ananta-shell/releases/tag/v0.1.0-beta.1) — First public beta with five themes, a bilingual installer and an in-app updater.
 
-### 1. Everyday use
+### 1. Everyday use (Hyprland and Jay)
 
 - [ ] Make focus, keyboard navigation and dismissal predictable across panels, menus and dialogs.
 - [ ] Keep controls within reach on small screens, mixed-scale monitors and multi-display setups.
+- [ ] **Hyprland daily-driver hardening:** native `hyprland.lua` support in `ananta-hyprland enable` (managed shortcuts, keyboard layout/ABNT2, default apps/XDG sync and optional session services such as KWallet and polkit).
+- [ ] **Jay daily-driver hardening:** dedicated session stability, shortcut, focus and workspace parity, clipboard, notification and lock/polkit integration, and clean recovery beyond the windowed preview.
 
 ### 2. Theme details
 
@@ -230,13 +232,18 @@ We check off each item when it ships and link to the release notes. The phases b
 ### 6. Ananta’s own theme and Windows 8.1 Revamped
 
 - [ ] Build a signature Ananta theme with its own layout, controls, motion and wallpapers using the visual editor.
-- [ ] Ship the official **Windows 8.1 Revamped (Metro + Fluent)** theme — a Hyprland/Quickshell reinterpretation blending tile grids, translucent surfaces and high contrast.
+- [ ] Complete the official **Windows 8.1 Revamped (Metro + Fluent)** theme — compact *Live Tiles* launcher grid, Metro styling across the bar, quick settings and notifications, dedicated artwork and welcome-screen entry (a Hyprland/Quickshell reinterpretation, not an Explorer/Win32 clone).
 
-### 7. Stable release
+### 7. Additional compositors (Niri and MangoWC)
+
+- [ ] Add **Niri** support (window, column/workspace and monitor observation adapter, global shortcuts, session lifecycle and installer wiring).
+- [ ] Add **MangoWC** support (session and IPC adapter, workspace management, shortcuts and controls aligned with Ananta’s layer model).
+
+### 8. Stable release
 
 - [ ] Offer stable, beta and nightly update channels with release notes in the updater.
-- [ ] Guide first-time setup and help users recover a working configuration.
-- [ ] Automate regression tests and verify installation and updates across distributions, Hyprland and Jay.
+- [ ] Guide first-time setup (keyboard, shortcuts, default apps and session services) and help users recover a working configuration.
+- [ ] Automate regression tests in CI (GitHub Actions running `contrato --puro` and script checks), extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps, and verify installation and updates across distributions on Hyprland, Jay, Niri and MangoWC.
 
 ## Credits and license
 

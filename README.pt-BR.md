@@ -200,10 +200,12 @@ Marcamos cada item quando ele chega a uma versão publicada e incluímos o link 
 
 - [x] [**v0.1.0-beta.1**](https://github.com/mafuzyk/ananta-shell/releases/tag/v0.1.0-beta.1) — Primeira beta pública com cinco temas, instalador bilíngue e atualizador integrado.
 
-### 1. Uso diário
+### 1. Uso diário (Hyprland e Jay)
 
 - [ ] Tornar o foco, a navegação pelo teclado e o fechamento previsíveis em painéis, menus e diálogos.
 - [ ] Manter os controles acessíveis em telas pequenas e em configurações com vários monitores e escalas diferentes.
+- [ ] **Hardening do Hyprland para uso diário:** suporte nativo a `hyprland.lua` no `ananta-hyprland enable` (atalhos gerenciados, layout de teclado/ABNT2, apps padrões/XDG e ativação opcional de serviços de sessão como KWallet e polkit).
+- [ ] **Hardening do Jay para uso diário:** estabilidade da sessão dedicada, paridade de atalhos, foco e áreas de trabalho, integração de área de transferência, notificações, bloqueio/polkit e recuperação limpa sem depender apenas da prévia em janela.
 
 ### 2. Detalhes dos temas
 
@@ -230,13 +232,18 @@ Marcamos cada item quando ele chega a uma versão publicada e incluímos o link 
 ### 6. Tema próprio da Ananta e Windows 8.1 Revamped
 
 - [ ] Usar o editor visual para criar um tema com layout, controles, animações e papéis de parede próprios da Ananta.
-- [ ] Entregar o tema oficial **Windows 8.1 Revamped (Metro + Fluent)** — releitura inspirada em grade de blocos, superfícies translúcidas e alto contraste para o Hyprland/Quickshell.
+- [ ] Completar o tema oficial **Windows 8.1 Revamped (Metro + Fluent)** — lançador em grade de *Live Tiles* compactos, acabamento Metro na barra, nos controles rápidos e nas notificações, papel de parede próprio e presença na tela de boas-vindas (releitura para Hyprland/Quickshell, não clone do Explorer/Win32).
 
-### 7. Versão estável
+### 7. Novos compositores (Niri e MangoWC)
+
+- [ ] Adicionar suporte ao **Niri** (adaptador de observação de janelas, colunas/áreas de trabalho e monitores, atalhos globais, ciclo de sessão e instalação).
+- [ ] Adicionar suporte ao **MangoWC** (adaptador de sessão e IPC, áreas de trabalho, atalhos e controles compatíveis com a camada da Ananta).
+
+### 8. Versão estável
 
 - [ ] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador.
-- [ ] Orientar a configuração inicial e ajudar a recuperar uma configuração funcional.
-- [ ] Automatizar testes de regressão e verificar a instalação e as atualizações em diferentes distribuições, no Hyprland e no Jay.
+- [ ] Orientar a configuração inicial (teclado, atalhos, apps padrões e serviços de sessão) e ajudar a recuperar uma configuração funcional.
+- [ ] Automatizar testes de regressão em CI (GitHub Actions rodando `contrato --puro` e checagens de script), ampliar o convidado isolado para cobrir `Windows 8.1 Revamped`, atalhos personalizados e apps padrões, e verificar instalação e atualizações em diferentes distribuições no Hyprland, Jay, Niri e MangoWC.
 
 ## Créditos e licença
 

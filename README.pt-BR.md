@@ -258,6 +258,7 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
 
 - [x] O editor de widgets existente agora mantém histórico local de desfazer/refazer durante o rascunho, com atalhos `Ctrl+Z`, `Ctrl+Shift+Z` e `Ctrl+Y`. *(fundação inicial concluída em `main`)*
 - [x] Personalizar barra e dock permite reordenar, remover e adicionar itens em um rascunho antes de concluir. *(fundação inicial concluída em `main`)*
+- [x] Reordenar itens da barra e do dock também pode ser feito arrastando a alça do item, com aplicação ao concluir. *(concluído em `main`)*
 - [ ] Entrar no modo de edição pelo menu de contexto da área de trabalho. Arrastar e redimensionar widgets com encaixe e guias de alinhamento.
 - [ ] Adicionar, remover e reorganizar itens da barra e da dock diretamente na área de trabalho.
 - [ ] Ver as mudanças de aparência em tempo real, com opções para desfazer, refazer, aplicar e cancelar.

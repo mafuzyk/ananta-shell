@@ -37,6 +37,9 @@ ShellRoot {
     property string selectedScheme: "tonal-spot"
     property bool follow: true
     property string activePath: ""
+    // Shared by every Hyprland shortcut bridge so aliases cannot toggle the
+    // launcher twice during one physical key press.
+    property double launcherShortcutAt: 0
     property string requestedPath: defaultPath
     readonly property int wallpaperWidth: Math.min(3840, Math.max(1280, desktopMode ?
         Math.max(...Quickshell.screens.map(s => s.width)) : window.width))

@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls as Controls
 import Quickshell
 import "Looks.js" as Looks
+import "EditorHistory.js" as History
 
 Item {
     id: wall
@@ -30,6 +31,7 @@ Item {
     readonly property color inset: Qt.alpha(Qt.darker(theme.base,1.75),.50)
     property bool editing:false
     property var draft: ({})
+    property var history: History.create({})
     property var picked:null
     readonly property var placements:editing?draft:prefs.positions
     readonly property var fixedTiles:[calendarTile,timeTile,identityTile,weatherTile,playerTile,statTile,timerTile,cityTile,portraitTile,fileTile,noteTile,taskTile]
@@ -57,6 +59,7 @@ Item {
     function editPosition(id:string,px:real,py:real,zoom:real):void {
         const next=Object.assign({},draft)
         next[id]={x:Math.max(0,Math.min(1,px)),y:Math.max(0,Math.min(1,py)),zoom:Math.max(.5,Math.min(1.6,zoom))}
+        history=History.record(history,next)
         draft=next
     }
     function selectNext(delta:int):void {
@@ -64,8 +67,11 @@ Item {
         if (!items.length) return
         picked=items[(items.indexOf(picked)+delta+items.length)%items.length]
     }
-    function reset():void {draft=Object.assign({},prefs.positions);picked=null}
-    function publish():void {prefs.positions=draft;prefs.widgetsVisible=true;prefs.save()}
+    function reset():void {draft=Object.assign({},prefs.positions);history=History.create(draft);picked=null}
+    function clearDraft():void {draft={};history=History.create(draft);picked=null}
+    function undo():void {const next=History.undo(history);history=next;draft=next.current}
+    function redo():void {const next=History.redo(history);history=next;draft=next.current}
+    function publish():void {prefs.positions=draft;prefs.widgetsVisible=true;prefs.save();history=History.create(draft)}
     readonly property color textColor: Qt.lighter(theme.ink,1.06)
     readonly property bool covered: !editing && (!host.desktopMode || host.tools.output === output) && ["dashboard","layout"].includes(host.tools.page)
     property real wallpaperProgress:1

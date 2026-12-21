@@ -74,6 +74,17 @@ test("ThemeLab keeps settings mounted during exit and animates tabs and save war
     assert.match(warning, /transform:\s*Translate \{ y:\s*10 \* \(1 - saveWarning\.warningPhase\) \}/)
 })
 
+test("widget editor keeps a local undo and redo history", () => {
+    const widgets = source("DesktopWidgets.qml")
+    const editor = source("WidgetEditor.qml")
+    assert.match(widgets, /import "EditorHistory\.js" as History/)
+    assert.match(widgets, /function undo\(\):void/)
+    assert.match(widgets, /function redo\(\):void/)
+    assert.match(editor, /Qt\.ControlModifier.*Qt\.Key_Z/)
+    assert.match(editor, /layout\.history\.past\.length/)
+    assert.match(editor, /layout\.history\.future\.length/)
+})
+
 test("settings window and body animate presence and directional page changes", () => {
     const window = source("SettingsWindow.qml")
     assert.match(window, /property real entry:\s*0/)

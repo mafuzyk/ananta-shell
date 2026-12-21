@@ -14,6 +14,11 @@ Item {
     function accept():void { layout.publish(); tools.dismiss() }
     function key(e:var):void {
         if (e.key===Qt.Key_Escape) { tools.dismiss();return }
+        if ((e.modifiers & Qt.ControlModifier) && e.key===Qt.Key_Z) {
+            if (e.modifiers & Qt.ShiftModifier) layout.redo(); else layout.undo()
+            return
+        }
+        if ((e.modifiers & Qt.ControlModifier) && e.key===Qt.Key_Y) { layout.redo(); return }
         if ([Qt.Key_Return,Qt.Key_Enter].includes(e.key)) { accept();return }
         if ([Qt.Key_Tab,Qt.Key_Backtab].includes(e.key)) {
             layout.selectNext(e.modifiers & Qt.ShiftModifier?-1:1)
@@ -88,7 +93,9 @@ Item {
                 anchors.verticalCenter:parent.verticalCenter
                 text:edit.narrow ? I18n.t("Mover e redimensionar") : I18n.t("Arraste para mover · Role para redimensionar")
             }
-            Button { text:I18n.t("Restaurar");onClicked:{layout.draft={};layout.picked=null} }
+            Button { text:I18n.t("Desfazer"); enabled:layout.history.past.length>0; onClicked:layout.undo() }
+            Button { text:I18n.t("Refazer"); enabled:layout.history.future.length>0; onClicked:layout.redo() }
+            Button { text:I18n.t("Restaurar");onClicked:layout.clearDraft() }
             Button { text:I18n.t("Cancelar");onClicked:edit.tools.dismiss() }
             Button { text:I18n.t("Concluir");primary:true;onClicked:edit.accept() }
         }

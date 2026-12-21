@@ -52,7 +52,7 @@ def commands(mode):
                "test_jay_config","test_session","test_bindings","test_validar_jay","test_login",
                "test_ui_release","test_rolling","test_utilities","test_capture_edit","test_clipboard","test_clip_session","test_calendar_events","test_screen_record","test_launcher_files","test_session_sound","test_power_actions","test_screenshot_formats","test_palette_export","test_share_code","test_updates","test_shell_update","test_icon_themes","test_forge_activity","test_local_video",
                "test_screenshot_freeze","test_daily_session","test_daily_install","test_display_light","test_binaries","test_hypr_guest_binaries","test_portable_fixture",
-               "test_end4_presets","test_gallery","test_dependencies","test_user_install","test_installer","test_installer_terminal","test_export_preview","test_ananta_state","test_kde_theme_sync","test_default_apps"]
+               "test_end4_presets","test_gallery","test_dependencies","test_user_install","test_session_services","test_installer","test_installer_terminal","test_export_preview","test_ananta_state","test_kde_theme_sync","test_default_apps"]
         yield ["/usr/bin/node","--jitless","--max-old-space-size=48","--test","--test-concurrency=1",
                *map(str,sorted((LAB/"tests").glob("test_*.mjs")))]
     elif mode in STOCK:

@@ -20,6 +20,7 @@ import installer_i18n as i18n
 from installer_i18n import tr
 import install_packages as packages
 from install_packages import FEATURES, DEFAULT, InstallError, command_text
+import daily_install
 import user_install
 
 VERSION = (HERE.parent / "VERSION").read_text().strip()
@@ -217,7 +218,7 @@ def summary(plan, action):
             ("  ·  ".join(tr(FEATURES[k][0]) for k in plan["features"]), "ink"),
             ("", "ink"), (tr("Atualizar nesta conta") if action == "Atualizar" else tr("Instalar nesta conta"), "violet"),
             (tr("Comando em ~/.local/bin/ananta-hyprland e três atalhos no menu de aplicativos."), "muted"),
-            (tr("A sessão atual e o próximo login continuam como estão."), "muted")]
+            (tr("Configura o início automático no Hyprland (use --no-autostart para pular); a sessão atual não muda."), "muted")]
     if plan["unavailable"]:
         rows.extend([("", "ink"), (tr("Fora do catálogo local"), "warn"),
                      (", ".join(plan["unavailable"]), "warn")])
@@ -360,25 +361,53 @@ def nix_module(groups):
             + "\n    ".join(names) + "\n  ];\n}")
 
 
-def perform(inv, groups, command, source=user_install.ROOT):
+def _post_install_autostart(source, *, repair_flag: bool):
+    if repair_flag:
+        print(user_install.repair(os.environ))
+        return
+    try:
+        expected = daily_install.version(source)
+    except (OSError, ValueError, daily_install.Conflict):
+        return
+    status = daily_install.standalone_autostart_status(os.environ, expected)
+    if status in ("lua", "conf", "pin"):
+        reasons = {
+            "lua": tr("hyprland.lua sem bloco da Ananta"),
+            "conf": tr("atalho Super ausente em hyprland.conf"),
+            "pin": tr("serviço apontando para versão antiga"),
+        }
+        print(tr("Início automático de versão anterior detectado ({reason}). Rode ~/.local/bin/ananta-hyprland repair (ou ./install --local --repair) para atualizar.").format(reason=reasons[status]))
+
+
+def perform(inv, groups, command, source=user_install.ROOT, repair=False, autostart=True):
     """The package manager owns its own transaction. Change the local pin only afterwards."""
     plan = inv.plan(groups)
-    print("  1/3  " + tr("Dependências do sistema"), flush=True)
+    steps = 4 if (autostart or repair) else 3
+    print(f"  1/{steps}  " + tr("Dependências do sistema"), flush=True)
     if inv.os_id == "nixos":
         print("       " + tr("No NixOS, gere e aplique o módulo com ./install --nix antes de continuar."), flush=True)
     elif plan["command"] and not plan["blockers"]:
         print("       " + command_text(plan), flush=True)
     packages.run_packages(plan)
-    print("  2/3  " + tr("Conferindo a instalação"), flush=True)
+    print(f"  2/{steps}  " + tr("Conferindo a instalação"), flush=True)
     warnings = packages.verify_runtime(groups) or []
-    print("  3/3  " + tr("Preparando os atalhos e a versão local"), flush=True)
+    print(f"  3/{steps}  " + tr("Preparando os atalhos e a versão local"), flush=True)
     print(user_install.install(command, os.environ, source=source))
+    if autostart or repair:
+        print(f"  4/{steps}  " + tr("Configurando a sessão Hyprland"), flush=True)
+        print(user_install.configure_session(os.environ))
+    else:
+        _post_install_autostart(source, repair_flag=False)
     if warnings:
         print(tr("Recursos selecionados ainda sem ferramenta detectada") + ": " + ", ".join(warnings))
     if plan["unavailable"]:
         print(tr("Recursos sem pacote disponível nesta distribuição") + ": " + ", ".join(plan["unavailable"]))
-    print("\n" + tr("Para começar no Hyprland sem outra shell, execute ~/.local/bin/ananta-hyprland start"))
-    print(tr("Se você já usa end4-pC, comece por ~/.local/bin/ananta-hyprland check"))
+    if autostart or repair:
+        print(tr("Entre na sessão Hyprland para usar a Ananta, ou rode ~/.local/bin/ananta-hyprland start agora."))
+    else:
+        print("\n" + tr("Para iniciar a Ananta no Hyprland, execute ~/.local/bin/ananta-hyprland start"))
+        if daily_install.has_end4_startup(os.environ):
+            print(tr("Se você já usa end4-pC, comece por ~/.local/bin/ananta-hyprland check"))
 
 
 def language_option(value):
@@ -447,6 +476,10 @@ def _parser(argv):
                          help=tr("usa o tema monocromático"))
     options.add_argument(*flags("--origem", "--source"), dest="origem", metavar=tr("PASTA"),
                          help=tr("usa PASTA como origem ao instalar ou atualizar"))
+    options.add_argument(*flags("--reparar", "--repair"), dest="reparar", action="store_true",
+                         help=tr("atualiza um início automático já configurado para a nova versão"))
+    options.add_argument(*flags("--sem-inicio", "--no-autostart"), dest="sem_inicio", action="store_true",
+                         help=tr("não configura o início automático da sessão Hyprland"))
     return parser
 
 
@@ -467,6 +500,8 @@ def _run(argv):
     os.umask(0o077)
     parser = _parser(argv)
     args = parser.parse_args(argv)
+    if args.sem_inicio and args.reparar:
+        parser.error(tr("--no-autostart não pode ser usada com --repair"))
     groups = {"base"} if args.minimo else set(DEFAULT)
     if args.com_jay:
         groups.add("jay")
@@ -488,7 +523,10 @@ def _run(argv):
         if args.minimo or args.com_jay:
             parser.error(tr("--local não altera os pacotes do sistema"))
         local_argv = [command] + (["--origem", str(source)] if args.origem else [])
-        return user_install.main(local_argv)
+        status = user_install.main(local_argv)
+        if status == 0:
+            _post_install_autostart(source, repair_flag=args.reparar)
+        return status
     inv = packages.Inventory.scan()
     if args.plano or args.json:
         plan = inv.plan(groups)
@@ -510,7 +548,8 @@ def _run(argv):
         if groups is None:
             print(tr("Instalação cancelada. Nenhuma alteração."))
             return 0
-    perform(inv, groups, command, source=source)
+    perform(inv, groups, command, source=source, repair=args.reparar,
+            autostart=not args.sem_inicio)
     return 0
 
 

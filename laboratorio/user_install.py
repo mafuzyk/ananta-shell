@@ -16,12 +16,14 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "laboratorio"))
+import ananta_state
 import daily_install as deploy
+import session_services
 import installer_i18n as i18n
 from installer_i18n import tr
 from daily_install import Conflict, require
 
-COMMANDS = {"instalar", "atualizar", "reverter", "remover", "versao"}
+COMMANDS = {"instalar", "atualizar", "reverter", "remover", "versao", "reparar"}
 SHORTCUTS = (
     ("hyprland", "Ananta Shell", "Open Ananta in Hyprland", "Iniciar a Ananta no Hyprland", "servir"),
     ("personalizar", "Ananta Settings", "Customize the desktop", "Personalizar a área de trabalho", "personalizar"),
@@ -158,6 +160,7 @@ def _active_daily_socket(path: Path) -> bool:
 def _check_removal(env):
     root = Path(env.get("XDG_CONFIG_HOME") or Path(env["HOME"]) / ".config")
     paths = (("systemd/user/" + deploy.SYSTEMD_UNIT_NAME, deploy.SYSTEMD_HEADER),
+             ("hypr/hyprland.lua", deploy.HYPRLAND_LUA_BLOCK_START),
              ("hypr/hyprland.conf", deploy.HYPRLAND_BLOCK_START),
              ("hypr/hyprland/execs.lua", deploy.LOCATION))
     for relative, marker in paths:
@@ -361,6 +364,46 @@ def install(command, env, source=ROOT, *, expected_state=None):
             version=digest[:12], launcher=home / ".local/bin/ananta-hyprland")
 
 
+def configure_session(env, *, template_dirs=deploy.HYPRLAND_TEMPLATE_DIRS, trusted_uid=0) -> str:
+    require(os.getuid() != 0, "Use a sua conta, sem sudo.")
+    with deploy._storage_lock(env) as base:
+        home = Path(env["HOME"])
+        apps = Path(env.get("XDG_DATA_HOME") or home / ".local/share") / "applications"
+        if os.path.lexists(base / "pendente.json"):
+            for path in (home / ".local/bin", apps, base / "releases"):
+                _directory(path)
+            _recover(home, apps, base)
+        raw = _read(base / "instalacao.json")
+        versions, _owned = _read_state(raw, apps)
+        require(versions, "Instale a Ananta antes de usar esse comando.")
+        target = base / "releases" / versions[-1]
+        deploy.checked_folder(target)
+        require(deploy.version(target) == versions[-1], "A cópia instalada não corresponde à versão testada.")
+        ananta_state.migrate_legacy_state(env)
+        try:
+            session_services.ensure_portal_config(env)
+        except (OSError, Conflict):
+            pass
+        runtime = env.get("XDG_RUNTIME_DIR")
+        if runtime:
+            runtime_dir = Path(runtime)
+            if runtime_dir.is_dir():
+                for sock in runtime_dir.glob("ananta-daily-*.sock"):
+                    _active_daily_socket(sock)
+        if deploy.has_end4_startup(env):
+            return tr("Sessão end4-pC detectada; o início automático foi preservado. Use ananta-hyprland check para testar.")
+        updated = deploy._configure_standalone_locked(
+            env, base, target, versions[-1],
+            template_dirs=template_dirs, trusted_uid=trusted_uid,
+        )
+        return tr("Sessão Hyprland configurada em {target} (versão {version}). Ao entrar no Hyprland, a Ananta iniciará automaticamente.").format(
+            target=updated, version=versions[-1][:12])
+
+
+def repair(env, *, template_dirs=deploy.HYPRLAND_TEMPLATE_DIRS, trusted_uid=0) -> str:
+    return configure_session(env, template_dirs=template_dirs, trusted_uid=trusted_uid)
+
+
 def main(argv):
     os.umask(0o077)
     if not argv or argv[0] not in COMMANDS:
@@ -378,6 +421,8 @@ def main(argv):
     try:
         if command == "versao":
             print("Ananta", (ROOT / "VERSION").read_text().strip(), deploy.version(ROOT))
+        elif command == "reparar":
+            print(repair(os.environ))
         else:
             print(install(command, os.environ, source=source))
         return 0

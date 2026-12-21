@@ -1,6 +1,9 @@
 """Rehearse end4 startup edits only in synthetic home and configuration trees."""
+import hashlib
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -297,7 +300,8 @@ class StandaloneTargetsTests(unittest.TestCase):
         self.assertIn(b"XDG_SESSION_TYPE",modified)
         self.assertIn(b"systemctl --user daemon-reload && systemctl --user start ananta-hyprland.service",modified)
         self.assertIn(b"bind = SUPER, V, global, quickshell:overviewClipboardToggle",modified)
-        self.assertEqual(modified.count(b", global, quickshell:"),18)
+        self.assertIn(b"bindr = SUPER, Super_L, global, quickshell:launcherToggle",modified)
+        self.assertEqual(modified.count(b", global, quickshell:"),19)
         self.assertEqual(conf.stat().st_mode&0o777,0o640)
 
         # Direct exec-once mode without systemd and without keybinds.
@@ -401,12 +405,32 @@ class StandaloneTargetsTests(unittest.TestCase):
         self.assertNotIn(b"quickshell:regionScreenshot",modified)
         self.assertNotIn(b"quickshell:lock",modified)
         self.assertIn(b"quickshell:settingsToggle",modified)
-        self.assertEqual(modified.count(b", global, quickshell:"),15)
+        self.assertIn(b"bindr = SUPER, Super_L, global, quickshell:launcherToggle",modified)
+        self.assertEqual(modified.count(b", global, quickshell:"),16)
 
         # Re-enabling preserves the no-trailing-newline restoration.
         target.enable(self.source,self.version,keybinds=True,use_systemd=True)
         self.assertTrue(target.disable())
         self.assertEqual(conf.read_bytes(),original)
+
+    def test_hyprland_conf_skips_launcher_when_super_l_is_already_bound(self):
+        conf=self.root/".config/hypr/hyprland.conf"
+        conf.parent.mkdir(parents=True,mode=0o700)
+        target=deploy.hyprland_conf_target(self.env)
+        for line in (
+            b"bindr = SUPER, Super_L, global, quickshell:something\n",
+            b"bindr = , Super_L, global, quickshell:something\n",
+        ):
+            with self.subTest(line=line):
+                original=b"# personal\n"+line
+                conf.write_bytes(original)
+                target.enable(self.source,self.version,keybinds=True,use_systemd=True)
+                modified=conf.read_bytes()
+                block=modified[slice(*deploy.locate_hyprland_block(modified))]
+                self.assertNotIn(b"quickshell:launcherToggle",block)
+                self.assertEqual(block.count(b", global, quickshell:"),18)
+                self.assertTrue(target.disable())
+                self.assertEqual(conf.read_bytes(),original)
 
     def test_escape_systemd_exec_rejects_expansion_hazards(self):
         for bad in ("/tmp/a%b", "/tmp/a$b", "/tmp/a\\b", '/tmp/a"b', "/tmp/a\nb"):
@@ -438,6 +462,700 @@ class StandaloneTargetsTests(unittest.TestCase):
         with self.assertRaises(deploy.Conflict):
             target.enable(self.source,self.version)
 
+    def test_hyprland_lua_target_roundtrip_preserves_bytes_mode_and_backup(self):
+        lua=self.root/".config/hypr/hyprland.lua"
+        lua.parent.mkdir(parents=True,mode=0o700)
+        original=b"-- personal\nhl.config({ general = { gaps_in = 5 } })\n"
+        lua.write_bytes(original)
+        lua.chmod(0o640)
 
-if __name__=="__main__":
+        target=deploy.hyprland_lua_target(self.env)
+        release=target.enable(self.source,self.version)
+        self.assertEqual(release.name,self.version)
+        modified=lua.read_bytes()
+        self.assertTrue(modified.startswith(original))
+        self.assertIn(deploy.HYPRLAND_LUA_BLOCK_START,modified)
+        self.assertIn(deploy.HYPRLAND_LUA_BLOCK_END,modified)
+        self.assertIn(b"systemctl --user start ananta-hyprland.service",modified)
+        self.assertEqual(modified.count(deploy.HYPRLAND_LUA_BLOCK_START),1)
+        self.assertEqual(lua.stat().st_mode&0o777,0o640)
+        backup=self.root/".local/share/ananta/hyprland"/(
+            "hyprland-"+hashlib.sha256(original).hexdigest()+".lua"
+        )
+        self.assertTrue(backup.is_file())
+        self.assertEqual(backup.read_bytes(),original)
+        self.assertEqual(backup.stat().st_mode&0o777,0o600)
+
+        # Re-enabling is idempotent and keeps the immutable backup untouched.
+        target.enable(self.source,self.version)
+        self.assertEqual(lua.read_bytes(),modified)
+        self.assertEqual(lua.stat().st_mode&0o777,0o640)
+        self.assertEqual(backup.read_bytes(),original)
+        backup.write_bytes(b"tampered")
+        with self.assertRaises(deploy.Conflict):
+            target.enable(self.source,self.version)
+        self.assertEqual(lua.read_bytes(),modified)
+        backup.write_bytes(original)
+
+        self.assertTrue(target.disable())
+        self.assertEqual(lua.read_bytes(),original)
+        self.assertEqual(lua.stat().st_mode&0o777,0o640)
+        self.assertFalse(target.disable())
+
+    def test_hyprland_lua_direct_mode_hardware_without_keybinds_and_trim_marker(self):
+        lua=self.root/".config/hypr/hyprland.lua"
+        lua.parent.mkdir(parents=True,mode=0o700)
+        original=b"-- no trailing newline\nhl.config({ general = { gaps_in = 5 } })"
+        lua.write_bytes(original)
+        lua.chmod(0o640)
+
+        target=deploy.hyprland_lua_target(self.env)
+        release=target.enable(
+            self.source,self.version,hardware=True,keybinds=False,use_systemd=False
+        )
+        modified=lua.read_bytes()
+        self.assertIn(deploy.HYPRLAND_LUA_NO_TRAIL_MARKER,modified)
+        self.assertIn(
+            f'hl.exec_cmd("\\"{release}/ananta-hyprland\\" _session --brilho")'.encode(),
+            modified,
+        )
+        self.assertNotIn(b"systemctl --user",modified)
+        self.assertNotIn(b"hl.bind",modified)
+        self.assertNotIn(b"__ananta_keybinds_v1",modified)
+        self.assertIn(original+b"\n"+deploy.HYPRLAND_LUA_BLOCK_START,modified)
+        self.assertEqual(lua.stat().st_mode&0o777,0o640)
+
+        target.enable(
+            self.source,self.version,hardware=True,keybinds=False,use_systemd=False
+        )
+        self.assertEqual(lua.read_bytes(),modified)
+        self.assertTrue(target.disable())
+        self.assertEqual(lua.read_bytes(),original)
+
+        # A final newline is preserved without the trim marker.
+        with_trailing=original+b"\n"
+        lua.write_bytes(with_trailing)
+        target.enable(self.source,self.version,keybinds=False)
+        self.assertNotIn(deploy.HYPRLAND_LUA_NO_TRAIL_MARKER,lua.read_bytes())
+        self.assertTrue(target.disable())
+        self.assertEqual(lua.read_bytes(),with_trailing)
+
+    def test_hyprland_lua_managed_keybinds_and_global_shortcuts(self):
+        lua=self.root/".config/hypr/hyprland.lua"
+        lua.parent.mkdir(parents=True,mode=0o700)
+        lua.write_bytes(b"-- personal\n")
+        target=deploy.hyprland_lua_target(self.env)
+        target.enable(self.source,self.version)
+        text=lua.read_text(encoding="utf-8")
+        self.assertIn("__ananta_keybinds_v1 = __ananta_keybinds_v1 or {}",text)
+        self.assertIn(
+            '__ananta_bind("shell_launcher", "Super_L", '
+            'hl.dsp.global("ananta:shell_launcher"), { release = true })',
+            text,
+        )
+        for name,chord in (
+            ("shell_settings","SUPER + I"),
+            ("shell_wallpaper","SUPER + W"),
+            ("shell_bar","SUPER + B"),
+            ("shell_keys","SUPER + slash"),
+        ):
+            self.assertIn(
+                f'__ananta_bind("{name}", "{chord}", hl.dsp.global("ananta:{name}"))',
+                text,
+            )
+        self.assertEqual(text.count('hl.bind("'),14)
+        for name in (
+            "settingsToggle","wallpaperSelectorToggle","barToggle","cheatsheetToggle"
+        ):
+            self.assertNotIn(f"quickshell:{name}",text)
+        for chord in ("SUPER + I","SUPER + W","SUPER + B","SUPER + slash"):
+            self.assertEqual(text.count(f'"{chord}"'),1,chord)
+        for name in (
+            "overviewClipboardToggle","overviewWorkspacesToggle","overviewEmojiToggle",
+            "sidebarLeftToggle","sidebarRightToggle","sessionToggle",
+            "mediaControlsToggle","regionScreenshot","regionRecord",
+            "wallpaperSelectorRandom","toggleLightDark","panelFamilyCycle",
+            "lock","overlayToggle"
+        ):
+            self.assertIn(f'hl.dsp.global("quickshell:{name}")',text)
+
+    def test_extract_existing_lua_binds_skips_user_binds_and_ignores_comments(self):
+        source=(
+            b'local mainMod = "SUPER"\n'
+            b'hl.bind(mainMod .. " + V", hl.dsp.global("quickshell:overviewClipboardToggle"))\n'
+            b'hl.bind("MOD4 + SHIFT + s", hl.dsp.global("quickshell:regionScreenshot"))\n'
+            b'hl.bind("Super_L", hl.dsp.global("ananta:shell_launcher"), { release = true })\n'
+            b'hl.bind(\n    mainMod .. " + L",\n    hl.dsp.global("quickshell:lock")\n)\n'
+            b'-- hl.bind(mainMod .. " + M", hl.dsp.global("quickshell:mediaControlsToggle"))\n'
+            b'--[[ hl.bind("SUPER + A", hl.dsp.global("quickshell:sidebarLeftToggle")) ]]\n'
+        )
+        binds=deploy._extract_existing_lua_binds(source)
+        self.assertEqual(
+            binds,
+            {
+                (("SUPER",),"v"),
+                (("SHIFT","SUPER"),"s"),
+                ((),"super_l"),
+                (("SUPER",),"l"),
+            },
+        )
+        block=deploy.hyprland_lua_target(self.env).render_block(existing_binds=binds)
+        text=block.decode("utf-8")
+        self.assertNotIn('"shell_launcher"',text)
+        for name in ("overviewClipboardToggle","regionScreenshot","lock"):
+            self.assertNotIn(f"quickshell:{name}",text)
+        self.assertIn("quickshell:mediaControlsToggle",text)
+        self.assertIn("quickshell:sidebarLeftToggle",text)
+
+    def test_enable_standalone_prefers_unmarked_hyprland_lua_over_conf(self):
+        conf=self.root/".config/hypr/hyprland.conf"
+        lua=self.root/".config/hypr/hyprland.lua"
+        conf.parent.mkdir(parents=True,mode=0o700)
+        conf_original=b"# conf\nmonitor=,preferred,auto,1\n"
+        lua_original=b"-- lua\nhl.config({ general = { gaps_in = 5 } })\n"
+        conf.write_bytes(conf_original)
+        lua.write_bytes(lua_original)
+
+        self.assertEqual(
+            deploy.enable_standalone(self.env,self.source,self.version),"hyprland.lua"
+        )
+        self.assertIn(deploy.HYPRLAND_LUA_BLOCK_START,lua.read_bytes())
+        self.assertEqual(conf.read_bytes(),conf_original)
+        unit=deploy.systemd_unit_target(self.env)
+        self.assertTrue(unit.path.is_file())
+        self.assertFalse(os.path.lexists(unit.activation))
+        self.assertTrue(deploy.disable_standalone(self.env))
+        self.assertEqual(lua.read_bytes(),lua_original)
+        self.assertEqual(conf.read_bytes(),conf_original)
+        self.assertFalse(unit.path.exists())
+
+    def test_enable_standalone_updates_managed_conf_when_lua_is_added(self):
+        conf=self.root/".config/hypr/hyprland.conf"
+        lua=self.root/".config/hypr/hyprland.lua"
+        conf.parent.mkdir(parents=True,mode=0o700)
+        conf_original=b"# conf\n"
+        conf.write_bytes(conf_original)
+        self.assertEqual(
+            deploy.enable_standalone(self.env,self.source,self.version),"hyprland.conf"
+        )
+        conf_managed=conf.read_bytes()
+        self.assertEqual(conf_managed.count(deploy.HYPRLAND_BLOCK_START),1)
+        lua_original=b"-- added later\nhl.config({ general = { gaps_in = 4 } })\n"
+        lua.write_bytes(lua_original)
+        unit=deploy.systemd_unit_target(self.env)
+        self.assertFalse(os.path.lexists(unit.activation))
+
+        self.assertEqual(
+            deploy.enable_standalone(self.env,self.source,self.version,hardware=True),
+            "hyprland.conf",
+        )
+        self.assertEqual(lua.read_bytes(),lua_original)
+        after=conf.read_bytes()
+        self.assertEqual(after.count(deploy.HYPRLAND_BLOCK_START),1)
+        self.assertEqual(after,conf_managed)
+        self.assertIn(b" --brilho\n",unit.path.read_bytes())
+        self.assertFalse(os.path.lexists(unit.activation))
+        self.assertTrue(deploy.disable_standalone(self.env))
+        self.assertEqual(conf.read_bytes(),conf_original)
+        self.assertEqual(lua.read_bytes(),lua_original)
+
+    def test_enable_standalone_and_login_pin_reject_both_managed_blocks(self):
+        conf=self.root/".config/hypr/hyprland.conf"
+        lua=self.root/".config/hypr/hyprland.lua"
+        conf.parent.mkdir(parents=True,mode=0o700)
+        conf.write_bytes(b"# conf\n")
+        lua_original=b"-- lua\nhl.config({ general = { gaps_in = 5 } })\n"
+        lua.write_bytes(lua_original)
+        self.assertEqual(
+            deploy.enable_standalone(self.env,self.source,self.version),"hyprland.lua"
+        )
+        deploy.hyprland_conf_target(self.env).enable(self.source,self.version)
+        unit=deploy.systemd_unit_target(self.env)
+        unit_before=unit.path.read_bytes()
+        lua_before=lua.read_bytes()
+        conf_before=conf.read_bytes()
+        self.assertIn(deploy.HYPRLAND_LUA_BLOCK_START,lua_before)
+        self.assertIn(deploy.HYPRLAND_BLOCK_START,conf_before)
+
+        with self.assertRaises(deploy.Conflict):
+            deploy.enable_standalone(self.env,self.source,self.version,hardware=True)
+        self.assertEqual(unit.path.read_bytes(),unit_before)
+        self.assertFalse(os.path.lexists(unit.activation))
+        self.assertEqual(lua.read_bytes(),lua_before)
+        self.assertEqual(conf.read_bytes(),conf_before)
+
+        with self.assertRaises(deploy.Conflict):
+            deploy.login_pin(self.env)
+        with self.assertRaises(deploy.Conflict):
+            deploy.login_pin(self.env,replace=(self.version,"a"*64))
+        self.assertEqual(unit.path.read_bytes(),unit_before)
+        self.assertFalse(os.path.lexists(unit.activation))
+        self.assertEqual(lua.read_bytes(),lua_before)
+        self.assertEqual(conf.read_bytes(),conf_before)
+
+    def test_hyprland_lua_rollback_on_io_failure_preserves_unit_state(self):
+        lua=self.root/".config/hypr/hyprland.lua"
+        lua.parent.mkdir(parents=True,mode=0o700)
+        original=b"-- lua\nhl.config({ general = { gaps_in = 5 } })\n"
+        lua.write_bytes(original)
+        self.assertEqual(
+            deploy.enable_standalone(self.env,self.source,self.version),"hyprland.lua"
+        )
+        unit=deploy.systemd_unit_target(self.env)
+        unit_before=unit.path.read_bytes()
+        lua_before=lua.read_bytes()
+        self.assertFalse(os.path.lexists(unit.activation))
+        with patch.object(deploy.HyprlandLuaTarget,"_enable",side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                deploy.enable_standalone(self.env,self.source,self.version,hardware=True)
+        self.assertEqual(unit.path.read_bytes(),unit_before)
+        self.assertFalse(os.path.lexists(unit.activation))
+        self.assertEqual(lua.read_bytes(),lua_before)
+        with patch.object(deploy.HyprlandLuaTarget,"_disable",side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                deploy.disable_standalone(self.env)
+        self.assertEqual(unit.path.read_bytes(),unit_before)
+        self.assertFalse(os.path.lexists(unit.activation))
+        self.assertEqual(lua.read_bytes(),lua_before)
+        self.assertTrue(deploy.disable_standalone(self.env))
+        self.assertFalse(unit.path.exists())
+        self.assertFalse(os.path.lexists(unit.activation))
+        self.assertEqual(lua.read_bytes(),original)
+        self.assertFalse(deploy.disable_standalone(self.env))
+
+    def test_hyprland_lua_refuses_malformed_markers_and_symlinks(self):
+        lua=self.root/".config/hypr/hyprland.lua"
+        lua.parent.mkdir(parents=True,mode=0o700)
+        target=deploy.hyprland_lua_target(self.env)
+        unit=deploy.systemd_unit_target(self.env)
+        bad_docs=(
+            deploy.HYPRLAND_LUA_BLOCK_START+b"\nno end\n",
+            deploy.HYPRLAND_LUA_BLOCK_END+b"\nno start\n",
+            deploy.HYPRLAND_LUA_BLOCK_END+b"\n"+deploy.HYPRLAND_LUA_BLOCK_START+b"\n",
+            deploy.HYPRLAND_LUA_BLOCK_START+b"\n"+deploy.HYPRLAND_LUA_BLOCK_START
+            +b"\n"+deploy.HYPRLAND_LUA_BLOCK_END+b"\n",
+        )
+        for doc in bad_docs:
+            with self.subTest(doc=doc):
+                lua.write_bytes(doc)
+                with self.assertRaises(deploy.Conflict):
+                    target.enable(self.source,self.version)
+                with self.assertRaises(deploy.Conflict):
+                    target.disable()
+                with self.assertRaises(deploy.Conflict):
+                    deploy.enable_standalone(self.env,self.source,self.version)
+                self.assertEqual(lua.read_bytes(),doc)
+                self.assertFalse(unit.path.exists())
+                self.assertFalse(os.path.lexists(unit.activation))
+        real=lua.with_name("real.lua")
+        real.write_bytes(b"-- real\n")
+        lua.write_bytes(b"-- placeholder\n")
+        lua.unlink()
+        lua.symlink_to(real)
+        with self.assertRaises(deploy.Conflict):
+            target.enable(self.source,self.version)
+        with self.assertRaises(deploy.Conflict):
+            target.disable()
+        with self.assertRaises(deploy.Conflict):
+            deploy.enable_standalone(self.env,self.source,self.version)
+        self.assertEqual(real.read_bytes(),b"-- real\n")
+        self.assertFalse(unit.path.exists())
+        self.assertFalse(os.path.lexists(unit.activation))
+
+    def test_legacy_enable_rejects_active_lua_standalone_block(self):
+        execs=self.root/".config/hypr/hyprland/execs.lua"
+        execs.parent.mkdir(parents=True,mode=0o700)
+        original_execs=(
+            b'-- do not change\nhl.on("hyprland.start", function ()\n'
+            b'    hl.exec_cmd("timeout 6s /usr/lib/kf6/pam_kwallet_init; exec qs -n -c end4-pC")\nend)\n'
+        )
+        execs.write_bytes(original_execs)
+        lua=self.root/".config/hypr/hyprland.lua"
+        original_lua=b"-- lua\nhl.config({ general = { gaps_in = 5 } })\n"
+        lua.write_bytes(original_lua)
+        self.assertEqual(
+            deploy.enable_standalone(self.env,self.source,self.version),"hyprland.lua"
+        )
+        unit=deploy.systemd_unit_target(self.env)
+        unit_before=unit.path.read_bytes()
+        lua_before=lua.read_bytes()
+        self.assertTrue(deploy._standalone_present(self.env))
+        with self.assertRaises(deploy.Conflict):
+            deploy.enable(self.env,self.source,self.version)
+        self.assertEqual(execs.read_bytes(),original_execs)
+        self.assertEqual(lua.read_bytes(),lua_before)
+        self.assertEqual(unit.path.read_bytes(),unit_before)
+        self.assertTrue(deploy.disable_standalone(self.env))
+        self.assertFalse(deploy._standalone_present(self.env))
+        self.assertEqual(lua.read_bytes(),original_lua)
+        release=deploy.enable(self.env,self.source,self.version)
+        self.assertEqual(release.name,self.version)
+        self.assertIn(deploy.LOCATION,execs.read_bytes())
+
+    @unittest.skipUnless(shutil.which("Hyprland"),"Hyprland unavailable")
+    def test_hyprland_lua_passes_real_compositor_config_verification(self):
+        lua=self.root/".config/hypr/hyprland.lua"
+        lua.parent.mkdir(parents=True,mode=0o700)
+        lua.write_bytes(b"-- minimal config\nhl.config({ general = { gaps_in = 5 } })\n")
+        target=deploy.hyprland_lua_target(self.env)
+        target.enable(self.source,self.version)
+        runtime=self.root/"runtime"
+        runtime.mkdir(mode=0o700)
+        hyprland=shutil.which("Hyprland")
+        result=subprocess.run(
+            [hyprland,"--verify-config","--config",str(lua)],
+            capture_output=True,text=True,timeout=30,
+            env={
+                "HOME":str(self.root),
+                "XDG_RUNTIME_DIR":str(runtime),
+                "PATH":os.environ.get("PATH","/usr/bin:/bin"),
+            },
+        )
+        combined=result.stdout+result.stderr
+        self.assertEqual(result.returncode,0,combined)
+        self.assertIn("config ok",combined)
+
+
+    def _write_unit(self, pin: str, *, hardware: bool = False):
+        unit = deploy.systemd_unit_target(self.env)
+        unit.unit_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
+        releases = self.root / ".local/share/ananta/hyprland/releases"
+        unit.path.write_bytes(unit.render(releases / pin, hardware=hardware))
+        unit.path.chmod(0o644)
+        return unit
+
+    def _old_conf_block(self) -> bytes:
+        block = deploy.hyprland_conf_target(self.env).render_block()
+        return b"".join(
+            line for line in block.splitlines(keepends=True)
+            if b"quickshell:launcherToggle" not in line
+        )
+
+    def _legacy_execs(self) -> bytes:
+        execs = self.root / ".config/hypr/hyprland/execs.lua"
+        execs.parent.mkdir(parents=True, mode=0o700)
+        original = (
+            b'-- do not change\nhl.on("hyprland.start", function ()\n'
+            b'    hl.exec_cmd("timeout 6s /usr/lib/kf6/pam_kwallet_init; exec qs -n -c end4-pC")\nend)\n'
+        )
+        execs.write_bytes(original)
+        return execs
+
+    def test_standalone_status_is_read_only_without_config(self):
+        self.assertFalse((self.root / ".config").exists())
+        self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "")
+        self.assertFalse((self.root / ".config").exists())
+        self.assertEqual(deploy.standalone_autostart_status({}, self.version), "")
+        self.assertEqual(
+            deploy.standalone_autostart_status({"HOME": str(self.root / "missing")}, self.version), ""
+        )
+
+    def test_standalone_status_reports_old_lua_pin_and_tampered_unit(self):
+        lua = self.root / ".config/hypr/hyprland.lua"
+        lua.parent.mkdir(parents=True, mode=0o700)
+        lua.write_bytes(b"-- lua\nhl.config({ general = { gaps_in = 5 } })\n")
+        unit = self._write_unit(self.version, hardware=True)
+        unit.activation.parent.mkdir(parents=True, mode=0o700)
+        unit.activation.symlink_to("../" + deploy.SYSTEMD_UNIT_NAME)
+        self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "lua")
+
+        valid = unit.path.read_bytes()
+        unit.path.write_bytes(valid + b"# tampered\n")
+        self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "unknown")
+        unit.path.write_bytes(valid)
+
+        unit.activation.unlink()
+        self._write_unit("b" * 64, hardware=True)
+        self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "pin")
+
+    def test_standalone_status_reports_old_18_bind_conf_and_skips_user_super_l(self):
+        conf = self.root / ".config/hypr/hyprland.conf"
+        conf.parent.mkdir(parents=True, mode=0o700)
+        self._write_unit(self.version, hardware=True)
+        old_block = self._old_conf_block()
+        conf.write_bytes(b"# personal\n" + old_block)
+        self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "conf")
+
+        conf.write_bytes(b"# personal\nbindr = , Super_L, global, quickshell:mine\n" + old_block)
+        self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "")
+
+    def test_standalone_status_is_empty_in_legacy_execs_mode(self):
+        execs = self._legacy_execs()
+        deploy.enable(self.env, self.source, self.version)
+        self.assertIn(deploy.LOCATION, execs.read_bytes())
+        self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "")
+
+    def test_repair_migrates_systemd_only_lua_and_preserves_brilho(self):
+        lua = self.root / ".config/hypr/hyprland.lua"
+        lua.parent.mkdir(parents=True, mode=0o700)
+        original = b"-- user lua\nhl.config({ general = { gaps_in = 5 } })\n"
+        lua.write_bytes(original)
+        unit = deploy.systemd_unit_target(self.env)
+        unit.enable(self.source, self.version, hardware=True)
+        self.assertTrue(os.path.lexists(unit.activation))
+        self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "lua")
+
+        self.assertEqual(
+            deploy.repair_standalone(self.env, self.source, self.version), "hyprland.lua"
+        )
+        self.assertFalse(os.path.lexists(unit.activation))
+        content = lua.read_bytes()
+        self.assertTrue(content.startswith(original))
+        self.assertEqual(content.count(deploy.HYPRLAND_LUA_BLOCK_START), 1)
+        self.assertIn(deploy.HYPRLAND_LUA_BLOCK_END, content)
+        text = unit.path.read_text(encoding="utf-8")
+        self.assertIn(f"/releases/{self.version}/ananta-hyprland\" _session --brilho\n", text)
+        self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "")
+
+    def test_repair_upgrades_old_18_bind_conf_and_preserves_brilho(self):
+        conf = self.root / ".config/hypr/hyprland.conf"
+        conf.parent.mkdir(parents=True, mode=0o700)
+        conf.write_bytes(b"# personal\n" + self._old_conf_block())
+        old_pin = "a" * 64
+        self._write_unit(old_pin, hardware=True)
+        self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "conf")
+
+        self.assertEqual(
+            deploy.repair_standalone(self.env, self.source, self.version), "hyprland.conf"
+        )
+        modified = conf.read_bytes()
+        self.assertTrue(modified.startswith(b"# personal\n"))
+        self.assertIn(b"bindr = SUPER, Super_L, global, quickshell:launcherToggle\n", modified)
+        self.assertEqual(modified.count(b", global, quickshell:"), 19)
+        unit_text = deploy.systemd_unit_target(self.env).path.read_text(encoding="utf-8")
+        self.assertIn(f"/releases/{self.version}/ananta-hyprland\" _session --brilho\n", unit_text)
+        self.assertNotIn(old_pin, unit_text)
+
+    def test_repair_returns_empty_without_creating_files_when_disabled(self):
+        self.assertEqual(deploy.repair_standalone(self.env, self.source, self.version), "")
+        self.assertFalse((self.root / ".config").exists())
+        self.assertFalse((self.root / ".local/share/ananta/hyprland/releases").exists())
+
+    def test_repair_rejects_tampered_unit(self):
+        unit = self._write_unit(self.version, hardware=True)
+        tampered = unit.path.read_bytes() + b"# unexpected\n"
+        unit.path.write_bytes(tampered)
+        with self.assertRaises(deploy.Conflict):
+            deploy.repair_standalone(self.env, self.source, self.version)
+        self.assertEqual(unit.path.read_bytes(), tampered)
+
+    def test_repair_rejects_active_legacy_execs_mode(self):
+        execs = self._legacy_execs()
+        deploy.enable(self.env, self.source, self.version)
+        managed = execs.read_bytes()
+        with self.assertRaisesRegex(deploy.Conflict, "reparar o modo independente"):
+            deploy.repair_standalone(self.env, self.source, self.version)
+        self.assertEqual(execs.read_bytes(), managed)
+        self.assertFalse(deploy.systemd_unit_target(self.env).path.exists())
+
+    def test_systemd_blocks_export_dbus_and_kwallet_session_env(self):
+        conf = deploy.hyprland_conf_target(self.env).render_block().decode("utf-8")
+        lua = deploy.hyprland_lua_target(self.env).render_block().decode("utf-8")
+        for block in (conf, lua):
+            self.assertIn("dbus-update-activation-environment --systemd", block)
+            self.assertIn("PAM_KWALLET5_LOGIN", block)
+            self.assertIn("systemctl --user import-environment", block)
+            self.assertIn("systemctl --user daemon-reload", block)
+            self.assertIn("systemctl --user start ananta-hyprland.service", block)
+
+    def test_standalone_status_flags_blocks_without_dbus_and_kwallet_env(self):
+        lua = self.root / ".config/hypr/hyprland.lua"
+        lua.parent.mkdir(parents=True, mode=0o700)
+        self._write_unit(self.version)
+        lua_target = deploy.hyprland_lua_target(self.env)
+        fresh_block = lua_target.render_block(existing_binds={((), "super_l")})
+        self.assertIn(b"dbus-update-activation-environment --systemd", fresh_block)
+        lua.write_bytes(b"-- user\n" + fresh_block)
+        self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "")
+        old_block = b"\n".join(
+            line for line in fresh_block.splitlines()
+            if b"dbus-update-activation-environment" not in line
+        ) + b"\n"
+        lua.write_bytes(b"-- user\n" + old_block)
+        self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "lua")
+        no_pam = fresh_block.replace(b" PAM_KWALLET5_LOGIN", b"")
+        lua.write_bytes(b"-- user\n" + no_pam)
+        self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "lua")
+
+        lua.unlink()
+        conf = self.root / ".config/hypr/hyprland.conf"
+        conf_target = deploy.hyprland_conf_target(self.env)
+        fresh_conf = conf_target.render_block(existing_binds={((), "super_l")})
+        self.assertIn(b"dbus-update-activation-environment --systemd", fresh_conf)
+        user_prefix = b"# user\nbindr = , Super_L, global, quickshell:mine\n"
+        conf.write_bytes(user_prefix + fresh_conf)
+        self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "")
+        conf.write_bytes(user_prefix + fresh_conf.replace(b" PAM_KWALLET5_LOGIN", b""))
+        self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "conf")
+        conf.write_bytes(
+            user_prefix
+            + b"\n".join(
+                line for line in fresh_conf.splitlines()
+                if b"dbus-update-activation-environment" not in line
+            )
+            + b"\n"
+        )
+        self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "conf")
+
+    def test_seed_hyprland_config_prefers_lua_and_comments_conf_autogenerated(self):
+        fresh_root = self.root / "fresh-home"
+        fresh_root.mkdir(mode=0o700)
+        lua_dir = self.root / "tpl-lua"
+        conf_dir = self.root / "tpl-conf"
+        lua_dir.mkdir(mode=0o700)
+        conf_dir.mkdir(mode=0o700)
+        (conf_dir / "hyprland.conf").write_text(
+            "autogenerated = 1\nmonitor=,preferred,auto,1\n", encoding="utf-8"
+        )
+        (lua_dir / "hyprland.lua").write_text("-- stock lua\n", encoding="utf-8")
+        seeded = deploy.seed_hyprland_config(
+            {"HOME": str(fresh_root)},
+            template_dirs=(conf_dir, lua_dir),
+            trusted_uid=os.getuid(),
+        )
+        self.assertEqual(seeded, fresh_root / ".config/hypr/hyprland.lua")
+        self.assertEqual(seeded.read_bytes(), b"-- stock lua\n")
+        self.assertEqual(seeded.stat().st_mode & 0o777, 0o644)
+        self.assertEqual((fresh_root / ".config/hypr").stat().st_mode & 0o777, 0o700)
+
+        conf_only = self.root / "fresh-conf"
+        conf_only.mkdir(mode=0o700)
+        seeded_conf = deploy.seed_hyprland_config(
+            {"HOME": str(conf_only)},
+            template_dirs=(conf_dir,),
+            trusted_uid=os.getuid(),
+        )
+        self.assertEqual(seeded_conf, conf_only / ".config/hypr/hyprland.conf")
+        self.assertEqual(
+            seeded_conf.read_bytes(),
+            b"# autogenerated = 1\nmonitor=,preferred,auto,1\n",
+        )
+
+        existing = self.root / "existing"
+        existing.mkdir(mode=0o700)
+        (existing / ".config/hypr").mkdir(parents=True, mode=0o700)
+        (existing / ".config/hypr/hyprland.conf").write_bytes(b"# mine\n")
+        self.assertIsNone(deploy.seed_hyprland_config(
+            {"HOME": str(existing)},
+            template_dirs=(lua_dir,),
+            trusted_uid=os.getuid(),
+        ))
+        self.assertEqual((existing / ".config/hypr/hyprland.conf").read_bytes(), b"# mine\n")
+        self.assertFalse((existing / ".config/hypr/hyprland.lua").exists())
+
+    def test_seed_hyprland_config_rejects_untrusted_templates(self):
+        template = self.root / "untrusted"
+        template.mkdir(mode=0o700)
+        lua = template / "hyprland.lua"
+        lua.write_text("-- stock\n", encoding="utf-8")
+        fresh = self.root / "reject-uid"
+        fresh.mkdir(mode=0o700)
+        self.assertIsNone(deploy.seed_hyprland_config(
+            {"HOME": str(fresh)},
+            template_dirs=(template,),
+            trusted_uid=os.getuid() + 1,
+        ))
+        self.assertFalse((fresh / ".config").exists())
+
+        real = self.root / "real.lua"
+        real.write_text("-- real\n", encoding="utf-8")
+        lua.unlink()
+        lua.symlink_to(real)
+        fresh2 = self.root / "reject-symlink"
+        fresh2.mkdir(mode=0o700)
+        self.assertIsNone(deploy.seed_hyprland_config(
+            {"HOME": str(fresh2)},
+            template_dirs=(template,),
+            trusted_uid=os.getuid(),
+        ))
+        self.assertFalse((fresh2 / ".config").exists())
+
+        lua.unlink()
+        lua.write_text("-- writable\n", encoding="utf-8")
+        lua.chmod(0o664)
+        fresh3 = self.root / "reject-mode"
+        fresh3.mkdir(mode=0o700)
+        self.assertIsNone(deploy.seed_hyprland_config(
+            {"HOME": str(fresh3)},
+            template_dirs=(template,),
+            trusted_uid=os.getuid(),
+        ))
+        self.assertFalse((fresh3 / ".config").exists())
+
+        lua.chmod(0o644)
+        lua.write_bytes(b"-- stock\0bad\n")
+        fresh4 = self.root / "reject-nul"
+        fresh4.mkdir(mode=0o700)
+        self.assertIsNone(deploy.seed_hyprland_config(
+            {"HOME": str(fresh4)},
+            template_dirs=(template,),
+            trusted_uid=os.getuid(),
+        ))
+        self.assertFalse((fresh4 / ".config").exists())
+
+        lua.unlink()
+        lua.mkdir(mode=0o700)
+        fresh5 = self.root / "reject-dir"
+        fresh5.mkdir(mode=0o700)
+        self.assertIsNone(deploy.seed_hyprland_config(
+            {"HOME": str(fresh5)},
+            template_dirs=(template,),
+            trusted_uid=os.getuid(),
+        ))
+        self.assertFalse((fresh5 / ".config").exists())
+
+    def test_has_end4_startup_reads_execs_lua_without_creating_dirs(self):
+        execs = self._legacy_execs()
+        original = execs.read_bytes()
+        self.assertTrue(deploy.has_end4_startup(self.env))
+        self.assertEqual(execs.read_bytes(), original)
+        fresh = self.root / "fresh-read-only"
+        fresh.mkdir(mode=0o700)
+        self.assertFalse(deploy.has_end4_startup({"HOME": str(fresh)}))
+        self.assertFalse((fresh / ".config").exists())
+        self.assertFalse(deploy.has_end4_startup({"HOME": str(self.root / "missing")}))
+        self.assertFalse(deploy.has_end4_startup({}))
+        legacy_execs = self.root / "legacy"
+        legacy_execs.mkdir(mode=0o700)
+        path = legacy_execs / ".config/hypr/hyprland/execs.lua"
+        path.parent.mkdir(parents=True, mode=0o700)
+        path.write_bytes(
+            b'hl.exec_cmd("' + deploy.LOCATION + b"0" * 64 + b'/ananta-hyprland\\" _login")\n'
+        )
+        self.assertTrue(deploy.has_end4_startup({"HOME": str(legacy_execs)}))
+
+    @unittest.skipUnless(
+        shutil.which("Hyprland") and Path("/usr/share/hypr/hyprland.lua").is_file(),
+        "Hyprland stock template unavailable",
+    )
+    def test_seeded_stock_lua_with_ananta_passes_hyprland_verify_config(self):
+        stock = Path("/usr/share/hypr/hyprland.lua")
+        if stock.stat().st_uid != 0:
+            self.skipTest("stock template is not root-owned")
+        fresh = self.root / "seeded-real"
+        fresh.mkdir(mode=0o700)
+        env = {"HOME": str(fresh)}
+        seeded = deploy.seed_hyprland_config(
+            env, template_dirs=deploy.HYPRLAND_TEMPLATE_DIRS, trusted_uid=0
+        )
+        self.assertEqual(seeded, fresh / ".config/hypr/hyprland.lua")
+        deploy.hyprland_lua_target(env).enable(self.source, self.version)
+        runtime = fresh / "runtime"
+        runtime.mkdir(mode=0o700)
+        hyprland = shutil.which("Hyprland")
+        result = subprocess.run(
+            [hyprland, "--verify-config", "--config", str(seeded)],
+            capture_output=True, text=True, timeout=30,
+            env={
+                "HOME": str(fresh),
+                "XDG_RUNTIME_DIR": str(runtime),
+                "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            },
+        )
+        combined = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, combined)
+        self.assertIn("config ok", combined)
+
+
+if __name__ == "__main__":
     unittest.main()

@@ -24,7 +24,8 @@ var SHORTCUTS = [
     { name: "lock", label: "Bloquear a tela" },
     { name: "barToggle", label: "Mostrar ou ocultar a barra" },
     { name: "overlayToggle", label: "Visão geral da shell" },
-    { name: "cheatsheetToggle", label: "Atalhos do Hyprland" }
+    { name: "cheatsheetToggle", label: "Atalhos do Hyprland" },
+    { name: "launcherToggle", label: "Abrir lançador" }
 ]
 
 // Public model for the Instantiator (lowercase alias kept as the QML contract).
@@ -150,6 +151,10 @@ function plan(tools, name) {
         return toggle(tools, id, "dashboard", "dashboard")
     case "cheatsheetToggle":
         return toggleSettings(tools, id, "keys")
+    case "launcherToggle":
+        if (tools.page === "menu" || tools.page === "search")
+            return done(id, [{ kind: "dismiss" }])
+        return done(id, [actionEffect("menu")])
     default:
         return { ok: false, reason: "unknown", name: id }
     }

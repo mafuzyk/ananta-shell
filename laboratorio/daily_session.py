@@ -31,6 +31,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import binaries
 import session_identity as identity
+import session_services
 import session_tools
 import daily_install
 from adapters.hyprland.settings import Connection, exclusive, restore_trial, trial_path
@@ -932,6 +933,7 @@ class StandaloneSession:
             signal.signal(sig, stop)
         with endpoint(self.env) as server, events(self.env) as stream:
             self.verify()
+            session_services.bootstrap_desktop_services(self.env)
             try:
                 self.lock.start()
                 try:
@@ -1157,9 +1159,9 @@ def main(argv):
         except ConnectionRefusedError:
             if command=="voltar":
                 _cleanup_stale_endpoint(address(env))
-            raise Refused("Não há uma troca supervisionada nesta sessão.") from None
+            raise Refused("A Ananta não está em execução nesta sessão.") from None
         except FileNotFoundError:
-            raise Refused("Não há uma troca supervisionada nesta sessão.") from None
+            raise Refused("A Ananta não está em execução nesta sessão.") from None
         if reply=="ocupada":
             raise Refused("A Ananta está ocupada. Aguarde as operações em andamento, desbloqueie a tela "
                           "se necessário e salve os rascunhos antes de tentar de novo.")
@@ -1168,8 +1170,9 @@ def main(argv):
                 payload=reply[len("standalone:"):]
                 require(len(payload)==65 and payload[-1] in "01","A versão em teste não foi confirmada.")
                 ver,hw_flag=payload[:64],payload[-1]=="1"
-                if daily_install.enable_standalone(env, HERE.parent, ver, hardware=hw_flag):
-                    print("Início da Ananta configurado em hyprland.conf.")
+                configured = daily_install.enable_standalone(env, HERE.parent, ver, hardware=hw_flag)
+                if configured:
+                    print(f"Início da Ananta configurado em {configured}.")
                 else:
                     print("Serviço habilitado para sessões Hyprland que iniciam graphical-session.target. "
                           "Sem esse alvo, inicie ananta-hyprland start com o compositor.")

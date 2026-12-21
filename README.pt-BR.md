@@ -94,7 +94,7 @@ Para voltar ao end4-pC, execute `~/.local/bin/ananta-hyprland stop`. Para testar
 
 </details>
 
-**Iniciar no login.** Para usar a versão em execução no próximo login, rode `~/.local/bin/ananta-hyprland enable`. Na instalação independente, a Ananta adiciona um bloco ao `hyprland.conf` existente. Se esse arquivo não existir, ela usa um serviço de usuário do systemd e precisa de uma sessão que inicie `graphical-session.target`. Use `disable` para desativar o início automático.
+**Iniciar no login.** O `./install` configura o início automático no Hyprland, criando `~/.config/hypr/hyprland.lua` (preferido) ou `hyprland.conf` a partir de `/usr/share/hypr/` em instalações novas que ainda não têm configuração do Hyprland. Use `--no-autostart` para pular essa etapa, ou `--local` para instalar apenas a shell e os atalhos. Uma configuração existente do end4-pC é preservada. Você pode gerenciar o início automático manualmente com `~/.local/bin/ananta-hyprland enable` e `disable`: o `enable` adiciona um bloco gerenciado a um `hyprland.lua` existente (preferido quando existe) ou ao `hyprland.conf`; sem nenhum desses arquivos, ele usa um serviço de usuário do systemd e precisa de uma sessão que inicie `graphical-session.target`. Ao atualizar de uma instalação anterior, execute `./install --repair` ou `~/.local/bin/ananta-hyprland repair` para atualizar com segurança um início automático existente.
 
 ## Personalização
 
@@ -118,10 +118,11 @@ As duas imagens mostram a Ananta no Hyprland. Ao trocar de estilo, o lançador, 
 
 ## Atalhos
 
-Ao adicionar atalhos ao `hyprland.conf`, o comando `enable` pula as combinações que já estão em uso nesse arquivo. Em outras configurações, use os [nomes dos atalhos do Quickshell](laboratorio/daily_install.py#L54-L74) para definir suas combinações.
+Ao adicionar atalhos ao `hyprland.lua` ou ao `hyprland.conf`, o comando `enable` pula as combinações que já estão em uso nesses arquivos. Em outras configurações, use os [nomes dos atalhos do Quickshell](laboratorio/daily_install.py#L54-L74) para definir suas combinações.
 
 | Teclas | Ação |
 | --- | --- |
+| Super | Abrir o lançador |
 | Super + I | Abrir os ajustes |
 | Super + W | Escolher o papel de parede |
 | Super + Alt + T | Alternar entre os modos claro e escuro |

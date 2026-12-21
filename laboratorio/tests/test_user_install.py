@@ -13,7 +13,9 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import user_install as ui
-from daily_install import Conflict, SYSTEMD_HEADER, SYSTEMD_UNIT_NAME
+from daily_install import (
+    Conflict, HYPRLAND_LUA_BLOCK_START, SYSTEMD_HEADER, SYSTEMD_UNIT_NAME,
+)
 
 
 class UserInstallTests(unittest.TestCase):
@@ -133,6 +135,21 @@ class UserInstallTests(unittest.TestCase):
         self.assertFalse(sock_path.exists())
         self.assertFalse(os.path.lexists(self.bin))
 
+    def test_remover_refuses_managed_hyprland_lua_block(self):
+        self.run_cmd()
+        lua = self.home / ".config/hypr/hyprland.lua"
+        lua.parent.mkdir(parents=True)
+        original = b"-- user lua\n" + HYPRLAND_LUA_BLOCK_START + b"\n-- managed\n"
+        lua.write_bytes(original)
+        with self.assertRaises(Conflict):
+            self.run_cmd("remover")
+        self.assertTrue(self.bin.exists())
+        self.assertEqual(lua.read_bytes(), original)
+        lua.write_bytes(b"-- user lua\n")
+        self.run_cmd("remover")
+        self.assertFalse(os.path.lexists(self.bin))
+        self.assertEqual(lua.read_bytes(), b"-- user lua\n")
+
     def test_corrupt_state_and_indirect_install_directory(self):
         self.bin.parent.parent.mkdir()
         self.bin.parent.symlink_to(self.home)
@@ -153,6 +170,132 @@ class UserInstallTests(unittest.TestCase):
         self.run_cmd()
         self.run_cmd("remover")
         self.assertTrue((first / "ananta-hyprland").exists())
+
+    def test_repair_migrates_profile_standalone_lua_and_cleans_dead_socket(self):
+        self.run_cmd()
+        digest = ui.deploy.version(self.src)
+        lua = self.home / ".config/hypr/hyprland.lua"
+        lua.parent.mkdir(parents=True, mode=0o700)
+        original_lua = b"-- user lua\nhl.config({ general = { gaps_in = 5 } })\n"
+        lua.write_bytes(original_lua)
+        unit = ui.deploy.systemd_unit_target(self.env)
+        unit.enable(self.src, digest, hardware=True)
+        self.assertTrue(os.path.lexists(unit.activation))
+
+        legacy = self.home / ".local/state/jay-preview/shell.json"
+        legacy.parent.mkdir(parents=True, mode=0o700)
+        legacy.write_bytes(b'{"legacy": true}')
+        runtime = Path(self.env["XDG_RUNTIME_DIR"])
+        runtime.mkdir(mode=0o700)
+        stale = runtime / "ananta-daily-dead.sock"
+        with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as dead:
+            dead.bind(str(stale))
+        self.assertTrue(stale.exists())
+
+        real_ensure = ui.session_services.ensure_portal_config
+        with patch.object(ui.session_services, "ensure_portal_config",
+                          side_effect=lambda env: real_ensure(env, system_dirs=())):
+            result = ui.repair(self.env)
+        self.assertIn("hyprland.lua", result)
+        self.assertIn(digest[:12], result)
+        self.assertFalse(os.path.lexists(unit.activation))
+        content = lua.read_bytes()
+        self.assertTrue(content.startswith(original_lua))
+        self.assertEqual(content.count(HYPRLAND_LUA_BLOCK_START), 1)
+        self.assertIn(
+            f"/releases/{digest}/ananta-hyprland\" _session --brilho\n",
+            unit.path.read_text(encoding="utf-8"),
+        )
+        self.assertFalse(stale.exists())
+        migrated = self.home / ".local/state/ananta/editor/shell.json"
+        self.assertEqual(migrated.read_bytes(), b'{"legacy": true}')
+        self.assertEqual(legacy.read_bytes(), b'{"legacy": true}')
+        portal = self.home / ".config/xdg-desktop-portal/hyprland-portals.conf"
+        self.assertEqual(portal.read_bytes(), b"[preferred]\ndefault=hyprland;gtk\n")
+        self.assertEqual(portal.stat().st_mode & 0o777, 0o644)
+
+    def test_repair_delegates_to_configure_session(self):
+        with patch.object(ui, "configure_session", return_value="configured") as configure:
+            self.assertEqual(
+                ui.repair(self.env, template_dirs=(), trusted_uid=42), "configured"
+            )
+        configure.assert_called_once_with(self.env, template_dirs=(), trusted_uid=42)
+
+    def test_configure_session_without_template_falls_back_to_systemd(self):
+        self.run_cmd()
+        digest = ui.deploy.version(self.src)
+        result = ui.configure_session(self.env, template_dirs=())
+        self.assertIn("systemd", result)
+        self.assertIn(digest[:12], result)
+        unit = self.home / ".config/systemd/user" / SYSTEMD_UNIT_NAME
+        self.assertTrue(unit.is_file())
+        self.assertTrue(
+            os.path.lexists(unit.parent / "graphical-session.target.wants" / SYSTEMD_UNIT_NAME)
+        )
+        self.assertFalse((self.home / ".config/hypr/hyprland.lua").exists())
+        self.assertFalse((self.home / ".config/hypr/hyprland.conf").exists())
+
+    def test_configure_session_ignores_portal_config_failure(self):
+        self.run_cmd()
+        with patch.object(ui.session_services, "ensure_portal_config",
+                          side_effect=OSError("portal failed")):
+            result = ui.configure_session(self.env, template_dirs=())
+        self.assertIn("systemd", result)
+
+    def test_configure_session_seeds_fresh_hyprland_config_from_template(self):
+        self.run_cmd()
+        digest = ui.deploy.version(self.src)
+        template = self.home / "usr-hypr"
+        template.mkdir(mode=0o700)
+        (template / "hyprland.lua").write_text(
+            "-- stock hyprland\nhl.config({ general = { gaps_in = 4 } })\n"
+        )
+        (template / "hyprland.conf").write_text("autogenerated = 1\n")
+        result = ui.configure_session(
+            self.env, template_dirs=(template,), trusted_uid=os.getuid()
+        )
+        self.assertIn("hyprland.lua", result)
+        self.assertIn(digest[:12], result)
+        lua = self.home / ".config/hypr/hyprland.lua"
+        content = lua.read_bytes()
+        self.assertTrue(content.startswith(b"-- stock hyprland\n"))
+        self.assertEqual(content.count(HYPRLAND_LUA_BLOCK_START), 1)
+        self.assertFalse((self.home / ".config/hypr/hyprland.conf").exists())
+        self.assertEqual(lua.stat().st_mode & 0o777, 0o644)
+        unit = self.home / ".config/systemd/user" / SYSTEMD_UNIT_NAME
+        self.assertIn(
+            f'/releases/{digest}/ananta-hyprland" _session\n',
+            unit.read_text(encoding="utf-8"),
+        )
+        self.assertFalse(
+            os.path.lexists(unit.parent / "graphical-session.target.wants" / SYSTEMD_UNIT_NAME)
+        )
+
+    def test_configure_session_preserves_end4_pc_execs_lua(self):
+        self.run_cmd()
+        execs = self.home / ".config/hypr/hyprland/execs.lua"
+        execs.parent.mkdir(parents=True, mode=0o700)
+        original = (
+            b'-- do not change\nhl.on("hyprland.start", function ()\n'
+            b'    hl.exec_cmd("timeout 6s /usr/lib/kf6/pam_kwallet_init; exec qs -n -c end4-pC")\nend)\n'
+        )
+        execs.write_bytes(original)
+        template = self.home / "usr-hypr"
+        template.mkdir(mode=0o700)
+        (template / "hyprland.lua").write_text("-- stock\n")
+        result = ui.configure_session(
+            self.env, template_dirs=(template,), trusted_uid=os.getuid()
+        )
+        self.assertIn("end4-pC detectada", result)
+        self.assertIn("preservado", result)
+        self.assertEqual(execs.read_bytes(), original)
+        self.assertFalse((self.home / ".config/hypr/hyprland.lua").exists())
+        self.assertFalse((self.home / ".config/hypr/hyprland.conf").exists())
+        unit = self.home / ".config/systemd/user" / SYSTEMD_UNIT_NAME
+        self.assertFalse(unit.exists())
+        self.assertFalse(
+            os.path.lexists(unit.parent / "graphical-session.target.wants" / SYSTEMD_UNIT_NAME)
+        )
 
     def test_open_editor_locks_current_and_older_versions(self):
         self.run_cmd()
@@ -295,11 +438,14 @@ class UserInstallTests(unittest.TestCase):
         with patch.object(installer.packages, "run_packages"), \
              patch.object(installer.packages, "verify_runtime", return_value=[]), \
              patch.object(installer.user_install, "install", return_value="ok"), \
+             patch.object(installer.user_install, "configure_session",
+                          return_value="session configured"), \
              patch("sys.stdout", buf):
             installer.perform(inv, {"base"}, "instalar")
         self.assertIn("./install --nix", buf.getvalue())
+        self.assertIn("4/4", buf.getvalue())
+        self.assertIn("session configured", buf.getvalue())
         self.assertIn("ananta-hyprland start", buf.getvalue())
-        self.assertIn("ananta-hyprland check", buf.getvalue())
 
 
 class LauncherScriptTests(unittest.TestCase):
@@ -522,6 +668,8 @@ _ubuntu_python_supported() { return 1; }
             (["rollback"], "user_install.py", ["reverter"]),
             (["uninstall", "--extra", "a b"], "user_install.py", ["remover", "--extra", "a b"]),
             (["version"], "user_install.py", ["versao"]),
+            (["repair"], "user_install.py", ["reparar"]),
+            (["reparar"], "user_install.py", ["reparar"]),
             (["reverter"], "user_install.py", ["reverter"]),
             (["remover"], "user_install.py", ["remover"]),
             (["versao"], "user_install.py", ["versao"]),

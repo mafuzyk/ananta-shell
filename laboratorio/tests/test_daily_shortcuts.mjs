@@ -18,7 +18,7 @@ const MANDATORY = [
     "mediaControlsToggle", "regionScreenshot", "regionRecord",
     "wallpaperSelectorToggle", "toggleLightDark", "lock"
 ]
-const OPTIONAL = ["barToggle", "overlayToggle", "cheatsheetToggle", "wallpaperSelectorRandom", "panelFamilyCycle"]
+const OPTIONAL = ["barToggle", "overlayToggle", "cheatsheetToggle", "wallpaperSelectorRandom", "panelFamilyCycle", "launcherToggle"]
 
 function makeTools(cfg = {}) {
     const calls = []
@@ -207,7 +207,8 @@ test("Each mandatory shortcut maps to its real Ananta action", () => {
         lock: ["lock"],
         barToggle: ["action", "bar", false],
         overlayToggle: ["action", "dashboard", false],
-        cheatsheetToggle: ["action", "keys", false]
+        cheatsheetToggle: ["action", "keys", false],
+        launcherToggle: ["action", "menu", false]
     }
     for (const [name, call] of Object.entries(expected)) {
         const tools = makeTools()
@@ -326,6 +327,21 @@ test("Repeated shortcut toggles panels closed with dismiss instead of reopening"
         assert.equal(R.trigger(tools, name).ok, true)
         assert.deepEqual(tools.calls, [["action", action, false]])
     }
+})
+
+test("Launcher shortcut closes menu or search and otherwise opens the menu", () => {
+    const menu = makeTools({page: "menu", presented: "menu"})
+    const menuResult = R.trigger(menu, "launcherToggle")
+    assert.equal(menuResult.ok, true)
+    assert.equal(menuResult.name, "launcherToggle")
+    assert.equal(menuResult.applied, 1)
+    assert.deepEqual(menu.calls, [["dismiss"]])
+    const search = makeTools({page: "search", presented: "search"})
+    const searchResult = R.trigger(search, "launcherToggle")
+    assert.equal(searchResult.ok, true)
+    assert.equal(searchResult.name, "launcherToggle")
+    assert.equal(searchResult.applied, 1)
+    assert.deepEqual(search.calls, [["dismiss"]])
 })
 
 test("Settings and cheatsheet toggle expanded carefully without discarding drafts", () => {

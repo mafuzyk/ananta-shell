@@ -39,6 +39,57 @@ class InstallTests(unittest.TestCase):
                 self.assertRegex(item, r"^[a-zA-Z0-9][\w.+-]*$")
             self.assertFalse(inventory(name, full["packages"]).plan(pkgs.FEATURES)["command"])
 
+    def test_daily_desktop_dependencies_across_distros(self):
+        expected = {
+            "aerynos": {
+                "xdg-desktop-portal", "xdg-desktop-portal-hyprland",
+                "xdg-desktop-portal-gtk", "xdg-user-dirs",
+                "kf6-kwallet", "kwallet-pam", "polkit-kde-agent",
+            },
+            "arch": {
+                "xdg-desktop-portal", "xdg-desktop-portal-hyprland",
+                "xdg-desktop-portal-gtk", "xdg-user-dirs",
+                "kwallet", "kwallet-pam", "polkit-kde-agent",
+            },
+            "fedora": {
+                "xdg-desktop-portal", "xdg-desktop-portal-hyprland",
+                "xdg-desktop-portal-gtk", "xdg-user-dirs",
+                "kf6-kwallet", "pam-kwallet", "polkit-kde",
+            },
+            "ubuntu": {
+                "xdg-desktop-portal", "xdg-desktop-portal-hyprland",
+                "xdg-desktop-portal-gtk", "xdg-user-dirs",
+                "polkit-kde-agent-1", "libpam-kwallet5",
+            },
+            "nixos": {
+                "xdg-desktop-portal", "xdg-desktop-portal-hyprland",
+                "xdg-desktop-portal-gtk", "xdg-user-dirs",
+                "kdePackages.kwallet", "kdePackages.kwallet-pam",
+                "kdePackages.polkit-kde-agent-1",
+            },
+        }
+        for distro, packages in expected.items():
+            with self.subTest(distro=distro):
+                rows = pkgs.BUNDLES[distro]
+                self.assertEqual(len(rows), 6)
+                for row in rows:
+                    names = row.split()
+                    self.assertEqual(len(names), len(set(names)), names)
+                plan = inventory(distro).plan(pkgs.DEFAULT)["packages"]
+                self.assertEqual(len(plan), len(set(plan)))
+                for package in packages:
+                    self.assertIn(package, plan)
+        self.assertEqual(
+            pkgs.GAPS,
+            {
+                "ubuntu": {"quickshell", "matugen", "jay",
+                           "xdg-desktop-portal-hyprland", "libpam-kwallet5"},
+                "fedora": {"hyprland", "hyprlock", "jay",
+                           "xdg-desktop-portal-hyprland"},
+                "arch": {"jay"},
+            },
+        )
+
     def test_realistic_aerynos_missing_set(self):
         all_pkgs = set(inventory().packages(pkgs.DEFAULT))
         inv = inventory(present=all_pkgs - {"wf-recorder", "brightnessctl"})
@@ -389,14 +440,54 @@ class InstallerLanguageTests(unittest.TestCase):
     def test_progress_and_warnings(self):
         with patch.object(pkgs, "run_packages") as packages, \
              patch.object(pkgs, "verify_runtime", return_value=["grim"]), \
-             patch.object(ui.user_install, "install", return_value="ok") as install:
-            out = self.output("--lang", "en", "--yes", "--source", self.empty.name)
+             patch.object(ui.user_install, "install", return_value="ok") as install, \
+             patch.object(ui.user_install, "configure_session") as configure, \
+             patch.object(ui.daily_install, "has_end4_startup", return_value=False):
+            out = self.output("--lang", "en", "--yes", "--no-autostart",
+                              "--source", self.empty.name)
         packages.assert_called_once_with(self.inventory.plan(pkgs.DEFAULT))
         self.assertEqual(install.call_args.kwargs["source"], Path(self.empty.name))
-        for part in ("System packages", "Checking dependencies", "Creating shortcuts",
-                     "grim", "ananta-hyprland start", "ananta-hyprland check"):
+        configure.assert_not_called()
+        for part in ("1/3", "2/3", "3/3", "System packages", "Checking dependencies",
+                     "Creating shortcuts", "grim", "ananta-hyprland start"):
             self.assertIn(part, out)
+        self.assertNotIn("end4-pC", out)
+        self.assertNotIn("ananta-hyprland check", out)
         self.assertNotIn("instalação", out)
+
+        with patch.object(pkgs, "run_packages"), \
+             patch.object(pkgs, "verify_runtime", return_value=[]), \
+             patch.object(ui.user_install, "install", return_value="ok"), \
+             patch.object(ui.user_install, "configure_session") as configure, \
+             patch.object(ui.daily_install, "has_end4_startup", return_value=True):
+            end4_out = self.output("--lang", "en", "--yes", "--no-autostart",
+                                   "--source", self.empty.name)
+        configure.assert_not_called()
+        self.assertIn("end4-pC", end4_out)
+        self.assertIn("ananta-hyprland check", end4_out)
+
+    def test_default_yes_configures_hyprland_session(self):
+        with patch.object(pkgs, "run_packages") as packages, \
+             patch.object(pkgs, "verify_runtime", return_value=[]), \
+             patch.object(ui.user_install, "install", return_value="ok") as install, \
+             patch.object(ui.user_install, "configure_session",
+                          return_value="Sessão configurada") as configure:
+            out = self.output("--lang", "en", "--yes", "--source", self.empty.name)
+        packages.assert_called_once_with(self.inventory.plan(pkgs.DEFAULT))
+        install.assert_called_once()
+        configure.assert_called_once_with(os.environ)
+        for part in ("1/4", "2/4", "3/4", "4/4", "Configuring Hyprland session",
+                     "Sessão configurada",
+                     "Log in to the Hyprland session to use Ananta"):
+            self.assertIn(part, out)
+
+    def test_english_plan_describes_automatic_autostart(self):
+        out = self.output("--lang=en", "--plan")
+        self.assertIn(
+            "Configures Hyprland autostart (use --no-autostart to skip); "
+            "your current session is unchanged.",
+            out,
+        )
 
     def test_english_plan_and_errors(self):
         with patch.object(pkgs.Inventory, "scan", return_value=inventory("ubuntu", blocked=["quickshell"])):
@@ -418,6 +509,136 @@ class InstallerLanguageTests(unittest.TestCase):
             self.assertEqual(ui.main(["instalar", "--lang=en", "--yes"]), 130)
         self.assertIn("Installation interrupted.", err.getvalue())
         self.assertEqual(ui.i18n.language, previous)
+
+    def test_yes_without_repair_prints_localized_autostart_hint(self):
+        reasons = {
+            "lua": ("hyprland.lua sem bloco da Ananta", "hyprland.lua without an Ananta block"),
+            "conf": ("atalho Super ausente em hyprland.conf", "missing Super shortcut in hyprland.conf"),
+            "pin": ("serviço apontando para versão antiga", "service pointing to an older version"),
+        }
+        templates = {
+            "pt": "Início automático de versão anterior detectado ({reason}). Rode ~/.local/bin/ananta-hyprland repair (ou ./install --local --repair) para atualizar.",
+            "en": "Older autostart setup detected ({reason}). Run ~/.local/bin/ananta-hyprland repair (or ./install --local --repair) to update.",
+        }
+        for language, index in (("pt", 0), ("en", 1)):
+            for status, reason in reasons.items():
+                with self.subTest(language=language, status=status), \
+                     patch.object(ui.daily_install, "version", return_value="a" * 64), \
+                     patch.object(ui.daily_install, "standalone_autostart_status", return_value=status) as check, \
+                     patch.object(ui.user_install, "repair") as repair, \
+                     patch.object(ui.user_install, "configure_session") as configure, \
+                     patch.object(pkgs, "run_packages"), \
+                     patch.object(pkgs, "verify_runtime", return_value=[]), \
+                     patch.object(ui.user_install, "install", return_value="ok"):
+                    out = self.output("--yes", "--no-autostart", "--lang", language,
+                                      "--source", self.empty.name)
+                    self.assertIn(templates[language].format(reason=reason[index]), out)
+                    repair.assert_not_called()
+                    configure.assert_not_called()
+                    self.assertEqual(check.call_args.args[1], "a" * 64)
+
+    def test_no_autostart_with_repair_is_rejected_in_both_languages(self):
+        for language, expected in (
+            ("pt", "--no-autostart não pode ser usada com --repair"),
+            ("en", "--no-autostart cannot be used with --repair"),
+        ):
+            with self.subTest(language=language), patch.object(pkgs.Inventory, "scan") as scan, \
+                 patch.object(pkgs, "run_packages") as run:
+                err = io.StringIO()
+                with self.assertRaises(SystemExit) as result, redirect_stderr(err):
+                    ui.main(["instalar", "--lang", language, "--yes",
+                             "--no-autostart", "--repair"])
+                self.assertEqual(result.exception.code, 2)
+                self.assertIn(expected, err.getvalue())
+                scan.assert_not_called()
+                run.assert_not_called()
+
+    def test_help_lists_no_autostart_option_in_both_languages(self):
+        for language, expected in (
+            ("pt", "não configura o início automático da sessão Hyprland"),
+            ("en", "do not configure Hyprland session autostart"),
+        ):
+            with self.subTest(language=language):
+                out = io.StringIO()
+                with self.assertRaises(SystemExit) as result, redirect_stdout(out):
+                    ui.main(["instalar", "--help", "--lang", language])
+                self.assertEqual(result.exception.code, 0)
+                text = " ".join(out.getvalue().split())
+                self.assertIn("--no-autostart", text)
+                self.assertIn("--sem-inicio", text)
+                self.assertIn(expected, text)
+
+    def test_help_lists_repair_option_in_both_languages(self):
+        for language, expected in (
+            ("pt", "atualiza um início automático já configurado para a nova versão"),
+            ("en", "update an already configured autostart setup to the new version"),
+        ):
+            with self.subTest(language=language):
+                out = io.StringIO()
+                with self.assertRaises(SystemExit) as result, redirect_stdout(out):
+                    ui.main(["instalar", "--help", "--lang", language])
+                self.assertEqual(result.exception.code, 0)
+                text = " ".join(out.getvalue().split())
+                self.assertIn("--repair", text)
+                self.assertIn("--reparar", text)
+                self.assertIn(expected, text)
+
+
+class LocalRepairFlowTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name)
+        self.home = base / "home"
+        self.home.mkdir(mode=0o700)
+        self.env = {"HOME": str(self.home), "XDG_DATA_HOME": str(self.home / "data")}
+        self.src = base / "source"
+        lab = self.src / "laboratorio"
+        (lab / "icons").mkdir(parents=True)
+        for name in ("icons/ananta.png", "shell.qml", "daily_session.py", "daily_logind.py",
+                     "daily_install.py", "daily_lock.py"):
+            (lab / name).write_text("fixture")
+        for name in ("LICENSE", "TERCEIROS.md", "VERSION", "ananta-hyprland"):
+            (self.src / name).write_text(name)
+        (self.src / "ananta-hyprland").chmod(0o700)
+
+    def test_local_repair_updates_install_and_runs_repair(self):
+        digest = ui.daily_install.version(self.src)
+        with patch.dict(os.environ, self.env, clear=True), \
+             patch.object(pkgs.Inventory, "scan") as scan, \
+             patch.object(pkgs, "run_packages") as run:
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(
+                    ui.main(["install", "--lang=en", "--local", "--source", str(self.src)]), 0
+                )
+            self.assertTrue((self.home / ".local/bin/ananta-hyprland").is_symlink())
+            lua = self.home / ".config/hypr/hyprland.lua"
+            lua.parent.mkdir(parents=True, mode=0o700)
+            lua.write_bytes(b"-- user\n")
+            unit = ui.daily_install.systemd_unit_target(self.env)
+            unit.enable(self.src, digest, hardware=True)
+            self.assertTrue(os.path.lexists(unit.activation))
+
+            real_repair = ui.user_install.repair
+            with patch.object(ui.user_install, "repair", wraps=real_repair) as repair:
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    self.assertEqual(
+                        ui.main(["install", "--local", "--repair", "--lang=en",
+                                 "--source", str(self.src)]),
+                        0,
+                    )
+                repair.assert_called_once()
+            self.assertIn("Hyprland session configured in hyprland.lua (version " + digest[:12],
+                          out.getvalue())
+            self.assertFalse(os.path.lexists(unit.activation))
+            self.assertIn(ui.daily_install.HYPRLAND_LUA_BLOCK_START, lua.read_bytes())
+            self.assertIn(
+                f"/releases/{digest}/ananta-hyprland\" _session --brilho\n",
+                unit.path.read_text(encoding="utf-8"),
+            )
+        scan.assert_not_called()
+        run.assert_not_called()
 
 
 class DistroDetectionTests(unittest.TestCase):

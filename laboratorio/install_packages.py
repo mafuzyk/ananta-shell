@@ -13,11 +13,11 @@ from installer_i18n import tr
 
 # Each row has the same order as the screen. Jay is a second compositor, opt in.
 FEATURES = {
-    "base": ("Ananta e Hyprland", "Quickshell, Qt, bloqueio e serviços da sessão."),
+    "base": ("Ananta e Hyprland", "Quickshell, Qt, portais XDG, bloqueio e serviços da sessão."),
     "media": ("Música e vídeo", "Som, visualizador e papéis de parede animados."),
     "capture": ("Captura e gravação", "Recorte congelado, anotações e gravação de tela."),
     "display": ("Telas e histórico", "Brilho, luz noturna e histórico da área de transferência."),
-    "desktop": ("Integrações", "Cores do fundo, QR, rede, bateria e Bluetooth."),
+    "desktop": ("Integrações", "Cores do fundo, carteira, Polkit, QR, rede, bateria e Bluetooth."),
     "jay": ("Prévia com Jay (legado)", "Suporte descontinuado em remoção; o Hyprland é o ambiente principal."),
 }
 DEFAULT = frozenset(FEATURES) - {"jay"}
@@ -25,46 +25,54 @@ DEFAULT = frozenset(FEATURES) - {"jay"}
 # Native package names, not executable names. Libraries are often split differently.
 BUNDLES = {
     "aerynos": (
-        "python quickshell hyprland hyprlock git systemd dbus qt6-declarative qt6-wayland qt6-svg qt6-imageformats xdg-utils",
+        "python quickshell hyprland hyprlock git systemd dbus qt6-declarative qt6-wayland qt6-svg qt6-imageformats xdg-utils "
+        "xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-user-dirs",
         "ffmpeg qt6-multimedia pipewire wireplumber",
         "grim wf-recorder wl-clipboard-rs imagemagick cairo",
         "ddcutil brightnessctl clang glibc-devel pkgconf wayland-devel wayland-protocols-devel wl-clipboard-rs",
-        "matugen qrencode curl networkmanager bluez upower polkit python-pygobject",
+        "matugen qrencode curl networkmanager bluez upower polkit python-pygobject kf6-kwallet kwallet-pam polkit-kde-agent",
         "jay libpng-devel clang glibc-devel pkgconf wayland-devel wayland-protocols-devel",
     ),
     "arch": (
-        "python quickshell hyprland hyprlock git systemd dbus qt6-declarative qt6-wayland qt6-svg qt6-imageformats xdg-utils",
+        "python quickshell hyprland hyprlock git systemd dbus qt6-declarative qt6-wayland qt6-svg qt6-imageformats xdg-utils "
+        "xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-user-dirs",
         "ffmpeg qt6-multimedia pipewire pipewire-audio wireplumber",
         "grim wf-recorder wl-clipboard imagemagick cairo",
         "ddcutil brightnessctl gcc pkgconf wayland wayland-protocols wl-clipboard",
-        "matugen qrencode curl networkmanager bluez upower polkit python-gobject",
+        "matugen qrencode curl networkmanager bluez upower polkit python-gobject kwallet kwallet-pam polkit-kde-agent",
         "jay libpng gcc pkgconf wayland wayland-protocols",
     ),
     "fedora": (
-        "python3 quickshell hyprland hyprlock git systemd dbus-daemon qt6-qtdeclarative qt6-qtwayland qt6-qtsvg qt6-qtimageformats xdg-utils",
+        "python3 quickshell hyprland hyprlock git systemd dbus-daemon qt6-qtdeclarative qt6-qtwayland qt6-qtsvg qt6-qtimageformats xdg-utils "
+        "xdg-desktop-portal xdg-desktop-portal-gtk xdg-user-dirs",
         "ffmpeg-free qt6-qtmultimedia pipewire pipewire-utils wireplumber",
         "grim wf-recorder wl-clipboard ImageMagick cairo",
         "ddcutil brightnessctl gcc glibc-devel pkgconf-pkg-config wayland-devel wayland-protocols-devel wl-clipboard",
-        "matugen qrencode curl NetworkManager bluez upower polkit python3-gobject",
+        "matugen qrencode curl NetworkManager bluez upower polkit python3-gobject "
+        "xdg-desktop-portal-hyprland kf6-kwallet pam-kwallet polkit-kde",
         "jay libpng-devel gcc glibc-devel pkgconf-pkg-config wayland-devel wayland-protocols-devel",
     ),
     "ubuntu": (
         "python3 quickshell hyprland hyprlock git systemd dbus-daemon dbus-user-session libpam-systemd qt6-wayland "
         "libqt6svg6 qt6-image-formats-plugins qml6-module-qtqml qml6-module-qtqml-models qml6-module-qtquick "
         "qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-effects qml6-module-qtquick-layouts "
-        "qml6-module-qtquick-shapes qml6-module-qtquick-window qml6-module-qt-labs-folderlistmodel xdg-utils",
+        "qml6-module-qtquick-shapes qml6-module-qtquick-window qml6-module-qt-labs-folderlistmodel xdg-utils "
+        "xdg-desktop-portal xdg-desktop-portal-gtk xdg-user-dirs",
         "ffmpeg qml6-module-qtmultimedia pipewire pipewire-bin wireplumber",
         "grim wf-recorder wl-clipboard imagemagick libcairo2",
         "ddcutil brightnessctl gcc libc6-dev pkgconf libwayland-bin libwayland-dev wayland-protocols wl-clipboard",
-        "matugen qrencode curl network-manager bluez upower polkitd python3-gi",
+        "matugen qrencode curl network-manager bluez upower polkitd python3-gi "
+        "xdg-desktop-portal-hyprland polkit-kde-agent-1 libpam-kwallet5",
         "jay libpng-dev gcc libc6-dev pkgconf libwayland-bin libwayland-dev wayland-protocols",
     ),
     "nixos": (
-        "python3 quickshell hyprland hyprlock git systemd dbus qt6.qtdeclarative qt6.qtwayland qt6.qtsvg qt6.qtimageformats xdg-utils",
+        "python3 quickshell hyprland hyprlock git systemd dbus qt6.qtdeclarative qt6.qtwayland qt6.qtsvg qt6.qtimageformats xdg-utils "
+        "xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-user-dirs",
         "ffmpeg-full qt6.qtmultimedia pipewire wireplumber",
         "grim wf-recorder wl-clipboard imagemagick cairo",
         "ddcutil brightnessctl gcc pkg-config wayland wayland.dev wayland-protocols wl-clipboard",
-        "matugen qrencode curl networkmanager bluez upower polkit",
+        "matugen qrencode curl networkmanager bluez upower polkit "
+        "kdePackages.kwallet kdePackages.kwallet-pam kdePackages.polkit-kde-agent-1",
         "jay libpng.dev gcc pkg-config wayland wayland.dev wayland-protocols",
     ),
 }
@@ -76,7 +84,11 @@ MANAGERS = {
     "nixos": ("NixOS", "", ()),
 }
 # Only check catalog gaps offline, so opening the installer never refreshes repositories.
-GAPS = {"ubuntu": {"quickshell", "matugen", "jay"}, "fedora": {"hyprland", "hyprlock", "jay"}, "arch": {"jay"}}
+GAPS = {
+    "ubuntu": {"quickshell", "matugen", "jay", "xdg-desktop-portal-hyprland", "libpam-kwallet5"},
+    "fedora": {"hyprland", "hyprlock", "jay", "xdg-desktop-portal-hyprland"},
+    "arch": {"jay"},
+}
 PROVIDERS = {"quickshell": "qs", "hyprland": "Hyprland", "hyprlock": "hyprlock", "jay": "jay",
              "matugen": "matugen", "ffmpeg-free": "ffmpeg", "curl": "curl"}
 DISTRO_ALIASES = {"endeavouros": "arch", "cachyos": "arch", "manjaro": "arch", "garuda": "arch",

@@ -1,5 +1,6 @@
 """Local tests only. No login, desktop, IPC or service is contacted."""
 from pathlib import Path
+import io
 import os
 import shutil
 import subprocess
@@ -691,6 +692,40 @@ class StandaloneAndFallbackTests(unittest.TestCase):
             self.assertEqual(daily.main(["desfazer"]), 0)
         self.assertFalse(unit_path.exists())
         self.assertFalse(os.path.lexists(link))
+
+    def test_standalone_fixar_and_desfazer_roundtrip_with_hyprland_lua(self):
+        ver = daily.daily_install.version(daily.HERE.parent)
+        conf_dir = self.root / ".config" / "hypr"
+        conf_dir.mkdir(parents=True, mode=0o700)
+        lua = conf_dir / "hyprland.lua"
+        original = b"-- user lua\nhl.config({ general = { gaps_in = 5 } })\n"
+        lua.write_bytes(original)
+        base_env = {
+            "HOME": str(self.root),
+            "XDG_RUNTIME_DIR": str(self.root),
+            "HYPRLAND_INSTANCE_SIGNATURE": "sig_lua",
+            "WAYLAND_DISPLAY": "wayland-1",
+            "XDG_SESSION_TYPE": "wayland",
+            "qsConfig": "end4-pC",
+        }
+        out = io.StringIO()
+        with patch.dict(os.environ, base_env, clear=True), \
+             patch.object(daily, "desktop_env", return_value=dict(base_env)), \
+             patch.object(daily, "control", return_value=f"standalone:{ver}1"), \
+             patch("sys.stdout", out):
+            self.assertEqual(daily.main(["fixar"]), 0)
+        self.assertIn("Início da Ananta configurado em hyprland.lua.", out.getvalue())
+        unit_path = self.root / ".config" / "systemd" / "user" / daily.daily_install.SYSTEMD_UNIT_NAME
+        self.assertTrue(unit_path.is_file())
+        content = lua.read_bytes()
+        self.assertIn(daily.daily_install.HYPRLAND_LUA_BLOCK_START, content)
+        self.assertIn(daily.daily_install.HYPRLAND_LUA_BLOCK_END, content)
+        self.assertIn(b" --brilho\n", unit_path.read_bytes())
+
+        with patch.dict(os.environ, base_env, clear=True):
+            self.assertEqual(daily.main(["desfazer"]), 0)
+        self.assertFalse(unit_path.exists())
+        self.assertEqual(lua.read_bytes(), original)
 
     @unittest.skipUnless(shutil.which("systemctl"), "systemctl is unavailable")
     def test_activation_without_conf_is_enabled_offline(self):

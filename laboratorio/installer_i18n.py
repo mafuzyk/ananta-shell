@@ -59,7 +59,7 @@ EN = {
     "pronto": "ready",
     "base": "core",
     "Ananta e Hyprland": "Ananta and Hyprland",
-    "Quickshell, Qt, bloqueio e serviços da sessão.": "Quickshell, Qt, screen lock and session services.",
+    "Quickshell, Qt, portais XDG, bloqueio e serviços da sessão.": "Quickshell, Qt, XDG portals, screen lock and session services.",
     "Música e vídeo": "Music and video",
     "Som, visualizador e papéis de parede animados.": "Audio, music visualizer and video wallpapers.",
     "Captura e gravação": "Screen capture",
@@ -67,7 +67,8 @@ EN = {
     "Telas e histórico": "Displays and history",
     "Brilho, luz noturna e histórico da área de transferência.": "Brightness, night light and clipboard history.",
     "Integrações": "Integrations",
-    "Cores do fundo, QR, rede, bateria e Bluetooth.": "Wallpaper colors, QR codes, network, battery and Bluetooth.",
+    "Cores do fundo, carteira, Polkit, QR, rede, bateria e Bluetooth.":
+        "Wallpaper colors, wallet, Polkit, QR, network, battery and Bluetooth.",
     "Prévia com Jay (legado)": "Jay preview (legacy)",
     "Suporte descontinuado em remoção; o Hyprland é o ambiente principal.": "Deprecated and scheduled for removal; Hyprland is the supported desktop.",
     "1 pacote para baixar": "1 package to download",
@@ -85,8 +86,8 @@ EN = {
     "Atualizar nesta conta": "Update for this account",
     "Comando em ~/.local/bin/ananta-hyprland e três atalhos no menu de aplicativos.":
         "The installer sets up ~/.local/bin/ananta-hyprland and three application shortcuts.",
-    "A sessão atual e o próximo login continuam como estão.":
-        "Your current session and login settings stay the same.",
+    "Configura o início automático no Hyprland (use --no-autostart para pular); a sessão atual não muda.":
+        "Configures Hyprland autostart (use --no-autostart to skip); your current session is unchanged.",
     "Fora do catálogo local": "Missing from the local package catalog",
     "Disponibilize os pacotes indicados e tente de novo. Nenhum pacote será instalado.":
         "Make the listed packages available and try again. No packages will be installed.",
@@ -106,8 +107,13 @@ EN = {
         "On NixOS, generate the module with ./install --nix and apply it first.",
     "Conferindo a instalação": "Checking dependencies",
     "Preparando os atalhos e a versão local": "Creating shortcuts and installing Ananta",
+    "Configurando a sessão Hyprland": "Configuring Hyprland session",
+    "Entre na sessão Hyprland para usar a Ananta, ou rode ~/.local/bin/ananta-hyprland start agora.":
+        "Log in to the Hyprland session to use Ananta, or run ~/.local/bin/ananta-hyprland start now.",
     "Recursos selecionados ainda sem ferramenta detectada": "Tools still missing for the selected features",
     "Recursos sem pacote disponível nesta distribuição": "Packages unavailable on this distribution",
+    "Para iniciar a Ananta no Hyprland, execute ~/.local/bin/ananta-hyprland start":
+        "To start Ananta on Hyprland, run ~/.local/bin/ananta-hyprland start",
     "Para começar no Hyprland sem outra shell, execute ~/.local/bin/ananta-hyprland start":
         "To start Ananta on Hyprland with no other shell running, run ~/.local/bin/ananta-hyprland start",
     "Se você já usa end4-pC, comece por ~/.local/bin/ananta-hyprland check":
@@ -197,7 +203,40 @@ EN = {
     "PASTA": "DIR",
     "usa PASTA como origem ao instalar ou atualizar": "install or update from DIR",
     "--local não altera os pacotes do sistema": "--local cannot change system packages",
+    "não configura o início automático da sessão Hyprland": "do not configure Hyprland session autostart",
+    "--no-autostart não pode ser usada com --repair": "--no-autostart cannot be used with --repair",
     "Escolha en, pt ou auto.": "Choose en, pt or auto.",
     "Aviso: o suporte ao Jay está descontinuado e será removido em versões futuras.":
         "Warning: Jay support is deprecated and will be removed in future releases.",
+
+    # Safe upgrade and repair of existing autostart setups.
+    "atualiza um início automático já configurado para a nova versão":
+        "update an already configured autostart setup to the new version",
+    "hyprland.lua sem bloco da Ananta": "hyprland.lua without an Ananta block",
+    "atalho Super ausente em hyprland.conf": "missing Super shortcut in hyprland.conf",
+    "serviço apontando para versão antiga": "service pointing to an older version",
+    "Início automático de versão anterior detectado ({reason}). Rode ~/.local/bin/ananta-hyprland repair (ou ./install --local --repair) para atualizar.":
+        "Older autostart setup detected ({reason}). Run ~/.local/bin/ananta-hyprland repair (or ./install --local --repair) to update.",
+    "A configuração de início automático mudou. Confira a sessão.":
+        "The autostart setup changed. Check your session.",
+    "A configuração do Hyprland mudou durante a preparação.":
+        "The Hyprland configuration changed during preparation.",
+    "O arquivo de portais do Hyprland mudou durante a preparação.":
+        "The Hyprland portal file changed during preparation.",
+    "Há um início automático legado da Ananta em execs.lua. Use ananta-hyprland disable antes de fixar o modo independente.":
+        "Ananta has a legacy autostart entry in execs.lua. Run ananta-hyprland disable before switching to standalone mode.",
+    "Há um início automático legado da Ananta em execs.lua. Use ananta-hyprland disable antes de reparar o modo independente.":
+        "Ananta has a legacy autostart entry in execs.lua. Run ananta-hyprland disable before repairing standalone mode.",
+    "Há blocos da Ananta em hyprland.lua e hyprland.conf. Remova um deles antes de continuar.":
+        "Ananta blocks exist in both hyprland.lua and hyprland.conf. Remove one before continuing.",
+    "Instalação conferida. O início legado em execs.lua foi preservado.":
+        "Installation checked. The legacy autostart entry in execs.lua was preserved.",
+    "Início automático atualizado em {target} para a versão {version}. Saia e entre novamente no Hyprland para aplicar.":
+        "Autostart updated in {target} to version {version}. Log out and back into Hyprland to apply it.",
+    "Instalação e perfil conferidos (versão {version}). Para ativar o início automático, execute ananta-hyprland start e depois ananta-hyprland enable.":
+        "Installation and profile checked (version {version}). To enable autostart, run ananta-hyprland start and then ananta-hyprland enable.",
+    "Sessão end4-pC detectada; o início automático foi preservado. Use ananta-hyprland check para testar.":
+        "end4-pC session detected; autostart was preserved. Run ananta-hyprland check to test.",
+    "Sessão Hyprland configurada em {target} (versão {version}). Ao entrar no Hyprland, a Ananta iniciará automaticamente.":
+        "Hyprland session configured in {target} (version {version}). When you log in to Hyprland, Ananta will start automatically.",
 }

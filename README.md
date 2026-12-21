@@ -94,7 +94,7 @@ Run `~/.local/bin/ananta-hyprland stop` to bring end4-pC back. To try the displa
 
 </details>
 
-**Start at login.** Once you’re happy with the running version, use `~/.local/bin/ananta-hyprland enable`. With a standalone setup, this adds a managed block to an existing `hyprland.conf`. Without that file, it uses the systemd user service and requires a session that starts `graphical-session.target`. Use `disable` to undo autostart.
+**Start at login.** `./install` configures Hyprland autostart automatically, seeding `~/.config/hypr/hyprland.lua` (preferred) or `hyprland.conf` from `/usr/share/hypr/` on fresh installs that have no Hyprland config yet. Use `--no-autostart` to skip this, or `--local` to install only the shell and shortcuts. An existing end4-pC setup is preserved. You can manage autostart manually with `~/.local/bin/ananta-hyprland enable` and `disable`: `enable` adds a managed block to an existing `hyprland.lua` (preferred when present) or `hyprland.conf`; without either file, it uses the systemd user service and requires a session that starts `graphical-session.target`. If you are upgrading from an earlier installation, run `./install --repair` or `~/.local/bin/ananta-hyprland repair` to update an existing autostart setup safely.
 
 ## Make it yours
 
@@ -118,10 +118,11 @@ Both desktops below are Ananta running on Hyprland. Switching styles changes the
 
 ## Shortcuts
 
-When `enable` adds bindings to `hyprland.conf`, it skips combinations it finds already assigned there. Other setups can use the [Quickshell shortcut names](laboratorio/daily_install.py#L54-L74) in their own bindings.
+When `enable` adds bindings to `hyprland.lua` or `hyprland.conf`, it skips combinations it finds already assigned there. Other setups can use the [Quickshell shortcut names](laboratorio/daily_install.py#L54-L74) in their own bindings.
 
 | Keys | Action |
 | --- | --- |
+| Super | Open the launcher |
 | Super + I | Open settings |
 | Super + W | Pick a wallpaper |
 | Super + Alt + T | Toggle light and dark mode |

@@ -249,6 +249,35 @@ class ShellUpdates(unittest.TestCase):
         self.assertEqual(conf.read_bytes(), before)
         self.assertEqual(deploy.login_pin(self.env), self.old)
 
+    def test_managed_lua_login_roundtrip_never_changes_binds_or_activation(self):
+        self.install()
+        lua = self.config / "hypr/hyprland.lua"
+        lua.parent.mkdir(mode=0o700, parents=True)
+        lua.write_text("-- local\nhl.bind(\"SUPER + T\", hl.dsp.exec_cmd(\"kitty\"))\n")
+        self.assertEqual(
+            deploy.enable_standalone(self.env, self.current, self.old, hardware=True),
+            "hyprland.lua",
+        )
+        before = lua.read_bytes()
+        self.assertIn(deploy.HYPRLAND_LUA_BLOCK_START, before)
+        unit = deploy.systemd_unit_target(self.env)
+        self.assertFalse(os.path.lexists(unit.activation))
+        fresh = self.upgrade()
+        self.assertEqual(fresh["pin"], self.old)
+        pinned = self.ask("pin", fresh["key"], self.old)
+        self.assertEqual(pinned["pin"], self.new)
+        self.assertIn(f"/releases/{self.new}/ananta-hyprland".encode(), unit.path.read_bytes())
+        self.assertIn(b" _session --brilho\n", unit.path.read_bytes())
+        self.assertFalse(os.path.lexists(unit.activation))
+        self.assertEqual(lua.read_bytes(), before)
+        reverted = self.ask("rollback", fresh["key"])
+        self.assertEqual(reverted["pin"], self.new)
+        self.ask("pin", reverted["key"], self.new)
+        self.assertIn(f"/releases/{self.old}/ananta-hyprland".encode(), unit.path.read_bytes())
+        self.assertFalse(os.path.lexists(unit.activation))
+        self.assertEqual(lua.read_bytes(), before)
+        self.assertEqual(deploy.login_pin(self.env), self.old)
+
     def test_systemd_only_pin_survives_new_config_and_rejects_edits(self):
         self.install()
         deploy.enable_standalone(self.env, self.current, self.old)

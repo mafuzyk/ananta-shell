@@ -15,6 +15,7 @@ Rectangle {
     readonly property int gap: Math.max(5, Math.round(height*.009))
     readonly property int pitch: Layout.tilePitch(width,height)
     readonly property int rows: 4
+    readonly property real wheelFactor: 1.65
     readonly property real split: .36
     readonly property var pinned: Layout.pack((prefs.menu || []).filter(a=>a.id!=="blank" && a.id!=="dashboard"),rows)
     readonly property real dashX: pinned.reduce((n,t)=>Math.max(n,t.x+t.w),0)+(pinned.length?split:0)
@@ -115,7 +116,8 @@ Rectangle {
             target:null; acceptedDevices:PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel:event=>{
                 start.keyboardNavigation=false
-                const d=event.pixelDelta.x || event.pixelDelta.y || (event.angleDelta.x || event.angleDelta.y)*start.pitch/120
+                const raw=event.pixelDelta.x || event.pixelDelta.y || (event.angleDelta.x || event.angleDelta.y)*start.pitch/120
+                const d=raw*start.wheelFactor
                 strip.contentX=Math.max(0,Math.min(strip.contentWidth-strip.width,strip.contentX-d))
                 event.accepted=true
             }

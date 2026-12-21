@@ -50,6 +50,16 @@ Item {
         }
     }
 
+    // Hyprland Lua uses the stable `ananta:<managed-name>` namespace for the
+    // repaired Super_L and personal application bindings. Keep the legacy
+    // quickshell shortcuts above for existing installations and accept both
+    // names without asking Hyprland to reload user keybinds.
+    GlobalShortcut { appid: "ananta"; name: "shell_launcher"; onPressed: root.trigger("launcherToggle") }
+    GlobalShortcut { appid: "ananta"; name: "shell_settings"; onPressed: root.trigger("settingsToggle") }
+    GlobalShortcut { appid: "ananta"; name: "shell_wallpaper"; onPressed: root.trigger("wallpaperSelectorToggle") }
+    GlobalShortcut { appid: "ananta"; name: "shell_bar"; onPressed: root.trigger("barToggle") }
+    GlobalShortcut { appid: "ananta"; name: "shell_keys"; onPressed: root.trigger("cheatsheetToggle") }
+
     IpcHandler {
         id: searchHandler
         enabled: root.registered

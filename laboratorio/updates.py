@@ -242,7 +242,7 @@ def _preflight(env: object) -> tuple[str, str]:
     """Validate the inherited opt-in intent before calling identify()."""
     if not isinstance(env, Mapping):
         return "blocked", ""
-    if "MAFU_NESTED" in env or "WAYLAND_SOCKET" in env:
+    if any(key in env for key in ("MAFU_NESTED", "ANANTA_GUEST", "WAYLAND_SOCKET")):
         return "blocked", ""
     legacy = env.get("JAY_SHELL_SESSION") == "1"
     backend = env.get("ANANTA_SESSION_BACKEND", "jay" if legacy else "none")

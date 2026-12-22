@@ -15,6 +15,7 @@ import time
 HERE=Path(__file__).resolve()
 LAB=HERE.parent/"laboratorio"
 sys.path.insert(0, str(LAB))
+from dependencies import COMPOSITOR_BIN
 import guest_matrix
 
 MODES={"icons":(224,48),"updates":(224,48),"hyprland":(288,48),"hyprland-real":(1024,128),"hyprland-daily":(896,128),"hyprland-delta":(832,128),"hyprland-video":(768,112),"contrato":(256,48),"interface":(224,48),"mesa":(192,48),"busca":(224,48),"widgets":(224,48)}
@@ -191,9 +192,13 @@ def main():
         if args.modo != "contrato" or args.performance or args.puro or args.isolado or args.render_node or args.capturas:
             parser.error("--matrix exige contrato e não combina com opções de execução.")
         env=os.environ
-        binaries={"hyprland":"Hyprland", "niri":"niri", "mangowc":"mangowc", "labwc":"labwc"}
-        available={backend:shutil.which(binary) is not None for backend,binary in binaries.items()}
-        available.update(prefix=bool(env.get("ANANTA_TEST_PREFIX")),
+        prefix=env.get("ANANTA_TEST_PREFIX", "")
+        prefix_path=Path(prefix)
+        prefix_bin=str(prefix_path / "bin") if prefix and prefix_path.is_dir() else ""
+        search_path=os.pathsep.join(path for path in (prefix_bin, env.get("PATH", "")) if path)
+        available={backend:shutil.which(binary, path=search_path) is not None
+                   for backend,binary in COMPOSITOR_BIN.items()}
+        available.update(prefix=bool(prefix and prefix_path.is_dir()),
                          display=bool(env.get("WAYLAND_DISPLAY")),
                          network=env.get("ANANTA_TEST_NETWORK") == "1")
         rows=guest_matrix.plan(available,env)

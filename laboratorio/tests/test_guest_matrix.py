@@ -4,13 +4,16 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import dependencies
 import guest_matrix
+import updates
 
 
 ROOT = Path(__file__).resolve().parents[2]
-BACKENDS = ("hyprland", "niri", "mangowc", "labwc")
+BACKENDS = tuple(dependencies.COMPOSITOR_BIN)
 
 
 def complete_availability():
@@ -101,7 +104,7 @@ class GuestMatrixTests(unittest.TestCase):
             root = Path(temp)
             bin_dir = root / "bin"
             bin_dir.mkdir()
-            for name in ("Hyprland", "niri", "mangowc", "labwc"):
+            for name in dependencies.COMPOSITOR_BIN.values():
                 binary = bin_dir / name
                 binary.write_text("#!/bin/sh\nexit 99\n")
                 binary.chmod(0o700)
@@ -122,6 +125,66 @@ class GuestMatrixTests(unittest.TestCase):
         self.assertTrue(all(row["status"] == "unavailable" and row["reason"] == "prefix"
                             for row in report["rows"]))
         self.assertEqual(report["summary"]["total"], 20)
+
+    def test_cli_matrix_uses_matriz_alias_and_rejects_puro_combination(self):
+        env = {"PATH": "/usr/bin:/bin"}
+        alias = subprocess.run(
+            [sys.executable, str(ROOT / "testar-portabilidade.py"), "contrato", "--matriz"],
+            capture_output=True, text=True, check=False, env=env,
+        )
+        invalid = subprocess.run(
+            [sys.executable, str(ROOT / "testar-portabilidade.py"), "contrato", "--matrix", "--puro"],
+            capture_output=True, text=True, check=False, env=env,
+        )
+
+        self.assertEqual(alias.returncode, 0, alias.stderr)
+        self.assertEqual(len(json.loads(alias.stdout)["rows"]), 20)
+        self.assertEqual(invalid.returncode, 2)
+
+    def test_cli_matrix_finds_compositors_in_ananta_test_prefix(self):
+        with tempfile.TemporaryDirectory() as temp:
+            prefix = Path(temp)
+            bin_dir = prefix / "bin"
+            bin_dir.mkdir()
+            for name in dependencies.COMPOSITOR_BIN.values():
+                binary = bin_dir / name
+                binary.write_text("#!/bin/sh\nexit 99\n")
+                binary.chmod(0o700)
+            env = {
+                "PATH": "/usr/bin:/bin",
+                "ANANTA_TEST_PREFIX": str(prefix),
+                "WAYLAND_DISPLAY": "wayland-test",
+                "ANANTA_TEST_NETWORK": "1",
+            }
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "testar-portabilidade.py"), "contrato", "--matrix"],
+                capture_output=True, text=True, check=False, env=env,
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertTrue(all(row["status"] == "ok" for row in report["rows"]))
+
+    def test_updates_block_guest_flags_before_identity_runner_or_fetcher(self):
+        request = {"flatpak": False, "brew": False, "aur": False,
+                   "ignored": [], "online": False}
+        env = {
+            "ANANTA_DESKTOP": "1",
+            "ANANTA_SESSION_BACKEND": "hyprland",
+            "ANANTA_SESSION_ROLE": "attached",
+            "ANANTA_SESSION_PID": "4242",
+        }
+        for flag in ("MAFU_NESTED", "ANANTA_GUEST", "WAYLAND_SOCKET"):
+            with self.subTest(flag=flag), patch.object(
+                    updates.session_identity, "identify",
+                    side_effect=AssertionError("identity must not be called")) as identify:
+                runner = lambda *_args, **_kwargs: self.fail("runner must not be called")
+                fetcher = lambda *_args, **_kwargs: self.fail("fetcher must not be called")
+                result = updates.list_updates(
+                    request, {**env, flag: "1"}, runner=runner, fetcher=fetcher)
+
+            self.assertEqual(result, updates._failure("blocked"))
+            identify.assert_not_called()
 
 
 if __name__ == "__main__":

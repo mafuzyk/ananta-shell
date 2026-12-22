@@ -2,6 +2,7 @@
 """One local test entry, never a login launcher. No compositor commands on the host."""
 import argparse
 import fcntl
+import json
 import os
 from pathlib import Path
 import runpy
@@ -11,9 +12,11 @@ import sys
 import tempfile
 import time
 
-
 HERE=Path(__file__).resolve()
 LAB=HERE.parent/"laboratorio"
+sys.path.insert(0, str(LAB))
+import guest_matrix
+
 MODES={"icons":(224,48),"updates":(224,48),"hyprland":(288,48),"hyprland-real":(1024,128),"hyprland-daily":(896,128),"hyprland-delta":(832,128),"hyprland-video":(768,112),"contrato":(256,48),"interface":(224,48),"mesa":(192,48),"busca":(224,48),"widgets":(224,48)}
 MODES["lancador"]=(224,48)
 MODES["gravacao"]=(160,48)
@@ -48,7 +51,7 @@ def commands(mode, *, pure=False):
         py = sys.executable if pure else PY
         node = (shutil.which("node") or "/usr/bin/node") if pure else "/usr/bin/node"
         yield [py,"-B","-m","unittest","test_session_identity","test_hyprland_lab","test_hyprland_settings","test_hyprland_motion","test_hyprland_fields","test_keyboard_state","test_hyprland_workspace","test_hyprland_focus","test_hyprland_services","test_visual_undo","test_shell_profile",
-               "test_session","test_readme_contract","test_utilities","test_capture_edit","test_clipboard","test_clip_session","test_calendar_events","test_screen_record","test_launcher_files","test_session_sound","test_power_actions","test_screenshot_formats","test_palette_export","test_share_code","test_updates","test_shell_update","test_icon_themes","test_forge_activity","test_local_video",
+                "test_session","test_readme_contract","test_utilities","test_capture_edit","test_clipboard","test_clip_session","test_calendar_events","test_screen_record","test_launcher_files","test_session_sound","test_power_actions","test_screenshot_formats","test_palette_export","test_share_code","test_updates","test_guest_matrix","test_shell_update","test_icon_themes","test_forge_activity","test_local_video",
                "test_screenshot_freeze","test_daily_session","test_daily_install","test_display_light","test_binaries","test_hypr_guest_binaries","test_portable_fixture",
                "test_portable_config","test_portable_identity","test_portable_packages","test_portable_session","test_wayland_settings",
                "test_niri_settings","test_mangowc_settings","test_labwc_settings","test_performance_metrics","test_measure_performance","test_service_recovery",
@@ -176,12 +179,27 @@ def worker(mode,render,shots):
 def main():
     parser=argparse.ArgumentParser(description="Ananta: validação privada e sequencial, não instala nem inicia uma sessão pessoal.")
     parser.add_argument("modo",choices=(*MODES,"todos"),help="hyprland usa IPC sintético. Os modos hyprland-* exigem nó de render e monitor privado.")
+    parser.add_argument("--matrix", "--matriz", action="store_true",
+                        help="em contrato, apenas planeja a matriz do convidado em JSON; não executa compositores nem rede")
     parser.add_argument("--render-node",help="opt-in para renderização em monitor virtual. Exemplo: /dev/dri/renderD128")
     parser.add_argument("--capturas",type=Path,help="nova pasta para as capturas do Hyprland privado")
     parser.add_argument("--puro",action="store_true",help="Executa só o contrato sem systemd-run/cgroup.")
     parser.add_argument("--performance",type=Path,metavar="JSON",help="Mede quatro sessões descartáveis com ANANTA_TEST_PREFIX.")
     parser.add_argument("--isolado",action="store_true",help=argparse.SUPPRESS)
     args=parser.parse_args()
+    if args.matrix:
+        if args.modo != "contrato" or args.performance or args.puro or args.isolado or args.render_node or args.capturas:
+            parser.error("--matrix exige contrato e não combina com opções de execução.")
+        env=os.environ
+        binaries={"hyprland":"Hyprland", "niri":"niri", "mangowc":"mangowc", "labwc":"labwc"}
+        available={backend:shutil.which(binary) is not None for backend,binary in binaries.items()}
+        available.update(prefix=bool(env.get("ANANTA_TEST_PREFIX")),
+                         display=bool(env.get("WAYLAND_DISPLAY")),
+                         network=env.get("ANANTA_TEST_NETWORK") == "1")
+        rows=guest_matrix.plan(available,env)
+        print(json.dumps({"rows":rows,"summary":guest_matrix.summary(rows)},
+                         sort_keys=True,separators=(",",":")))
+        return 0
     if args.performance:
         if args.modo!='contrato' or args.puro or args.isolado or args.render_node or args.capturas:
             parser.error('Use contrato --performance JSON sem outros modos.')

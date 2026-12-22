@@ -344,7 +344,7 @@ Item {
         theme: ui
         accentChoice: ui.studioMode ? ui.preferences.settingsAccent : "auto"
     }
-    readonly property bool themed: preferences.settingsSkin!=="material" && !studioMode
+    readonly property bool themed: (!!preferences.visualBase || preferences.settingsSkin!=="material") && !studioMode
     readonly property bool hasHyprland: !!model.compositor?.hyprlandDesktop
     readonly property string portableBackend: model.compositor?.canEditPortableSettings ? model.compositor.backend : ""
     readonly property bool portablePage: !!portableBackend && page===portableBackend

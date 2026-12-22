@@ -30,6 +30,7 @@ Item {
     readonly property color figure:varied?theme.accent:theme.ink
     readonly property color inset: Qt.alpha(Qt.darker(theme.base,1.75),.50)
     property bool editing:false
+    signal placementFinished()
     property var draft: ({})
     property var history: History.create({})
     property var picked:null
@@ -57,9 +58,10 @@ Item {
     readonly property real half:height/2
     function dimensions(key:string):var {return Looks.tileSize(key,prefs)}
     function editPosition(id:string,px:real,py:real,zoom:real):void {
+        if (!id || !Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(zoom)) return
         const next=Object.assign({},draft)
         next[id]={x:Math.max(0,Math.min(1,px)),y:Math.max(0,Math.min(1,py)),zoom:Math.max(.5,Math.min(1.6,zoom))}
-        history=History.record(history,next)
+        if (!prefs.visualBase) history=History.record(history,next)
         draft=next
     }
     function selectNext(delta:int):void {

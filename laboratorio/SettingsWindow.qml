@@ -174,9 +174,22 @@ Item {
         MotionNumber { prefs:view.prefs; token:"elementMove"; base:200; curveName:"emphasizedDecel" }
     }
     readonly property real present: view.host.desktopMode ? (view.host.settingsPresence ?? view.entry) : view.entry
-    MouseArea {anchors.fill:parent;onClicked:view.finishOverlay()}
+    Loader {
+        anchors.fill:parent
+        active:view.dialog === "visual"
+        focus:active
+        sourceComponent:AppearanceEditor { view:visualMode.viewRoot }
+        readonly property var viewRoot: view
+        id:visualMode
+    }
+    Connections {
+        target:view.host
+        function onExpandedChanged():void { if (!view.host.expanded && visualMode.active) view.dialog="" }
+    }
+    MouseArea {visible:!visualMode.active;anchors.fill:parent;onClicked:view.finishOverlay()}
     Item {
         id:box
+        visible:!visualMode.active
         readonly property real naturalWidth:visual.mac?748:visual.kde?1028:visual.win?1124:1000
         readonly property real naturalHeight:visual.mac?684:visual.kde?692:visual.win?740:694
         width:view.maximized?view.workWidth:Math.min(naturalWidth,view.workWidth)

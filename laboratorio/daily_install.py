@@ -90,10 +90,7 @@ HYPRLAND_LUA_BLOCK_START = b"-- >>> ananta-hyprland >>>"
 HYPRLAND_LUA_BLOCK_END = b"-- <<< ananta-hyprland <<<"
 HYPRLAND_LUA_NO_TRAIL_MARKER = b"-- ananta:trim-leading-newline"
 LUA_MANAGED_KEYBINDS: tuple[tuple[str, str, str, bool], ...] = (
-    # Some keyboards/compositors do not deliver a standalone modifier's
-    # release event reliably. Trigger on press so Super_L remains usable as a
-    # launcher key; the other Super combinations keep their existing binds.
-    ("shell_launcher", "", "Super_L", False),
+    ("shell_launcher", "", "Super_L", True),
     ("shell_settings", "SUPER", "I", False),
     ("shell_wallpaper", "SUPER", "W", False),
     ("shell_bar", "SUPER", "B", False),
@@ -106,6 +103,25 @@ _LUA_MANAGED_EQUIVALENTS = frozenset({
     "cheatsheetToggle",
 })
 _SUPER_L_COMBOS = (((), "super_l"), (("SUPER",), "super_l"))
+_SUPER_R_COMBOS = (((), "super_r"), (("SUPER",), "super_r"))
+_LAUNCHER_SUPER_ALIASES = (
+    ("Super_L", _SUPER_L_COMBOS),
+    ("Super_R", _SUPER_R_COMBOS),
+)
+
+
+def _launcher_alias_counts(taken: set[tuple[tuple[str, ...], str]]) -> tuple[int, int]:
+    """Count occupied and available Super aliases independently."""
+    preserved = 0
+    managed = 0
+    for _, combos in _LAUNCHER_SUPER_ALIASES:
+        if any(combo in taken for combo in combos):
+            preserved += 1
+        else:
+            managed += 1
+    return preserved, managed
+
+
 _THEME_ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _THEME_ENV_VALUE_RE = re.compile(r"^[A-Za-z0-9_;:-]+$")
 
@@ -1043,9 +1059,9 @@ class HyprlandConfTarget:
             lines.extend(motion_lines)
         if keybinds:
             taken = existing_binds or set()
-            launcher_combo, launcher_name = LAUNCHER_KEYBIND
-            if not any(combo in taken for combo in _SUPER_L_COMBOS):
-                lines.append(f"bindr = {launcher_combo}, global, quickshell:{launcher_name}")
+            for key, combos in _LAUNCHER_SUPER_ALIASES:
+                if not any(combo in taken for combo in combos):
+                    lines.append(f"bindr = SUPER, {key}, global, quickshell:launcherToggle")
             for combo, name in STANDARD_KEYBINDS:
                 mods_part, key_part = combo.split(",", 1)
                 norm = _normalize_bind_combo(mods_part, key_part)
@@ -1237,12 +1253,13 @@ class HyprlandLuaTarget:
             managed_to_emit: list[tuple[str, str, str, bool]] = []
             for name, mods, key, is_release in LUA_MANAGED_KEYBINDS:
                 if name == "shell_launcher":
-                    if any(combo in taken for combo in _SUPER_L_COMBOS):
-                        continue
-                else:
-                    norm = _normalize_bind_combo(mods, key)
-                    if norm is not None and norm in taken:
-                        continue
+                    for alias, combos in _LAUNCHER_SUPER_ALIASES:
+                        if not any(combo in taken for combo in combos):
+                            managed_to_emit.append((name, "", alias, is_release))
+                    continue
+                norm = _normalize_bind_combo(mods, key)
+                if norm is not None and norm in taken:
+                    continue
                 managed_to_emit.append((name, mods, key, is_release))
             globals_to_emit: list[tuple[str, str]] = []
             for combo, name in STANDARD_KEYBINDS:
@@ -1263,14 +1280,25 @@ class HyprlandLuaTarget:
                     "    if extra then",
                     "        for k, v in pairs(extra) do options[k] = v end",
                     "    end",
-                    "    __ananta_keybinds_v1[name] = hl.bind(chord, dispatcher, options)",
+                    "    local handle = hl.bind(chord, dispatcher, options)",
+                    "    local previous = __ananta_keybinds_v1[name]",
+                    "    if previous then",
+                    "        __ananta_keybinds_v1[name] = {",
+                    "            remove = function()",
+                    "                previous:remove()",
+                    "                handle:remove()",
+                    "            end,",
+                    "        }",
+                    "    else",
+                    "        __ananta_keybinds_v1[name] = handle",
+                    "    end",
                     "end",
                 ])
                 for name, mods, key, is_release in managed_to_emit:
                     chord = key if not mods else f"{mods} + {key}"
                     if is_release:
                         lines.append(
-                            f'__ananta_bind("{name}", "{chord}", hl.dsp.global("ananta:{name}"), {{ release = true }})'
+                            f'__ananta_bind("{name}", "{chord}", hl.dsp.global("ananta:{name}_tap"), {{ release = true }})'
                         )
                     else:
                         lines.append(
@@ -1541,9 +1569,11 @@ def standalone_autostart_status(env: dict[str, str], expected: str) -> str:
                         and "QT_QPA_PLATFORMTHEME" not in user_env):
                     return "conf"
             existing = _extract_existing_binds(original)
-            if (
-                b"quickshell:launcherToggle" not in existing_block
-                and not any(combo in existing for combo in _SUPER_L_COMBOS)
+            block_binds = _extract_existing_binds(existing_block)
+            if any(
+                not any(combo in existing for combo in combos)
+                and not any(combo in block_binds for combo in combos)
+                for _, combos in _LAUNCHER_SUPER_ALIASES
             ):
                 return "conf"
         if old_pin != expected:
@@ -1753,10 +1783,9 @@ def _conf_shortcut_counts(data: bytes) -> tuple[int, int]:
     taken = _extract_existing_binds(original)
     preserved = 0
     managed = 0
-    if any(combo in taken for combo in _SUPER_L_COMBOS):
-        preserved += 1
-    else:
-        managed += 1
+    launcher_preserved, launcher_managed = _launcher_alias_counts(taken)
+    preserved += launcher_preserved
+    managed += launcher_managed
     for combo, _name in STANDARD_KEYBINDS:
         mods_part, key_part = combo.split(",", 1)
         norm = _normalize_bind_combo(mods_part, key_part)
@@ -1780,7 +1809,10 @@ def _lua_shortcut_counts(data: bytes) -> tuple[int, int]:
             managed += 1
     for name, mods, key, _is_release in LUA_MANAGED_KEYBINDS:
         if name == "shell_launcher":
-            collision = any(combo in taken for combo in _SUPER_L_COMBOS)
+            launcher_preserved, launcher_managed = _launcher_alias_counts(taken)
+            preserved += launcher_preserved
+            managed += launcher_managed
+            continue
         else:
             norm = _normalize_bind_combo(mods, key)
             collision = norm is not None and norm in taken
@@ -1814,7 +1846,7 @@ def inspect_compositor_target(
         "has_block": False,
         "backup_supported": False,
         "preserved_shortcuts": 0,
-        "managed_shortcuts": len(STANDARD_KEYBINDS) + 1,
+        "managed_shortcuts": len(STANDARD_KEYBINDS) + 2,
     }
     try:
         raw_home = env.get("HOME") if hasattr(env, "get") else None

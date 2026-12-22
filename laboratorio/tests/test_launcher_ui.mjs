@@ -141,6 +141,15 @@ function qmlFunction(source, name) {
         })
 }
 
+function wheelHarness(target, property, prefs) {
+    const ctx = {running: false, from: 0, to: 0, target, property, prefs, starts: 0, stops: 0, cancels: 0}
+    ctx.stop = () => { ctx.running = false; ctx.stops++ }
+    ctx.start = () => { ctx.running = true; ctx.starts++ }
+    ctx.target.cancelFlick = () => { ctx.cancels++ }
+    runInNewContext(qmlFunction(read("WheelScroll.qml"), "move"), ctx)
+    return ctx
+}
+
 test("Material AppBrowser paper, field, hints and actions keep contrast in light and dark", () => {
     const names = ["surface", "materialLight", "paper", "panelColor", "textColor", "mutedColor",
         "accentOnPaper", "accentFill", "accentTextOnFill", "fieldColor", "fieldInk", "fieldHint",
@@ -562,9 +571,10 @@ test("Launchers, bars and docks support mouse/touchpad scrolling and bound-safe 
     assert.match(files.LauncherGrid, /highlightRangeMode:\s*GridView\.NoHighlightRange/)
     assert.doesNotMatch(files.LauncherGrid, /preferredHighlightBegin|preferredHighlightEnd/)
     assert.match(files.LauncherGrid, /Controls\.ScrollBar\.vertical:\s*Controls\.ScrollBar/)
-    assert.match(files.LauncherGrid, /function scrollBy\(deltaPx:\s*real\):\s*bool/)
+    assert.match(files.LauncherGrid, /function scrollBy\(deltaPx:\s*real,\s*pixels:\s*bool\):\s*bool/)
     assert.match(files.LauncherGrid, /function resetScroll\(\):\s*void/)
     assert.match(files.LauncherGrid, /positionViewAtIndex\(currentIndex,\s*GridView\.Contain\)/)
+    assert.match(files.LauncherGrid, /WheelScroll\s*\{/)
 
     // AppBrowser routes native scroll inside resultsGrid and guards bound bounce.
     assert.match(files.AppBrowser, /LauncherGrid \{\s*\n\s*id: resultsGrid/)
@@ -572,7 +582,7 @@ test("Launchers, bars and docks support mouse/touchpad scrolling and bound-safe 
     assert.match(files.AppBrowser, /acceptedDevices:\s*PointerDevice\.Mouse \| PointerDevice\.TouchPad/)
     assert.match(files.AppBrowser, /resultsGrid\.contains\(resultsGrid\.mapFromItem\(browser,\s*event\.x,\s*event\.y\)\)/)
     assert.match(files.AppBrowser, /browser\.stepFavorite\(direction\)/)
-    assert.match(files.AppBrowser, /resultsGrid\.scrollBy\(px\)/)
+    assert.match(files.AppBrowser, /resultsGrid\.scrollBy\(px,\s*!!event\.pixelDelta\.y\)/)
 
     // ClassicLauncher scrolls resultsGrid and Kickoff category rail, stepping rows on wheelStep.
     assert.match(files.ClassicLauncher, /LauncherGrid \{\s*\n\s*id: resultsGrid/)
@@ -582,7 +592,9 @@ test("Launchers, bars and docks support mouse/touchpad scrolling and bound-safe 
     assert.match(files.ClassicLauncher, /acceptedDevices:\s*PointerDevice\.Mouse \| PointerDevice\.TouchPad/)
     assert.match(files.ClassicLauncher, /resultsGrid\.contains\(resultsGrid\.mapFromItem\(launcher,\s*event\.x,\s*event\.y\)\)/)
     assert.match(files.ClassicLauncher, /kickRail\.contains\(kickRail\.mapFromItem\(launcher,\s*event\.x,\s*event\.y\)\)/)
-    assert.match(files.ClassicLauncher, /resultsGrid\.scrollBy\(px\)/)
+    assert.match(files.ClassicLauncher, /resultsGrid\.scrollBy\(px,\s*!!event\.pixelDelta\.y\)/)
+    assert.match(read("MetroStart.qml"), /readonly property real wheelFactor:\s*1\.65/)
+    assert.match(read("MetroStart.qml"), /WheelScroll\s*\{id:wheel;target:strip;property:"contentX";prefs:start\.prefs\}/)
 
     // Overview handles vertical and horizontal touchpad/mouse wheels separately.
     assert.match(files.Overview, /function handleWheel\(delta:real\):void/)
@@ -666,24 +678,56 @@ test("LauncherGrid, Overview and wheel handlers honor pixelDelta, clamping and p
         return rest.slice(0, matchingBrace(rest, arrowOpen) + 1)
     }
 
-    // 1. LauncherGrid.scrollBy clamps at [0, contentHeight - height] and resetScroll zeroes contentY.
-    const gridCtx = {contentHeight: 500, height: 200, contentY: 0}
-    runInNewContext(qmlFunction(files.LauncherGrid, "scrollBy") + "\n" + qmlFunction(files.LauncherGrid, "resetScroll"), gridCtx)
-    assert.equal(gridCtx.scrollBy(0), false)
-    assert.equal(gridCtx.scrollBy(120), true)
+    // 1. LauncherGrid delegates to WheelScroll, clamps, applies pixelDelta directly and interrupts.
+    const gridCtx = {
+        contentHeight: 500, height: 200, contentY: 0, currentIndex: 2,
+        prefs: {motion: true, millis: n => n}, GridView: {Contain: 1}, positioned: []
+    }
+    gridCtx.positionViewAtIndex = (index, mode) => gridCtx.positioned.push([index, mode])
+    gridCtx.wheelScroll = wheelHarness(gridCtx, "contentY", gridCtx.prefs)
+    runInNewContext(qmlFunction(files.LauncherGrid, "scrollBy") + "\n" +
+        qmlFunction(files.LauncherGrid, "resetScroll") + "\n" +
+        qmlFunction(files.LauncherGrid, "settle"), gridCtx)
+    assert.equal(gridCtx.scrollBy(0, false), false)
+    assert.equal(gridCtx.scrollBy(120, true), true)
     assert.equal(gridCtx.contentY, 120)
-    assert.equal(gridCtx.scrollBy(500), true)
+    assert.equal(gridCtx.scrollBy(500, true), true)
     assert.equal(gridCtx.contentY, 300)
-    assert.equal(gridCtx.scrollBy(10), false)
-    assert.equal(gridCtx.scrollBy(-500), true)
+    assert.equal(gridCtx.scrollBy(10, true), false)
+    assert.equal(gridCtx.contentY, 300)
+    assert.equal(gridCtx.scrollBy(-500, true), true)
     assert.equal(gridCtx.contentY, 0)
-    assert.equal(gridCtx.scrollBy(-10), false)
-    gridCtx.contentY = 180
+    assert.equal(gridCtx.scrollBy(-10, true), false)
+    assert.equal(gridCtx.contentY, 0)
+    assert.equal(gridCtx.wheelScroll.starts, 0, "pixelDelta never animates")
+    // Wheel detents animate and accumulate while the target is still moving.
+    assert.equal(gridCtx.scrollBy(80, false), true)
+    assert.equal(gridCtx.wheelScroll.running, true)
+    assert.equal(gridCtx.wheelScroll.to, 80)
+    assert.equal(gridCtx.contentY, 0)
+    gridCtx.contentY = 30
+    assert.equal(gridCtx.scrollBy(40, false), true)
+    assert.equal(gridCtx.wheelScroll.from, 30)
+    assert.equal(gridCtx.wheelScroll.to, 120)
+    assert.equal(gridCtx.contentY, 30)
+    const cancels = gridCtx.wheelScroll.cancels
+    gridCtx.contentY = 60
     gridCtx.resetScroll()
+    assert.equal(gridCtx.wheelScroll.running, false)
     assert.equal(gridCtx.contentY, 0)
-    const smallGrid = {contentHeight: 150, height: 200, contentY: 0}
+    assert.ok(gridCtx.wheelScroll.cancels > cancels, "reset cancels the native flick")
+    assert.equal(gridCtx.wheelScroll.starts, 2)
+    assert.equal(gridCtx.scrollBy(60, false), true)
+    assert.equal(gridCtx.wheelScroll.running, true)
+    gridCtx.currentIndex = 4
+    gridCtx.settle()
+    assert.equal(gridCtx.wheelScroll.running, false)
+    assert.deepEqual(gridCtx.positioned, [[4, 1]])
+    const smallGrid = {contentHeight: 150, height: 200, contentY: 0, prefs: {motion: true, millis: n => n}}
+    smallGrid.wheelScroll = wheelHarness(smallGrid, "contentY", smallGrid.prefs)
     runInNewContext(qmlFunction(files.LauncherGrid, "scrollBy"), smallGrid)
-    assert.equal(smallGrid.scrollBy(40), false)
+    assert.equal(smallGrid.scrollBy(40, true), false)
+    assert.equal(smallGrid.wheelScroll.starts, 0)
 
     // 2. Overview.handleWheel accumulates small pixel deltas and resets on direction reversal.
     const flips = []
@@ -715,7 +759,8 @@ test("LauncherGrid, Overview and wheel handlers honor pixelDelta, clamping and p
     }
     const browserWheel = new Function("browser", "resultsGrid", "favoritesBlock", `return (${browserWheelSrc})`)(
         browserState,
-        {mapFromItem: (_, x, y) => ({x, y}), contains: () => inGrid, scrollBy: px => scrolled.push(px)},
+        {mapFromItem: (_, x, y) => ({x, y}), contains: () => inGrid,
+            scrollBy: (px, pixels) => scrolled.push([px, pixels])},
         {visible: true, mapFromItem: (_, x, y) => ({x, y}), contains: () => inFav},
     )
     let evt = {x: 10, y: 10, angleDelta: {y: -120, x: 0}, pixelDelta: {y: 0, x: 0}, accepted: false}
@@ -728,11 +773,11 @@ test("LauncherGrid, Overview and wheel handlers honor pixelDelta, clamping and p
     evt = {x: 10, y: 10, angleDelta: {y: 0, x: 0}, pixelDelta: {y: -40, x: 0}, accepted: false}
     browserWheel(evt)
     assert.equal(evt.accepted, true)
-    assert.deepEqual(scrolled, [40])
+    assert.deepEqual(scrolled, [[40, true]])
     evt = {x: 10, y: 10, angleDelta: {y: -120, x: 0}, pixelDelta: {y: 0, x: 0}, accepted: false}
     browserWheel(evt)
     assert.equal(evt.accepted, true)
-    assert.equal(scrolled[1], 75)
+    assert.deepEqual(scrolled[1], [75, false])
 
     inFav = true
     browserWheel({x: 10, y: 10, angleDelta: {y: 0, x: 0}, pixelDelta: {y: -40, x: 0}, accepted: false})
@@ -750,7 +795,8 @@ test("LauncherGrid, Overview and wheel handlers honor pixelDelta, clamping and p
     let classicInRail = false
     const classicWheel = new Function("launcher", "resultsGrid", "kickRail", `return (${classicWheelSrc})`)(
         {kickoff: true, kickoffCellH: 80, startCellH: 90},
-        {mapFromItem: (_, x, y) => ({x, y}), contains: () => classicInGrid, scrollBy: px => classicScrolled.push(px)},
+        {mapFromItem: (_, x, y) => ({x, y}), contains: () => classicInGrid,
+            scrollBy: (px, pixels) => classicScrolled.push([px, pixels])},
         {visible: true, mapFromItem: (_, x, y) => ({x, y}), contains: () => classicInRail},
     )
     evt = {x: 5, y: 5, angleDelta: {y: -120}, pixelDelta: {y: 0}, accepted: false}
@@ -767,11 +813,11 @@ test("LauncherGrid, Overview and wheel handlers honor pixelDelta, clamping and p
     evt = {x: 5, y: 5, angleDelta: {y: 0}, pixelDelta: {y: -30}, accepted: false}
     classicWheel(evt)
     assert.equal(evt.accepted, true)
-    assert.deepEqual(classicScrolled, [30])
+    assert.deepEqual(classicScrolled, [[30, true]])
     evt = {x: 5, y: 5, angleDelta: {y: -120}, pixelDelta: {y: 0}, accepted: false}
     classicWheel(evt)
     assert.equal(evt.accepted, true)
-    assert.equal(classicScrolled[1], 60)
+    assert.deepEqual(classicScrolled[1], [60, false])
 
     // 5. BarAccessory, SystemBar and DesktopBar honor pixelDelta and ignore zero delta.
     const barAccCalls = []
@@ -1161,4 +1207,306 @@ test("Metro Live Tiles palette, geometry, sheen and bar/strip styling pass contr
     assert.match(appStrip, /radius:\s*strip\.metro \? 0 : 4/)
     assert.match(appStrip, /radius:\s*strip\.metro\?0:2/)
     assert.match(appStrip, /strip\.metro \? \(strip\.prefs\.darkFor\("fluent"\) \? \(button\.lit \? "#4cc2ff" : "#9fb3c8"\) : \(button\.lit \? "#0067c0" : "#5c6d80"\)\)/)
+})
+
+test("WheelScroll accumulates detents, reverses visibly, clamps and honors pixelDelta and reduced motion", () => {
+    const source = read("WheelScroll.qml")
+    assert.match(source, /import QtQuick/)
+    assert.match(source, /NumberAnimation\s*\{/)
+    assert.match(source, /required property var prefs/)
+    assert.match(source, /duration:\s*prefs\.millis\(145\)/)
+    assert.match(source, /easing\.type:\s*Easing\.OutCubic/)
+    assert.match(source, /function move\(delta:\s*real,\s*limit:\s*real,\s*pixels:\s*bool\):\s*bool/)
+
+    const movingPrefs = {motion: true, millis: n => n}
+    const target = {contentY: 0}
+    const wheel = wheelHarness(target, "contentY", movingPrefs)
+    assert.equal(wheel.move(0, 300, false), false)
+    assert.equal(wheel.starts, 0)
+
+    // Same-direction detents accumulate toward one target; reversal starts from the visible position.
+    assert.equal(wheel.move(50, 300, false), true)
+    assert.equal(wheel.starts, 1)
+    assert.equal(wheel.running, true)
+    assert.equal(wheel.from, 0)
+    assert.equal(wheel.to, 50)
+    assert.equal(target.contentY, 0)
+    target.contentY = 25
+    assert.equal(wheel.move(30, 300, false), true)
+    assert.equal(wheel.from, 25)
+    assert.equal(wheel.to, 80)
+    assert.equal(target.contentY, 25)
+    assert.equal(wheel.starts, 2)
+    target.contentY = 70
+    assert.equal(wheel.move(-100, 300, false), true)
+    assert.equal(wheel.from, 70)
+    assert.equal(wheel.to, 0)
+    assert.equal(target.contentY, 70)
+    assert.equal(wheel.starts, 3)
+
+    // Limits clamp detents and ignore movement past an edge.
+    const boundedTarget = {contentY: 0}
+    const bounded = wheelHarness(boundedTarget, "contentY", movingPrefs)
+    assert.equal(bounded.move(250, 300, false), true)
+    boundedTarget.contentY = 100
+    assert.equal(bounded.move(100, 300, false), true)
+    assert.equal(bounded.to, 300)
+    assert.equal(bounded.starts, 2)
+    assert.equal(bounded.move(50, 300, false), false)
+    assert.equal(bounded.starts, 2)
+    assert.equal(bounded.running, true)
+    boundedTarget.contentY = 300
+    bounded.running = false
+    const cancels = bounded.cancels
+    assert.equal(bounded.move(10, 300, false), false)
+    assert.equal(bounded.starts, 2)
+    assert.ok(bounded.cancels > cancels)
+    assert.equal(bounded.move(-400, 300, false), true)
+    assert.equal(bounded.to, 0)
+    boundedTarget.contentY = 0
+    bounded.running = false
+    assert.equal(bounded.move(-10, 300, false), false)
+    assert.equal(bounded.move(40, 0, false), false)
+
+    // pixelDelta jumps directly without starting an animation, even mid-flight.
+    const pixelTarget = {contentY: 0}
+    const pixel = wheelHarness(pixelTarget, "contentY", movingPrefs)
+    assert.equal(pixel.move(45, 300, true), true)
+    assert.equal(pixelTarget.contentY, 45)
+    assert.equal(pixel.starts, 0)
+    assert.equal(pixel.running, false)
+    assert.equal(pixel.move(20, 300, false), true)
+    pixelTarget.contentY = 12
+    assert.equal(pixel.move(30, 300, true), true)
+    assert.equal(pixelTarget.contentY, 42)
+    assert.equal(pixel.running, false)
+    assert.equal(pixel.starts, 1)
+    assert.equal(pixel.move(1000, 300, true), true)
+    assert.equal(pixelTarget.contentY, 300)
+    assert.equal(pixel.move(10, 300, true), false)
+
+    // Reduced motion sets the clamped position immediately for wheel detents too.
+    const reducedTarget = {contentY: 0}
+    const reduced = wheelHarness(reducedTarget, "contentY", {motion: false, millis: () => 0})
+    assert.equal(reduced.move(75, 300, false), true)
+    assert.equal(reducedTarget.contentY, 75)
+    assert.equal(reduced.starts, 0)
+    assert.equal(reduced.running, false)
+    assert.equal(reduced.move(-100, 300, false), true)
+    assert.equal(reducedTarget.contentY, 0)
+    assert.equal(reduced.move(-10, 300, false), false)
+})
+
+test("MetroStart and LauncherGrid interrupt animating scroll on drag, navigation, reset and resize", () => {
+    const metro = read("MetroStart.qml")
+    assert.match(metro, /readonly property real wheelFactor:\s*1\.65/)
+    assert.match(metro, /onMovementStarted:\{wheel\.stop\(\);start\.keyboardNavigation=false\}/)
+    assert.match(metro, /onVisibleChanged:if \(!visible\) \{wheel\.stop\(\);cancelFlick\(\)\}/)
+    assert.match(metro, /onContentWidthChanged:wheel\.stop\(\)/)
+    assert.match(metro, /onWidthChanged:wheel\.stop\(\)/)
+    const extractOnWheel = source => {
+        const at = source.indexOf("WheelHandler {")
+        assert.notEqual(at, -1, "missing WheelHandler")
+        const open = source.indexOf("{", at)
+        const block = source.slice(open, matchingBrace(source, open) + 1)
+        const wheelAt = block.indexOf("onWheel:")
+        assert.notEqual(wheelAt, -1, "missing onWheel")
+        const rest = block.slice(wheelAt + "onWheel:".length).trimStart()
+        const arrowOpen = rest.indexOf("{", rest.indexOf("=>"))
+        return rest.slice(0, matchingBrace(rest, arrowOpen) + 1)
+    }
+    const calls = []
+    const startState = {keyboardNavigation: true, pitch: 100, wheelFactor: 1.65}
+    const stripState = {contentWidth: 1000, width: 400}
+    const metroWheel = new Function("start", "strip", "wheel", `return (${extractOnWheel(metro)})`)(
+        startState, stripState, {move: (...args) => calls.push(args)}
+    )
+    let event = {pixelDelta: {x: -40, y: 0}, angleDelta: {x: 0, y: 0}, accepted: false}
+    metroWheel(event)
+    assert.equal(event.accepted, true)
+    assert.equal(startState.keyboardNavigation, false)
+    assert.deepEqual(calls[0], [66, 600, true])
+    event = {pixelDelta: {x: 0, y: 0}, angleDelta: {x: 0, y: 120}, accepted: false}
+    metroWheel(event)
+    assert.equal(event.accepted, true)
+    assert.deepEqual(calls[1], [-165, 600, false])
+    assert.equal(startState.wheelFactor, 1.65)
+
+    const resetCtx = {
+        stopped: 0, cancelled: 0, cursor: 4, keyboardNavigation: true, tab: "home",
+        wheel: {stop: () => resetCtx.stopped++},
+        strip: {contentX: 140, cancelFlick: () => resetCtx.cancelled++}
+    }
+    runInNewContext(qmlFunction(metro, "resetScroll"), resetCtx)
+    resetCtx.resetScroll()
+    assert.equal(resetCtx.stopped, 1)
+    assert.equal(resetCtx.cancelled, 1)
+    assert.equal(resetCtx.strip.contentX, 0)
+    assert.equal(resetCtx.cursor, 0)
+    assert.equal(resetCtx.keyboardNavigation, false)
+    assert.equal(resetCtx.tab, "")
+    const revealCtx = {
+        stopped: 0, cancelled: 0, cursor: 0, pitch: 100, inset: 20, width: 400,
+        tiles: [{x: 0, w: 2}],
+        wheel: {stop: () => revealCtx.stopped++},
+        strip: {contentX: 500, width: 400, contentWidth: 1200, cancelFlick: () => revealCtx.cancelled++}
+    }
+    runInNewContext(qmlFunction(metro, "reveal"), revealCtx)
+    revealCtx.reveal()
+    assert.equal(revealCtx.stopped, 1)
+    assert.equal(revealCtx.cancelled, 1)
+    assert.equal(revealCtx.strip.contentX, 0)
+
+    assert.match(files.LauncherGrid, /onMovementStarted:\s*wheelScroll\.stop\(\)/)
+    assert.match(files.LauncherGrid, /onContentHeightChanged:\s*wheelScroll\.stop\(\)/)
+    assert.match(files.LauncherGrid, /onHeightChanged:\s*wheelScroll\.stop\(\)/)
+    assert.match(files.LauncherGrid, /onCurrentIndexChanged:\s*settle\(\)/)
+    assert.match(files.LauncherGrid, /onHighlightMoveDurationChanged:\s*settle\(\)/)
+})
+
+test("DesktopAppPicker presents icons, long names, pinned state and one clear selection in both callers", () => {
+    const source = read("DesktopAppPicker.qml")
+    for (const [type, name] of [["var", "prefs"], ["color", "ink"], ["color", "surface"],
+        ["color", "accent"], ["color", "accentText"]]) {
+        assert.match(source, new RegExp(`required property ${type} ${name}\\b`))
+    }
+    assert.equal((source.match(/Controls\.ComboBox\s*\{/g) || []).length, 1)
+    assert.equal((source.match(/popup:Controls\.Popup\s*\{/g) || []).length, 1)
+    assert.match(source, /model:\s*picker\.items/)
+    assert.match(source, /enabled:count>0/)
+    assert.match(source, /contentItem:AppLabel \{app:picker\.items\[apps\.currentIndex\]\}/)
+    assert.match(source, /textRole:\s*"name";\s*valueRole:\s*"id"/)
+    assert.match(source, /text:apps\.popup\.visible\?"▴":"▾"/)
+    const label = blockFollowing(source, "component AppLabel:Item {")
+    assert.match(label, /parent\.app\?\.entry\?\.icon \? picker\.prefs\.host\.iconUrl\(parent\.app\.entry\.icon\) : ""/)
+    assert.match(label, /text:parent\.app\?\.name \|\| ""/)
+    assert.match(label, /textFormat:Text\.PlainText;elide:Text\.ElideRight/)
+    assert.match(label, /font\.pixelSize:14;color:picker\.ink/)
+
+    const delegate = blockFollowing(source, "delegate: Controls.ItemDelegate {")
+    assert.match(delegate, /readonly property bool chosen:apps\.currentIndex===index/)
+    assert.match(delegate, /readonly property bool fixedApp:picker\.prefs\.desktopApps\.includes\(modelData\.id\)/)
+    assert.match(delegate, /Accessible\.selected:chosen/)
+    assert.match(delegate, /hoverEnabled:true/)
+    assert.match(delegate, /highlighted:apps\.highlightedIndex===index/)
+    assert.match(delegate, /background:Rectangle/)
+    assert.match(delegate, /option\.chosen\?Qt\.alpha\(picker\.accent,\.24\):option\.hovered\|\|option\.highlighted\?Qt\.alpha\(picker\.ink,\.1\)/)
+    assert.match(delegate, /border\.color:option\.highlighted\?picker\.accent/)
+    assert.match(delegate, /option\.fixedApp\?I18n\.t\("Fixados"\)/)
+    assert.match(delegate, /option\.chosen\?"   ✓"/)
+    assert.match(delegate, /AppLabel \{app:option\.modelData;width:Math\.max\(0,parent\.width-marker\.width-12\)/)
+    const popup = blockFollowing(source, "popup:Controls.Popup {")
+    assert.match(popup, /implicitHeight:Math\.min\(330,apps\.count\*40\+10\)/)
+    assert.match(popup, /contentItem:ListView \{[\s\S]*model:apps\.popup\.visible\?apps\.delegateModel:null/)
+    assert.match(popup, /currentIndex:apps\.highlightedIndex/)
+    assert.match(popup, /boundsBehavior:Flickable\.StopAtBounds/)
+    assert.match(popup, /Controls\.ScrollBar\.vertical:Controls\.ScrollBar/)
+
+    const itemsAt = source.indexOf("readonly property var items:")
+    const itemsEnd = source.indexOf("\n    readonly property string key", itemsAt)
+    assert.notEqual(itemsAt, -1)
+    assert.notEqual(itemsEnd, -1)
+    const itemsExpr = source.slice(source.indexOf(":", itemsAt) + 1, itemsEnd).trim()
+    const evaluateItems = prefs => runInNewContext(itemsExpr, {prefs})
+    const installed = [
+        {id: "app:org.kde.ark", name: "Ark", entry: {icon: "ark"}},
+        {id: "app:org.kde.dolphin", name: "Dolphin", entry: {icon: "system-file-manager"}},
+        {id: "app:org.example.long", name: "Aplicativo com um nome excepcionalmente longo para testar a reticência", entry: {icon: "long"}},
+        {id: "not-an-app", name: "Invalid", entry: {icon: "invalid"}}
+    ]
+    const makePrefs = desktopApps => ({
+        desktopApps,
+        apps: installed,
+        validDesktopKey: key => typeof key === "string" && key.startsWith("app:") && key.length > 4,
+        resolve: key => {
+            const found = installed.find(app => app.id === key)
+            return found ? {...found, missing: false}
+                : {id: key, name: "Indisponível", symbol: "apps", entry: null, missing: true}
+        },
+        host: {iconUrl: icon => "image://icons/" + icon}
+    })
+    assert.deepEqual(evaluateItems(makePrefs([])), installed.filter(app => app.id.startsWith("app:")))
+    const items = evaluateItems(makePrefs(["app:org.example.gone", "app:org.kde.ark", "app:org.example.long"]))
+    assert.deepEqual(items.map(app => app.id), [
+        "app:org.example.gone", "app:org.kde.ark", "app:org.example.long", "app:org.kde.dolphin"
+    ])
+    assert.equal(items[0].name, "Indisponível · org.example.gone")
+    assert.equal(items[1].name, "Ark")
+    assert.match(items[2].name, /excepcionalmente longo/)
+    // A full 32-item pinned list stays complete and unique.
+    const fullApps = Array.from({length: 40}, (_, i) => ({
+        id: "app:example.app" + i, name: "Aplicativo " + i, entry: {icon: "icon" + i}
+    }))
+    const fullPrefs = makePrefs(fullApps.slice(0, 32).map(app => app.id))
+    fullPrefs.apps = fullApps
+    const fullItems = evaluateItems(fullPrefs)
+    assert.equal(fullItems.length, 40)
+    assert.equal(new Set(fullItems.map(app => app.id)).size, 40)
+    assert.deepEqual(fullItems.slice(0, 32).map(app => app.id), fullApps.slice(0, 32).map(app => app.id))
+    const translations = {}
+    runInNewContext(read("Translations.js"), translations)
+    const catalog = runInNewContext("en", translations)
+    for (const match of source.matchAll(/I18n\.t\("((?:[^"\\]|\\.)*)"\)/g)) {
+        assert.ok(Object.hasOwn(catalog, match[1]), `DesktopAppPicker: missing translation for ${match[1]}`)
+    }
+
+    const keyExpr = /readonly property string key:\s*([^\n]+)/.exec(source)[1]
+    const pinnedExpr = /readonly property bool pinned:\s*([^\n]+)/.exec(source)[1]
+    assert.equal(runInNewContext(keyExpr, {apps: {currentValue: "app:org.kde.ark"}}), "app:org.kde.ark")
+    assert.equal(runInNewContext(keyExpr, {apps: {}}), "")
+    assert.equal(runInNewContext(pinnedExpr, {prefs: makePrefs(["app:org.kde.ark"]), key: "app:org.kde.ark"}), true)
+    assert.equal(runInNewContext(pinnedExpr, {prefs: makePrefs(["app:org.kde.ark"]), key: "app:org.kde.dolphin"}), false)
+    assert.match(source, /enabled:\s*!!picker\.key && \(picker\.pinned \|\| picker\.prefs\.desktopApps\.length<32\)/)
+
+    // Both callers pass every required property and keep the picker visible without extra wrappers.
+    for (const caller of ["SettingsLooks.qml", "LookSettings.qml"]) {
+        const text = read(caller)
+        const at = text.indexOf("DesktopAppPicker {")
+        assert.notEqual(at, -1, `${caller}: missing DesktopAppPicker`)
+        const block = text.slice(at, matchingBrace(text, text.indexOf("{", at)) + 1)
+        for (const property of ["width", "prefs", "ink", "surface", "accent", "accentText"]) {
+            assert.match(block, new RegExp(`\\b${property}:`), `${caller}: missing ${property}`)
+        }
+    }
+})
+
+test("Embedded Dashboard uses its own bounds, center alignment and no popup anchor translation", () => {
+    const dash = read("Dashboard.qml")
+    assert.match(dash, /readonly property real leftPad:\s*embedded \? 0 : prefs\.panelInset\("left"\)\+10/)
+    assert.match(dash, /readonly property real topPad:\s*embedded \? 0 : prefs\.panelInset\("top"\)\+10/)
+    assert.match(dash, /readonly property real availableWidth:\s*Math\.max\(1,embedded \? width : width-leftPad-prefs\.panelInset\("right"\)-10\)/)
+    assert.match(dash, /readonly property real availableHeight:\s*Math\.max\(1,embedded \? height : height-topPad-prefs\.panelInset\("bottom"\)-10\)/)
+    assert.match(dash, /readonly property bool anchored:\s*!dash\.embedded && dash\.tools\.pointerOpen && dash\.tools\.triggerAnchor\.valid/)
+    assert.match(dash, /readonly property var triggerShift:\s*anchored \? dash\.tools\.triggerOffsetFor\(x, y, width \* scale, height \* scale, 14\) : null/)
+    assert.match(dash, /y:\s*dash\.topPad \+ Math\.max\(0,dash\.availableHeight-height\*scale\) \*\s*\n\s*\(dash\.embedded \? \.5 : /)
+    assert.match(dash, /y:\s*dash\.embedded \? 0 : board\.anchored \? board\.triggerShift\.y \* dash\.tools\.retreat :/)
+    assert.match(read("MetroStart.qml"), /Dashboard \{\s*\n\s*tools:start\.tools; embedded:true/)
+})
+
+test("cancelled widget drags restore the exact draft and history from pointer-down", () => {
+    const source = read("WidgetFrame.qml")
+    const frame = {
+        mouse: {
+            fromDraft: {clock: {x: 0.1, y: 0.2, zoom: 1}},
+            fromHistory: {current: {clock: {x: 0.1, y: 0.2, zoom: 1}}, past: [], future: []}
+        },
+        canvas: {
+            draft: {clock: {x: 0.7, y: 0.8, zoom: 1.2}},
+            history: {current: {clock: {x: 0.7, y: 0.8, zoom: 1.2}}, past: [{}], future: []},
+            finished: 0,
+            placementFinished() { this.finished++ }
+        }
+    }
+    const beforeDraft = frame.mouse.fromDraft
+    const beforeHistory = frame.mouse.fromHistory
+    const scope = {tile: frame, mouse: frame.mouse}
+    runInNewContext(qmlFunction(source, "cancelPlacement"), scope)
+    scope.cancelPlacement()
+
+    assert.equal(frame.canvas.draft, beforeDraft)
+    assert.equal(frame.canvas.history, beforeHistory)
+    assert.equal(frame.canvas.finished, 1)
+    assert.match(source, /fromDraft\s*=\s*tile\.canvas\.draft/)
+    assert.match(source, /fromHistory\s*=\s*tile\.canvas\.history/)
+    assert.match(source, /onCanceled:\s*tile\.cancelPlacement\(\)/)
 })

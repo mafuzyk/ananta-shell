@@ -160,6 +160,7 @@ Item {
         zone = 1
         wheelAccum = 0
         if (resultsGrid) resultsGrid.resetScroll()
+        if (metroPane.item) metroPane.item.resetScroll()
     }
     function openApps(): void {
         reset()
@@ -1230,7 +1231,7 @@ Item {
             }
             const px = event.pixelDelta.y !== 0 ? -event.pixelDelta.y
                 : (-event.angleDelta.y / 120) * Math.max(48, browser.gridMode ? browser.cellH * 0.75 : browser.rowH * 2)
-            if (px && resultsGrid) resultsGrid.scrollBy(px)
+            if (px && resultsGrid) resultsGrid.scrollBy(px, !!event.pixelDelta.y)
             event.accepted = true
         }
     }

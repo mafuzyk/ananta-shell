@@ -4,6 +4,7 @@ import QtQuick.Controls as Controls
 // One-column lists and multi-column launchers share the same selection.
 // The grid scrolls natively while the enclosing launcher handles keys and outside wheel input.
 GridView {
+    id: launcher
     objectName: "launcher-results"
     required property var prefs
     required property int columns
@@ -25,21 +26,30 @@ GridView {
         policy: Controls.ScrollBar.AsNeeded
     }
 
-    function scrollBy(deltaPx: real): bool {
+    function scrollBy(deltaPx: real, pixels: bool): bool {
         const maxY = Math.max(0, contentHeight - height)
         if (maxY <= 0 || !deltaPx) return false
-        const nextY = Math.max(0, Math.min(maxY, contentY + deltaPx))
-        if (nextY === contentY) return false
-        contentY = nextY
-        return true
+        return wheelScroll.move(deltaPx,maxY,pixels)
     }
     function resetScroll(): void {
+        wheelScroll.stop()
+        cancelFlick()
         contentY = 0
     }
     function settle(): void {
+        wheelScroll.stop()
         if (currentIndex >= 0)
             positionViewAtIndex(currentIndex, GridView.Contain)
     }
+    WheelScroll {
+        id: wheelScroll
+        target: launcher
+        property: "contentY"
+        prefs: launcher.prefs
+    }
+    onMovementStarted: wheelScroll.stop()
+    onContentHeightChanged: wheelScroll.stop()
+    onHeightChanged: wheelScroll.stop()
     onCurrentIndexChanged: settle()
     onHighlightMoveDurationChanged: settle()
 }

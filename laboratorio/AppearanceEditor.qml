@@ -3,13 +3,16 @@ import QtQuick
 import QtQuick.Controls.Basic as Controls
 import "EditorHistory.js" as History
 
-Controls.Popup {
+import "SettingsCatalog.js" as Catalog
+
+FocusScope {
     id: editor
     required property var view
     readonly property var prefs: view.prefs
     readonly property var skin: view.skin
     readonly property var choices: [
         ({key:"barTheme",label:I18n.t("Estilo da barra"),values:["material","apple","fluent","breeze","yaru"]}),
+        ({key:"barEdge",label:I18n.t("Posição da barra"),values:["top","bottom","left","right"]}),
         ({key:"barStyle",label:I18n.t("Formato da barra"),values:["islands","floating","flush","clear","inset","concave"]}),
         ({key:"controlsTheme",label:I18n.t("Estilo dos controles"),values:["material","apple","fluent","breeze","yaru"]}),
         ({key:"launcherMode",label:I18n.t("Lançador"),values:["radial","list","grid","kickoff","start","launchpad","overview","spaces"]}),
@@ -35,19 +38,8 @@ Controls.Popup {
     })
     property var base: ({})
     property var history: History.create({})
-    modal:true;focus:true;closePolicy:Controls.Popup.NoAutoClose
-    padding:0
-    parent:editor.view?.Controls.Overlay.overlay || null
-    width:Math.min(parent ? parent.width-32 : 720,720);height:Math.min(parent ? parent.height-32 : 620,620)
-    anchors.centerIn:parent
-    background:Rectangle {
-        radius:editor.skin.radius
-        color:editor.skin.bg
-        border.width:1
-        border.color:editor.skin.border
-    }
     function snapshot():var {
-        const result={barScreenGap:prefs.barScreenGap,barGapBeforeConcave:prefs.barGapBeforeConcave}
+        const result={positions:prefs.positions,widgetsVisible:prefs.widgetsVisible,barScreenGap:prefs.barScreenGap,barGapBeforeConcave:prefs.barGapBeforeConcave}
         for (const field of choices) result[field.key]=prefs[field.key]
         for (const name of Object.keys(presetValues))
             for (const key of Object.keys(presetValues[name])) result[key]=prefs[key]
@@ -66,6 +58,7 @@ Controls.Popup {
         return next
     }
     function applyDraft(values:var):void {
+        layout.draft=values.positions
         for (const key of Object.keys(values)) { const value=values[key]; prefs[key] = value }
     }
     function preview(key:string,value:var):void {
@@ -79,74 +72,157 @@ Controls.Popup {
     }
     function undo():void { history=History.undo(history);applyDraft(history.current) }
     function redo():void { history=History.redo(history);applyDraft(history.current) }
-    function cancel():void { applyDraft(base);close();view.dialog="" }
-    function accept():void { prefs.save();close();view.dialog="" }
-    onOpened: { base=snapshot();history=History.create(base) }
-    onClosed: if (view.dialog==="visual") view.dialog=""
-    contentItem: Item {
-        Column {
-            anchors.fill:parent
-            anchors.margins:20
-            spacing:12
-            Text { text:I18n.t("Editor visual");color:editor.skin.ink;font.pixelSize:24;font.bold:true }
-            Text { text:I18n.t("As mudanças aparecem imediatamente e só são gravadas ao aplicar.");color:editor.skin.muted;wrapMode:Text.Wrap;width:parent.width }
-            Flickable {
-                id:fieldScroll
-                width:parent.width
-                height:Math.max(120,editor.height-184)
-                clip:true
-                boundsBehavior:Flickable.StopAtBounds
-                contentWidth:width
-                contentHeight:fieldsCol.implicitHeight
-                Controls.ScrollBar.vertical: Controls.ScrollBar { width:6 }
-                Column {
-                    id:fieldsCol
-                    width:fieldScroll.width-14
-                    spacing:12
-                    Flow {
-                        width:parent.width;spacing:6
-                        Repeater {
-                            model:editor.presetNames
-                            delegate:Controls.Button {
-                                required property string modelData
-                                text:modelData==="windows81"?"Windows 8.1":modelData==="ananta"?"Ananta":modelData
-                                onClicked:editor.applyPreset(modelData)
-                            }
-                        }
-                    }
-                    Repeater {
-                        model:editor.choices
-                        delegate:Row {
-                            required property var modelData
-                            width:parent.width;spacing:10
-                            Text { width:parent.width-210;text:I18n.t(modelData.label);color:editor.skin.ink;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight }
-                            Controls.ComboBox {
-                                width:200;model:modelData.values
-                                currentIndex:modelData.values.indexOf(editor.history.current[modelData.key])
-                                onActivated:index=>editor.preview(modelData.key,modelData.values[index])
-                            }
-                        }
-                    }
+    readonly property var host:view.host
+    readonly property bool dirty:JSON.stringify(history.current)!==JSON.stringify(base)
+    property int section:0
+    property bool inspector:true
+    property bool onRight:false
+    readonly property var groups:[
+        ["palette",I18n.t("Temas"),[]],
+        ["dock_to_bottom",I18n.t("Barra e dock"),["barTheme","barEdge","barStyle","dockStyle","dockMode"]],
+        ["apps",I18n.t("Lançador"),["launcherMode","controlsTheme","calendarTheme"]],
+        ["widgets",I18n.t("Widgets"),["widgetTone","widgetLayout"]],
+        ["tune",I18n.t("Interface"),["panelCurve","panelTone","settingsTheme","animationSpeed"]]
+    ]
+    function label(value:var):string {
+        if (typeof value==="number") return value+"%"
+        const known=Catalog.linked.concat(Catalog.faces,Catalog.edges).find(pair=>pair[0]===value)
+        if (known) return I18n.t(known[1])
+        const names={ananta:"Ananta",windows81:"Windows 8.1",islands:"Ilhas",floating:"Flutuante",flush:"Inteira",clear:"Transparente",inset:"Recuada",concave:"Côncava",soft:"Suaves",round:"Redondos",square:"Retos",dark:"Escura",tinted:"Tonal",glass:"Vidro",tonal:"Tonal",subtle:"Sutil",varied:"Variado",sides:"Laterais",center:"Centro",column:"Coluna",canvas:"Livre",cards:"Cartões",rail:"Trilho",off:"Desativado",fixed:"Fixo",hover:"Ao passar o mouse"}
+        return I18n.t(names[value] || value)
+    }
+    function cancel():void {
+        applyDraft(base)
+        prefs.visualBase=null
+        view.dialog=""
+    }
+    function accept():void {
+        prefs.visualBase=null
+        if (dirty) prefs.save()
+        view.dialog=""
+    }
+    Component.onCompleted:{
+        base=snapshot();history=History.create(base);prefs.visualBase=base
+        layout.reset();editor.forceActiveFocus()
+    }
+    Component.onDestruction:{
+        if (prefs?.visualBase) {
+            for (const key of Object.keys(base)) prefs[key]=base[key]
+            prefs.visualBase=null
+        }
+    }
+    Keys.onEscapePressed:cancel()
+    Shortcut { sequence:"Ctrl+Z";onActivated:editor.undo() }
+    Shortcut { sequence:"Ctrl+Shift+Z";onActivated:editor.redo() }
+    Shortcut { sequence:"Ctrl+S";onActivated:editor.accept() }
+    component Action:SettingsButton { skin:editor.skin;height:36 }
+    component Surface:Rectangle { color:editor.skin.bg;radius:editor.skin.radius;border.color:editor.skin.border }
+    Rectangle { anchors.fill:parent;color:editor.skin.bg }
+    Image {
+        anchors.fill:parent;source:editor.host.fileUrl(editor.host.activePath)
+        sourceSize.width:Math.min(3200,editor.width);fillMode:Image.PreserveAspectCrop;asynchronous:true;autoTransform:true
+    }
+    DesktopBar {
+        enabled:false;visible:editor.prefs.barVisible
+        x:editor.prefs.barEdge==="right"?parent.width-width:0
+        y:editor.prefs.barEdge==="bottom"?parent.height-height:0
+        width:editor.prefs.vertical?implicitWidth:parent.width
+        height:editor.prefs.vertical?parent.height:implicitHeight
+        output:editor.host.tools.output || editor.host.output
+        host:editor.host;theme:editor.view.theme
+    }
+    DesktopWidgets {
+        id:layout
+        anchors.fill:parent;host:editor.host;theme:editor.view.theme;editing:true
+        visible:editor.prefs.widgetsVisible
+        onPlacementFinished:{
+            if (JSON.stringify(draft)!==JSON.stringify(editor.history.current.positions))
+                editor.preview("positions",draft)
+        }
+    }
+    Surface {
+        id:toolbar
+        anchors.horizontalCenter:parent.horizontalCenter
+        y:editor.prefs.panelInset("top")+12;width:actions.width+16;height:52
+        Row {
+            id:actions;anchors.centerIn:parent;spacing:6
+            Action { glyph:"tune";text:editor.width>900?I18n.t("Modo de edição"):"";hint:I18n.t("Modo de edição");primary:editor.inspector;onClicked:editor.inspector=!editor.inspector }
+            Action { glyph:"undo";hint:I18n.t("Desfazer");enabled:editor.history.past.length>0;onClicked:editor.undo() }
+            Action { glyph:"redo";hint:I18n.t("Refazer");enabled:editor.history.future.length>0;onClicked:editor.redo() }
+            DeskLabel { theme:editor.skin;visible:editor.width>760;height:36;size:13;color:editor.skin.muted;text:editor.dirty?I18n.t("Alterações pendentes"):I18n.t("Sem alterações") }
+            Action { text:I18n.t("Cancelar");onClicked:editor.cancel() }
+            Action { glyph:"check";text:editor.dirty?I18n.t("Aplicar"):I18n.t("Concluir");primary:true;onClicked:editor.accept() }
+        }
+    }
+    Surface {
+        id:panel
+        visible:editor.inspector
+        width:Math.min(354,editor.width-32);height:Math.min(630,editor.height-y-editor.prefs.panelInset("bottom")-12)
+        x:editor.onRight?editor.width-width-editor.prefs.panelInset("right")-12:editor.prefs.panelInset("left")+12
+        y:toolbar.y+toolbar.height+10
+        Row {
+            x:12;y:12;spacing:4
+            Repeater {
+                model:editor.groups
+                Action {
+                    required property var modelData
+                    required property int index
+                    width:46;glyph:modelData[0];hint:modelData[1];primary:index===editor.section;plain:true
+                    Accessible.selected:primary
+                    onClicked:{editor.section=index;scroll.contentY=0}
                 }
             }
-            Item {
-                width:parent.width
-                height:Math.max(leftActions.implicitHeight,rightActions.implicitHeight)
-                Row {
-                    id:leftActions
-                    anchors.left:parent.left
-                    anchors.verticalCenter:parent.verticalCenter
-                    spacing:8
-                    Controls.Button { text:I18n.t("Desfazer");enabled:editor.history.past.length>0;onClicked:editor.undo() }
-                    Controls.Button { text:I18n.t("Refazer");enabled:editor.history.future.length>0;onClicked:editor.redo() }
+            Action {glyph:"swap_horiz";hint:I18n.t("Trocar lado");plain:true;onClicked:editor.onRight=!editor.onRight}
+            Action {glyph:"close";hint:I18n.t("Ocultar painel");plain:true;onClicked:editor.inspector=false}
+        }
+        DeskLabel {x:16;y:60;theme:editor.skin;size:20;weight:650;text:editor.groups[editor.section][1]}
+        Flickable {
+            id:scroll
+            x:14;y:98;width:parent.width-24;height:parent.height-y-12;clip:true
+            contentWidth:width;contentHeight:fields.implicitHeight;boundsBehavior:Flickable.StopAtBounds
+            Controls.ScrollBar.vertical:Controls.ScrollBar {width:5}
+            Column {
+                id:fields;width:scroll.width-8;spacing:14
+                Grid {
+                    visible:editor.section===0;columns:2;spacing:10
+                    Repeater {
+                        model:editor.section===0?editor.presetNames:[]
+                        SettingsTile {
+                            required property string modelData
+                            width:(fields.width-10)/2;height:108;view:editor.view;path:"";mode:"look"
+                            title:editor.label(modelData);checkmark:true;tone:editor.skin.dark?"dark":"light"
+                            spec:Object.assign({},editor.history.current,editor.presetValues[modelData])
+                            chosen:editor.presetNames.find(n=>Object.keys(editor.presetValues[n]).every(k=>editor.history.current[k]===editor.presetValues[n][k]))===modelData
+                            onClicked:editor.applyPreset(modelData)
+                        }
+                    }
                 }
-                Row {
-                    id:rightActions
-                    anchors.right:parent.right
-                    anchors.verticalCenter:parent.verticalCenter
-                    spacing:8
-                    Controls.Button { text:I18n.t("Cancelar");onClicked:editor.cancel() }
-                    Controls.Button { text:I18n.t("Aplicar");onClicked:editor.accept() }
+                Action {
+                    visible:editor.section===3;width:parent.width;glyph:"widgets"
+                    text:editor.prefs.widgetsVisible?I18n.t("Ocultar widgets"):I18n.t("Mostrar widgets")
+                    onClicked:editor.preview("widgetsVisible",!editor.prefs.widgetsVisible)
+                }
+                Repeater {
+                    model:editor.choices.filter(c=>editor.groups[editor.section][2].includes(c.key))
+                    Column {
+                        id:field
+                        required property var modelData
+                        width:fields.width;spacing:6
+                        DeskLabel {theme:editor.skin;size:14;weight:600;text:field.modelData.label}
+                        Flow {
+                            width:parent.width;spacing:5
+                            Repeater {
+                                model:field.modelData.values
+                                Action {
+                                    required property var modelData
+                                    text:editor.label(modelData);primary:editor.history.current[field.modelData.key]===modelData
+                                    glyph:primary?"check":"";width:Math.max(implicitWidth,(fields.width-5)/2)
+                                    Accessible.selected:primary
+                                    onClicked:editor.preview(field.modelData.key,modelData)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

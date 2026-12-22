@@ -37,9 +37,6 @@ ShellRoot {
     property string selectedScheme: "tonal-spot"
     property bool follow: true
     property string activePath: ""
-    // Shared by every Hyprland shortcut bridge so aliases cannot toggle the
-    // launcher twice during one physical key press.
-    property double launcherShortcutAt: 0
     property string requestedPath: defaultPath
     readonly property int wallpaperWidth: Math.min(3840, Math.max(1280, desktopMode ?
         Math.max(...Quickshell.screens.map(s => s.width)) : window.width))
@@ -187,7 +184,7 @@ ShellRoot {
     readonly property bool settingsBusy: lab.loading || options.saving || !!options.downloading ||
         profileManager.busy || profileManager.writing || profileManager.pendingRefresh ||
         exportService.busy || exportPage.running || shellUpdater.busy || !!lab.nativeEditor?.transactionBusy || lab.portableEditor.busy
-    readonly property bool settingsDraft: !!lab.nativeEditor?.modified || lab.portableEditor.modified || desktop.unsavedNote
+    readonly property bool settingsDraft: !!options.visualBase || !!lab.nativeEditor?.modified || lab.portableEditor.modified || desktop.unsavedNote
     IpcHandler {
         enabled: root.dailyRequested
         target: "handoff"

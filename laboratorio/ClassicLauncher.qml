@@ -1242,7 +1242,7 @@ Item {
             }
             const px = event.pixelDelta.y !== 0 ? -event.pixelDelta.y
                 : (-event.angleDelta.y / 120) * Math.max(48, (launcher.kickoff ? launcher.kickoffCellH : launcher.startCellH) * 0.75)
-            if (px && resultsGrid) resultsGrid.scrollBy(px)
+            if (px && resultsGrid) resultsGrid.scrollBy(px, !!event.pixelDelta.y)
             event.accepted = true
         }
     }

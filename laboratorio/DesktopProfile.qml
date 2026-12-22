@@ -855,6 +855,8 @@ Scope {
                          "barScreenGap":["barMargin","barStyle","barTheme","barEdge"],
                          "barWindowGap":["barMargin","barStyle","barTheme","barEdge"]})
     }
+    // Background saves during a live appearance preview must keep the committed values.
+    property var visualBase: null
     function snapshotLocal(): var {
         return Looks.copy(Object.assign(appearance(),{
             notes, wellnessLog, trailBest, doNotDisturb, deviceOptions, showThumbnails, rememberPreviews, welcomeSeen, language, dynamicColors, lockWeather, lockMedia, worldZones,
@@ -862,7 +864,7 @@ Scope {
             dockPinChanges, slots, dockOrder, desktopApps, reduceMotion, todos, city, forecast, bars, defaultApps,
             folder, recent, lookId, customLooks,
             wallpaper:host.activePath, scheme:host.selectedScheme, follow:host.follow, oled:host.paletteOled, colors:host.palette
-        }))
+        }, visualBase || {}))
     }
     function save(): void { stateWriter.schedule() }
     function load(src: string): void {

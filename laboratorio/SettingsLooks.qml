@@ -58,7 +58,7 @@ Column {
     }
     Shortcut {
         enabled:!!gallery.view.dialog && !gallery.view.host.tools.recording && !gallery.view.overlay
-        sequence:"Esc";onActivated:gallery.view.dialog=""
+        sequence:"Esc";onActivated:gallery.view.finishOverlay()
     }
     Row {
         width:parent.width;spacing:6
@@ -73,10 +73,6 @@ Column {
             }
         }
     Button {width:38;glyph:"refresh";hint:I18n.t("Atualizar temas");onClicked:gallery.prefs.refreshLooks()}
-    }
-    AppearanceEditor {
-        view:gallery.view
-        visible: gallery.view.dialog === "visual"
     }
     Row {
         visible:gallery.section===2
@@ -128,7 +124,7 @@ Column {
         spacing:6
         Button {text:I18n.t("Salvar como novo");onClicked:gallery.edit("new")}
         Button {visible:gallery.custom;text:I18n.t("Atualizar");onClicked:gallery.edit("replace")}
-        Button {text:I18n.t("Editar visualmente");onClicked:gallery.view.dialog="visual"}
+        Button {glyph:"edit";text:I18n.t("Editar visualmente");enabled:gallery.prefs.ready && !gallery.prefs.preparing && !gallery.prefs.conflicted;onClicked:gallery.view.dialog="visual"}
         Button {visible:gallery.custom;hint:I18n.t("Excluir tema");glyph:"delete";onClicked:gallery.edit("remove")}
         Button {
             glyph:"undo";hint:I18n.t("Desfazer troca de tema");enabled:!!gallery.prefs.previousLook || gallery.prefs.preparing

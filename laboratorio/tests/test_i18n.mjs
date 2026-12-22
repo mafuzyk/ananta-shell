@@ -165,6 +165,28 @@ test("QML literal coverage and no raw Portuguese captions",()=>{
     }
 })
 
+test("Appearance editor dynamic labels have English translations",()=>{
+    const source=read("AppearanceEditor.qml")
+    const method=source.match(/function label\(value:var\):string \{[\s\S]*?\n    \}/)?.[0]
+    assert.ok(method,"missing AppearanceEditor.label")
+    const labelSource=method.replace(/^function label\(value:var\):string/,"function label(value)")
+    const catalog=runInNewContext("({linked,faces,edges})",settings)
+    const label=runInNewContext("("+labelSource+")",{
+        Catalog:catalog,
+        I18n:{t:value=>lang.translate("en",value)}
+    })
+    const expected=[
+        ["ananta","Ananta"],["windows81","Windows 8.1"],["islands","Islands"],
+        ["floating","Floating"],["flush","Full width"],["clear","Transparent"],
+        ["inset","Inset"],["concave","Concave"],["soft","Soft"],["round","Round"],
+        ["square","Square"],["dark","Dark"],["tinted","Tonal"],["glass","Glass"],
+        ["tonal","Tonal"],["subtle","Subtle"],["varied","Varied"],["sides","Sides"],
+        ["center","Center"],["column","Column"],["canvas","Free"],["cards","Cards"],
+        ["rail","Rail"],["off","Disabled"],["fixed","Fixed"],["hover","On hover"]
+    ]
+    assert.deepEqual(expected.map(([value])=>[value,label(value)]),expected)
+})
+
 test("only the attached Wayland compositor appears in all themed sidebars", () => {
     const names = {niri:"Niri", mangowc:"MangoWC", labwc:"labwc"}
     for (const skin of ["apple","breeze","fluent","yaru"]) {

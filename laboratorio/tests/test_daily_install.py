@@ -317,7 +317,8 @@ class StandaloneTargetsTests(unittest.TestCase):
         self.assertIn(b"systemctl --user daemon-reload && systemctl --user start ananta-hyprland.service",modified)
         self.assertIn(b"bind = SUPER, V, global, quickshell:overviewClipboardToggle",modified)
         self.assertIn(b"bindr = SUPER, Super_L, global, quickshell:launcherToggle",modified)
-        self.assertEqual(modified.count(b", global, quickshell:"),19)
+        self.assertIn(b"bindr = SUPER, Super_R, global, quickshell:launcherToggle",modified)
+        self.assertEqual(modified.count(b", global, quickshell:"),20)
         self.assertEqual(conf.stat().st_mode&0o777,0o640)
 
         # Direct exec-once mode without systemd and without keybinds.
@@ -422,14 +423,15 @@ class StandaloneTargetsTests(unittest.TestCase):
         self.assertNotIn(b"quickshell:lock",modified)
         self.assertIn(b"quickshell:settingsToggle",modified)
         self.assertIn(b"bindr = SUPER, Super_L, global, quickshell:launcherToggle",modified)
-        self.assertEqual(modified.count(b", global, quickshell:"),16)
+        self.assertIn(b"bindr = SUPER, Super_R, global, quickshell:launcherToggle",modified)
+        self.assertEqual(modified.count(b", global, quickshell:"),17)
 
         # Re-enabling preserves the no-trailing-newline restoration.
         target.enable(self.source,self.version,keybinds=True,use_systemd=True)
         self.assertTrue(target.disable())
         self.assertEqual(conf.read_bytes(),original)
 
-    def test_hyprland_conf_skips_launcher_when_super_l_is_already_bound(self):
+    def test_hyprland_conf_skips_bound_launcher_alias_and_binds_free_one(self):
         conf=self.root/".config/hypr/hyprland.conf"
         conf.parent.mkdir(parents=True,mode=0o700)
         target=deploy.hyprland_conf_target(self.env)
@@ -443,8 +445,13 @@ class StandaloneTargetsTests(unittest.TestCase):
                 target.enable(self.source,self.version,keybinds=True,use_systemd=True)
                 modified=conf.read_bytes()
                 block=modified[slice(*deploy.locate_hyprland_block(modified))]
-                self.assertNotIn(b"quickshell:launcherToggle",block)
-                self.assertEqual(block.count(b", global, quickshell:"),18)
+                self.assertNotIn(
+                    b"bindr = SUPER, Super_L, global, quickshell:launcherToggle", block
+                )
+                self.assertIn(
+                    b"bindr = SUPER, Super_R, global, quickshell:launcherToggle", block
+                )
+                self.assertEqual(block.count(b", global, quickshell:"),19)
                 self.assertTrue(target.disable())
                 self.assertEqual(conf.read_bytes(),original)
 
@@ -566,7 +573,7 @@ class StandaloneTargetsTests(unittest.TestCase):
         self.assertIn("__ananta_keybinds_v1 = __ananta_keybinds_v1 or {}",text)
         self.assertIn(
             '__ananta_bind("shell_launcher", "Super_L", '
-            'hl.dsp.global("ananta:shell_launcher"))',
+            'hl.dsp.global("ananta:shell_launcher_tap"), { release = true })',
             text,
         )
         for name,chord in (
@@ -594,6 +601,84 @@ class StandaloneTargetsTests(unittest.TestCase):
             "lock","overlayToggle"
         ):
             self.assertIn(f'hl.dsp.global("quickshell:{name}")',text)
+        # Both physical Super keys share the shell_launcher handle and
+        # description, and only the free alias is emitted beside a personal bind.
+        expected = {
+            key: f'__ananta_bind("shell_launcher", "{key}", '
+                 'hl.dsp.global("ananta:shell_launcher_tap"), { release = true })'
+            for key in ("Super_L", "Super_R")
+        }
+        for key, line in expected.items():
+            self.assertEqual(text.count(line), 1, key)
+            self.assertEqual(text.count(f'"{key}"'), 1, key)
+        self.assertNotIn('hl.dsp.global("ananta:shell_launcher")', text)
+        self.assertEqual(text.count('description = "Ananta · "'), 1)
+        target.enable(self.source, self.version)
+        self.assertEqual(lua.read_text(encoding="utf-8").count(expected["Super_L"]), 1)
+        self.assertEqual(lua.read_text(encoding="utf-8").count(expected["Super_R"]), 1)
+        for personal_key, blocked, free in (
+            ("Super_L", "Super_L", "Super_R"), ("Super_R", "Super_R", "Super_L")
+        ):
+            with self.subTest(personal_key=personal_key):
+                personal = (
+                    f'hl.bind("{personal_key}", hl.dsp.exec_cmd("personal-{personal_key}"), '
+                    "{ release = true })\n"
+                ).encode()
+                lua.write_bytes(b"-- personal\n" + personal)
+                target.enable(self.source, self.version)
+                modified = lua.read_bytes()
+                self.assertEqual(modified.count(personal), 1)
+                current = modified.decode()
+                self.assertNotIn(expected[blocked], current)
+                self.assertEqual(current.count(expected[free]), 1)
+        both = (
+            b'hl.bind("Super_L", hl.dsp.exec_cmd("personal-left"))\n'
+            b'hl.bind("Super_R", hl.dsp.exec_cmd("personal-right"))\n'
+        )
+        lua.write_bytes(both)
+        target.enable(self.source, self.version)
+        modified = lua.read_bytes()
+        self.assertEqual(modified.count(both), 1)
+        current = modified.decode()
+        self.assertNotIn(expected["Super_L"], current)
+        self.assertNotIn(expected["Super_R"], current)
+
+    def test_hyprland_conf_launcher_aliases_preserve_personal_super_binds(self):
+        conf = self.root / ".config/hypr/hyprland.conf"
+        conf.parent.mkdir(parents=True, mode=0o700)
+        target = deploy.hyprland_conf_target(self.env)
+        expected = {
+            key: f"bindr = SUPER, {key}, global, quickshell:launcherToggle".encode()
+            for key in ("Super_L", "Super_R")
+        }
+        conf.write_bytes(b"# personal\n")
+        target.enable(self.source, self.version)
+        block = conf.read_bytes()[slice(*deploy.locate_hyprland_block(conf.read_bytes()))]
+        for key, line in expected.items():
+            self.assertEqual(block.count(line), 1, key)
+        for personal_key, blocked, free in (
+            ("Super_L", "Super_L", "Super_R"), ("Super_R", "Super_R", "Super_L")
+        ):
+            with self.subTest(personal_key=personal_key):
+                personal = f"bindr = SUPER, {personal_key}, global, quickshell:personal\n".encode()
+                conf.write_bytes(b"# personal\n" + personal)
+                target.enable(self.source, self.version)
+                modified = conf.read_bytes()
+                self.assertEqual(modified.count(personal), 1)
+                block = modified[slice(*deploy.locate_hyprland_block(modified))]
+                self.assertNotIn(expected[blocked], block)
+                self.assertEqual(block.count(expected[free]), 1)
+        both = (
+            b"bindr = SUPER, Super_L, global, quickshell:left\n"
+            b"bindr = SUPER, Super_R, global, quickshell:right\n"
+        )
+        conf.write_bytes(both)
+        target.enable(self.source, self.version)
+        modified = conf.read_bytes()
+        self.assertEqual(modified.count(both), 1)
+        block = modified[slice(*deploy.locate_hyprland_block(modified))]
+        self.assertNotIn(expected["Super_L"], block)
+        self.assertNotIn(expected["Super_R"], block)
 
     def test_repair_keeps_legacy_workspace_keys_and_respects_user_binds(self):
         lua=self.root/'.config/hypr/hyprland.lua'
@@ -638,7 +723,8 @@ class StandaloneTargetsTests(unittest.TestCase):
         )
         block=deploy.hyprland_lua_target(self.env).render_block(existing_binds=binds)
         text=block.decode("utf-8")
-        self.assertNotIn('"shell_launcher"',text)
+        self.assertNotIn('__ananta_bind("shell_launcher", "Super_L"',text)
+        self.assertIn('__ananta_bind("shell_launcher", "Super_R"',text)
         for name in ("overviewClipboardToggle","regionScreenshot","lock"):
             self.assertNotIn(f"quickshell:{name}",text)
         self.assertIn("quickshell:mediaControlsToggle",text)
@@ -937,7 +1023,7 @@ class StandaloneTargetsTests(unittest.TestCase):
                 "has_block": False,
                 "backup_supported": False,
                 "preserved_shortcuts": 0,
-                "managed_shortcuts": 19,
+                "managed_shortcuts": 20,
             },
         )
         self.assertFalse((fresh / ".config").exists())
@@ -968,12 +1054,12 @@ class StandaloneTargetsTests(unittest.TestCase):
         self.assertFalse(result["has_block"])
         self.assertTrue(result["backup_supported"])
         self.assertEqual(result["preserved_shortcuts"], 2)
-        self.assertEqual(result["managed_shortcuts"], 17)
+        self.assertEqual(result["managed_shortcuts"], 18)
         deploy.hyprland_lua_target(lua_env).enable(self.source, self.version)
         result = deploy.inspect_compositor_target(lua_env, template_dirs=())
         self.assertTrue(result["has_block"])
         self.assertEqual(result["preserved_shortcuts"], 2)
-        self.assertEqual(result["managed_shortcuts"], 17)
+        self.assertEqual(result["managed_shortcuts"], 18)
 
         conf_home = self.root / "conf-inspect"
         conf_home.mkdir(mode=0o700)
@@ -991,12 +1077,12 @@ class StandaloneTargetsTests(unittest.TestCase):
         self.assertFalse(result["has_block"])
         self.assertTrue(result["backup_supported"])
         self.assertEqual(result["preserved_shortcuts"], 2)
-        self.assertEqual(result["managed_shortcuts"], 17)
+        self.assertEqual(result["managed_shortcuts"], 18)
         deploy.hyprland_conf_target(conf_env).enable(self.source, self.version)
         result = deploy.inspect_compositor_target(conf_env, template_dirs=())
         self.assertTrue(result["has_block"])
         self.assertEqual(result["preserved_shortcuts"], 2)
-        self.assertEqual(result["managed_shortcuts"], 17)
+        self.assertEqual(result["managed_shortcuts"], 18)
 
         seed_lua_home = self.root / "seed-lua-home"
         seed_lua_home.mkdir(mode=0o700)
@@ -1010,7 +1096,7 @@ class StandaloneTargetsTests(unittest.TestCase):
         self.assertEqual(result["path"], str(seed_lua_home / ".config/hypr/hyprland.lua"))
         self.assertFalse(result["has_block"])
         self.assertEqual(result["preserved_shortcuts"], 0)
-        self.assertEqual(result["managed_shortcuts"], 19)
+        self.assertEqual(result["managed_shortcuts"], 20)
         self.assertFalse((seed_lua_home / ".config").exists())
 
         seed_conf_home = self.root / "seed-conf-home"
@@ -1027,8 +1113,14 @@ class StandaloneTargetsTests(unittest.TestCase):
         self.assertEqual(result["mode"], "seed:hyprland.conf")
         self.assertEqual(result["path"], str(seed_conf_home / ".config/hypr/hyprland.conf"))
         self.assertEqual(result["preserved_shortcuts"], 1)
-        self.assertEqual(result["managed_shortcuts"], 18)
+        self.assertEqual(result["managed_shortcuts"], 19)
         self.assertFalse((seed_conf_home / ".config").exists())
+
+    def test_shortcut_counts_track_super_aliases_individually(self):
+        conf = b"bindr = , Super_R, global, quickshell:personal\n"
+        lua = b'hl.bind("Super_R", hl.dsp.global("personal"), { release = true })\n'
+        self.assertEqual(deploy._conf_shortcut_counts(conf), (1, 19))
+        self.assertEqual(deploy._lua_shortcut_counts(lua), (1, 19))
 
     def test_inspect_compositor_target_falls_back_on_unsafe_or_malformed(self):
         bad_home = self.root / "bad-inspect"
@@ -1043,7 +1135,7 @@ class StandaloneTargetsTests(unittest.TestCase):
         self.assertFalse(result["has_block"])
         self.assertFalse(result["backup_supported"])
         self.assertEqual(result["preserved_shortcuts"], 0)
-        self.assertEqual(result["managed_shortcuts"], 19)
+        self.assertEqual(result["managed_shortcuts"], 20)
         self.assertEqual(lua.read_bytes(), malformed)
         self.assertEqual(
             deploy.inspect_compositor_target({}, template_dirs=())["mode"], "systemd"
@@ -1251,7 +1343,7 @@ class StandaloneTargetsTests(unittest.TestCase):
         self._write_unit("b" * 64, hardware=True)
         self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "pin")
 
-    def test_standalone_status_reports_old_18_bind_conf_and_skips_user_super_l(self):
+    def test_standalone_status_rechecks_each_free_super_alias(self):
         conf = self.root / ".config/hypr/hyprland.conf"
         conf.parent.mkdir(parents=True, mode=0o700)
         self._write_unit(self.version, hardware=True)
@@ -1259,7 +1351,19 @@ class StandaloneTargetsTests(unittest.TestCase):
         conf.write_bytes(b"# personal\n" + old_block)
         self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "conf")
 
+        one_alias_block = b"".join(
+            line for line in deploy.hyprland_conf_target(self.env).render_block().splitlines(keepends=True)
+            if b"bindr = SUPER, Super_R, global, quickshell:launcherToggle" not in line
+        )
+        conf.write_bytes(b"# personal\n" + one_alias_block)
+        self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "conf")
+
         conf.write_bytes(b"# personal\nbindr = , Super_L, global, quickshell:mine\n" + old_block)
+        self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "conf")
+        conf.write_bytes(
+            b"# personal\nbindr = , Super_L, global, quickshell:mine\n"
+            b"bindr = , Super_R, global, quickshell:mine\n" + old_block
+        )
         self.assertEqual(deploy.standalone_autostart_status(self.env, self.version), "")
 
     def test_standalone_status_is_empty_in_legacy_execs_mode(self):
@@ -1304,7 +1408,8 @@ class StandaloneTargetsTests(unittest.TestCase):
         modified = conf.read_bytes()
         self.assertTrue(modified.startswith(b"# personal\n"))
         self.assertIn(b"bindr = SUPER, Super_L, global, quickshell:launcherToggle\n", modified)
-        self.assertEqual(modified.count(b", global, quickshell:"), 19)
+        self.assertIn(b"bindr = SUPER, Super_R, global, quickshell:launcherToggle\n", modified)
+        self.assertEqual(modified.count(b", global, quickshell:"), 20)
         unit_text = deploy.systemd_unit_target(self.env).path.read_text(encoding="utf-8")
         self.assertIn(f"/releases/{self.version}/ananta-hyprland\" _session --brilho\n", unit_text)
         self.assertNotIn(old_pin, unit_text)

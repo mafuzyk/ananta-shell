@@ -27,11 +27,6 @@ Item {
         searchHandler.enabled && brightnessHandler.enabled
 
     function trigger(name: string): void {
-        const now = Date.now()
-        if (name === "launcherToggle" && root.tools?.host) {
-            if (now - root.tools.host.launcherShortcutAt < 800) return
-            root.tools.host.launcherShortcutAt = now
-        }
         const result = Routes.trigger(root.tools, name)
         if (result && result.ok && result.defer === "emoji")
             Qt.callLater(function() { root.armEmoji(0) })
@@ -51,14 +46,14 @@ Item {
             appid: "quickshell"
             name: modelData.name
             description: modelData.label
-            onPressed: root.trigger(modelData.name)
+            onPressed: if (modelData.name !== "launcherToggle") root.trigger(modelData.name)
+            onReleased: if (modelData.name === "launcherToggle") root.trigger(modelData.name)
         }
     }
 
-    // Hyprland Lua uses the stable `ananta:<managed-name>` namespace for the
-    // repaired Super_L and personal application bindings. Keep the legacy
-    // quickshell shortcuts above for existing installations and accept both
-    // names without asking Hyprland to reload user keybinds.
+    // Hyprland cancels the release bind on chords. A release-only global
+    // delivers onReleased, not onPressed (caelestia-dots/shell#1736).
+    GlobalShortcut { appid: "ananta"; name: "shell_launcher_tap"; onReleased: root.trigger("launcherToggle") }
     GlobalShortcut { appid: "ananta"; name: "shell_launcher"; onPressed: root.trigger("launcherToggle") }
     GlobalShortcut { appid: "ananta"; name: "shell_settings"; onPressed: root.trigger("settingsToggle") }
     GlobalShortcut { appid: "ananta"; name: "shell_wallpaper"; onPressed: root.trigger("wallpaperSelectorToggle") }

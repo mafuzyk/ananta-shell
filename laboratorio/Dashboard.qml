@@ -63,10 +63,11 @@ Item {
     readonly property bool side: attached && prefs.vertical
     readonly property bool columnMode: side && tab==="home"
     readonly property bool bottomEdge: prefs.panelPlace==="bottom" || (attached && prefs.barEdge==="bottom")
-    readonly property real leftPad: prefs.panelInset("left")+10
-    readonly property real topPad: prefs.panelInset("top")+10
-    readonly property real availableWidth: Math.max(1,width-leftPad-prefs.panelInset("right")-10)
-    readonly property real availableHeight: Math.max(1,height-topPad-prefs.panelInset("bottom")-10)
+    // Metro already reserves its own header and margins.
+    readonly property real leftPad: embedded ? 0 : prefs.panelInset("left")+10
+    readonly property real topPad: embedded ? 0 : prefs.panelInset("top")+10
+    readonly property real availableWidth: Math.max(1,embedded ? width : width-leftPad-prefs.panelInset("right")-10)
+    readonly property real availableHeight: Math.max(1,embedded ? height : height-topPad-prefs.panelInset("bottom")-10)
     readonly property bool compact: !columnMode && (availableWidth<1030 || availableHeight<normalHeight*.78)
     readonly property bool rail: win && availableWidth>=1170 && !columnMode
     readonly property bool bottomNav: ubuntu && !columnMode
@@ -475,9 +476,9 @@ Item {
         x:dash.leftPad + Math.max(0,dash.availableWidth-width*scale) *
             (dash.side ? (dash.prefs.barEdge==="left" ? 0 : 1) : .5)
         y:dash.topPad + Math.max(0,dash.availableHeight-height*scale) *
-            (dash.embedded ? .35 : dash.columnMode ? 0 : dash.side || dash.prefs.panelPlace==="center" ? .5 : dash.bottomEdge ? 1 : 0)
-        readonly property bool anchored: dash.tools.pointerOpen && dash.tools.triggerAnchor.valid
-        readonly property var triggerShift: dash.tools.triggerOffsetFor(x, y, width * scale, height * scale, 14)
+            (dash.embedded ? .5 : dash.columnMode ? 0 : dash.side || dash.prefs.panelPlace==="center" ? .5 : dash.bottomEdge ? 1 : 0)
+        readonly property bool anchored: !dash.embedded && dash.tools.pointerOpen && dash.tools.triggerAnchor.valid
+        readonly property var triggerShift: anchored ? dash.tools.triggerOffsetFor(x, y, width * scale, height * scale, 14) : null
         transformOrigin: board.anchored ? dash.tools.originFor(x, y, width * scale, height * scale, Item.TopLeft) : Item.TopLeft
         scale:dash.factor
         color:dash.embedded?"transparent":dash.boardFill
@@ -490,7 +491,7 @@ Item {
         transform: Translate {
             x: board.anchored ? board.triggerShift.x * dash.tools.retreat :
                 dash.side ? (dash.prefs.barEdge==="left"?-28:28)*dash.tools.retreat : 0
-            y: board.anchored ? board.triggerShift.y * dash.tools.retreat :
+            y: dash.embedded ? 0 : board.anchored ? board.triggerShift.y * dash.tools.retreat :
                 dash.side ? 0 : (dash.bottomEdge || dash.prefs.panelPlace==="center"?26:-26)*dash.tools.retreat
         }
         MouseArea { anchors.fill:parent; onClicked:dash.tools.focusOverlay() }

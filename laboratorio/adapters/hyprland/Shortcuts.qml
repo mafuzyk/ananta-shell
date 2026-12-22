@@ -11,7 +11,7 @@ Item {
     required property var tools
     visible:false
     function trigger(field:var):void {
-        if (!editor?.backendAvailable || tools.recording) return
+        if (!field || !editor?.backendAvailable || tools.recording) return
         if (field.kind==="app") {
             tools.action("app:"+field.target,false)
             return
@@ -42,7 +42,17 @@ Item {
         } else tools.action(command,false)
     }
     Instantiator {
-        model:(bridge.editor?.fields.filter(f=>f.command && bridge.editor.original[f.id]) || []).concat(
+        model:bridge.tools.host.hyprlandDaily ? [] : ["shell_launcher_tap"]
+        delegate:GlobalShortcut {
+            required property var modelData
+            appid:"ananta"
+            name:modelData
+            onReleased:bridge.trigger(bridge.editor?.fields.find(f=>f.id==="shell_launcher"))
+        }
+    }
+    Instantiator {
+        model:(bridge.editor?.fields.filter(f=>f.command && bridge.editor.original[f.id] &&
+            !(bridge.tools.host.hyprlandDaily && ["shell_launcher","shell_settings","shell_wallpaper","shell_bar","shell_keys"].includes(f.id))) || []).concat(
             (bridge.editor?.originalCustomShortcuts || []).filter(c=>c.key && (c.kind==="app" || c.kind==="action"))
         )
         delegate:GlobalShortcut {

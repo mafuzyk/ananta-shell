@@ -105,7 +105,9 @@ test("appearance editor previews changes and restores the base on cancel", () =>
     assert.match(editor, /function redo\(/)
     assert.match(editor, /function cancel\(/)
     assert.match(editor, /prefs\[key\] = value/)
-    assert.match(looks, /dialog === "visual"/)
+    assert.match(source("SettingsWindow.qml"), /dialog === "visual"/)
+    assert.match(editor, /DesktopWidgets\s*\{/)
+    assert.doesNotMatch(editor, /Controls\.(Popup|ComboBox)/)
     assert.match(editor, /presetNames\s*:\s*\[[^\]]*"ananta"[^\]]*"windows81"[^\]]*"material"[^\]]*"apple"[^\]]*"fluent"[^\]]*"breeze"[^\]]*"yaru"/)
     assert.match(editor, /function applyPreset\(/)
     assert.match(editor, /"barStyle"/)
@@ -118,6 +120,45 @@ test("appearance editor previews changes and restores the base on cancel", () =>
     assert.match(editor, /function withBarTransition\(/)
     assert.match(editor, /function preview\([\s\S]*?withBarTransition\(history\.current/)
     assert.match(editor, /function applyPreset\([\s\S]*?withBarTransition\(history\.current/)
+})
+
+test("appearance editor keeps Material mounted, isolates snapshotLocal and guards widget positions", () => {
+    const editor = source("AppearanceEditor.qml")
+    const profile = source("DesktopProfile.qml")
+    const lab = source("ThemeLab.qml")
+    const win = source("SettingsWindow.qml")
+    const widgets = source("DesktopWidgets.qml")
+    const shell = source("shell.qml")
+    const looks = source("SettingsLooks.qml")
+
+    // Material preset must not unmount the editor during live preview.
+    assert.match(lab, /readonly property bool themed:\s*\(!!preferences\.visualBase \|\| preferences\.settingsSkin!=="material"\) && !studioMode/)
+    assert.match(win, /Loader\s*\{[\s\S]*?active:view\.dialog === "visual"[\s\S]*?sourceComponent:AppearanceEditor/)
+    assert.match(win, /function onExpandedChanged\(\):void\s*\{\s*if \(!view\.host\.expanded && visualMode\.active\) view\.dialog=""/)
+    assert.match(shell, /readonly property bool settingsDraft:\s*!!options\.visualBase\b/)
+    assert.match(looks, /text:I18n\.t\("Editar visualmente"\);enabled:gallery\.prefs\.ready && !gallery\.prefs\.preparing && !gallery\.prefs\.conflicted;onClicked:gallery\.view\.dialog="visual"/)
+
+    // snapshotLocal must keep visualBase values during preview.
+    assert.match(profile, /property var visualBase:\s*null/)
+    assert.match(profile, /function snapshotLocal\(\):\s*var\s*\{[\s\S]*?,\s*visualBase \|\| \{\}\)/)
+
+    // Esc/cancel restores base and clears visualBase; accept clears visualBase before save; destruction restores if still active.
+    assert.match(editor, /Keys\.onEscapePressed:cancel\(\)/)
+    assert.match(editor, /Shortcut\s*\{\s*sequence:"Ctrl\+Z";\s*onActivated:editor\.undo\(\)\s*\}/)
+    assert.match(editor, /Shortcut\s*\{\s*sequence:"Ctrl\+Shift\+Z";\s*onActivated:editor\.redo\(\)\s*\}/)
+    assert.match(editor, /Shortcut\s*\{\s*sequence:"Ctrl\+S";\s*onActivated:editor\.accept\(\)\s*\}/)
+    assert.match(editor, /function cancel\(\):void\s*\{[\s\S]*?applyDraft\(base\)[\s\S]*?prefs\.visualBase=null[\s\S]*?view\.dialog=""/)
+    assert.match(editor, /function accept\(\):void\s*\{[\s\S]*?prefs\.visualBase=null[\s\S]*?if \(dirty\) prefs\.save\(\)[\s\S]*?view\.dialog=""/)
+    assert.match(editor, /Component\.onDestruction:\s*\{[\s\S]*?if \(prefs\?\.visualBase\)[\s\S]*?prefs\.visualBase=null/)
+    assert.match(editor, /hint:I18n\.t\("Trocar lado"\);plain:true;onClicked:editor\.onRight=!editor\.onRight/)
+    assert.match(editor, /hint:I18n\.t\("Ocultar painel"\);plain:true;onClicked:editor\.inspector=false/)
+
+    // Invalid or non-finite widget positions must never enter draft or persist.
+    const editPos = between(widgets, "function editPosition(", "function selectNext(")
+    assert.match(editPos, /Number\.isFinite\(px\)/)
+    assert.match(editPos, /Number\.isFinite\(py\)/)
+    assert.match(editPos, /Number\.isFinite\(zoom\)/)
+    assert.match(editPos, /if \(!prefs\.visualBase\) history=History\.record\(history,next\)/)
 })
 
 test("welcome screen offers Ananta and Windows 8.1 Revamped with Metro and Ananta previews", () => {

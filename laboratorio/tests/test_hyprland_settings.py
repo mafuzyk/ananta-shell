@@ -173,7 +173,53 @@ class Schema(unittest.TestCase):
             cmd=binds.script({key:"ctrl-a"})
             self.assertNotIn("exec",cmd)
             self.assertNotIn("hl.unbind",cmd)
-        self.assertNotIn("release=true",binds.script({"shell_launcher":"Super_L"}))
+        for key in ("Super_L", "Super_R"):
+            script=binds.script({"shell_launcher":key})
+            self.assertIn("release=true",script)
+            self.assertIn('ananta:shell_launcher_tap',script)
+            self.assertIn(
+                '__ananta_keybinds_v1.shell_launcher=hl.bind("' + key + '",'
+                'hl.dsp.global("ananta:shell_launcher_tap"),'
+                '{description="Ananta · shell_launcher",release=true})',
+                script,
+            )
+            for release in (False,True):
+                live=Bindings(FIELDS,[dict(description="Ananta · shell_launcher",modmask=64,key=key,release=release)])
+                self.assertEqual(live.values["shell_launcher"],key)
+                self.assertEqual(live.script({"shell_launcher":key}),"")
+                self.assertNotIn("release=true",live.script({"shell_launcher":"logo-a"}))
+        combo = binds.script({"shell_launcher": "logo-a"})
+        self.assertIn(
+            '__ananta_keybinds_v1.shell_launcher=hl.bind("SUPER + A",'
+            'hl.dsp.global("ananta:shell_launcher"),'
+            '{description="Ananta · shell_launcher"})',
+            combo,
+        )
+        self.assertNotIn("release=true", combo)
+        self.assertNotIn("shell_launcher_tap", combo)
+        rows = [
+            dict(description="Ananta · shell_launcher", modmask=64, key=key, release=True)
+            for key in ("Super_L", "Super_R")
+        ]
+        live = Bindings(FIELDS, rows)
+        self.assertEqual(live.values["shell_launcher"], "Super_L")
+        self.assertEqual(live.foreign, set())
+        self.assertEqual(live.script({"shell_launcher": "Super_L"}), "")
+        changed = live.script({"shell_launcher": "logo-a"})
+        self.assertIn("__ananta_keybinds_v1.shell_launcher:remove()", changed)
+        self.assertIn('hl.bind("SUPER + A",hl.dsp.global("ananta:shell_launcher")', changed)
+        self.assertNotIn("release=true", changed)
+        self.assertEqual(
+            Bindings(FIELDS, list(reversed(rows))).values["shell_launcher"], "Super_L"
+        )
+        with self.assertRaises(Problem):
+            Bindings(FIELDS, [rows[0], rows[0]])
+        for invalid_aliases in (
+            [rows[0], rows[1] | {"modmask": 65}],
+            [rows[0], rows[1], rows[1]],
+        ):
+            with self.subTest(invalid_aliases=invalid_aliases), self.assertRaises(Problem):
+                Bindings(FIELDS, invalid_aliases)
 
 
 def border_after_script(script, field):

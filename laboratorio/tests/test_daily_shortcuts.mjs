@@ -7,8 +7,10 @@ import {runInNewContext} from "node:vm"
 
 const routesUrl = new URL("../adapters/hyprland/DailyRoutes.js", import.meta.url)
 const qmlUrl = new URL("../adapters/hyprland/DailyShortcuts.qml", import.meta.url)
+const bridgeUrl = new URL("../adapters/hyprland/Shortcuts.qml", import.meta.url)
 const routesSource = readFileSync(routesUrl, "utf8")
 const qmlSource = readFileSync(qmlUrl, "utf8")
+const bridgeSource = readFileSync(bridgeUrl, "utf8")
 const R = {}
 runInNewContext(routesSource, R, {filename: "DailyRoutes.js"})
 
@@ -88,12 +90,62 @@ test("QML contract: GlobalShortcut appid quickshell only while daily flag is tru
     assert.match(qmlSource, /name:\s*modelData\.name/)
     assert.match(qmlSource, /description:\s*modelData\.label/)
     assert.match(qmlSource, /model:\s*root\.registered\s*\?\s*Routes\.shortcuts\s*:\s*\[\]/)
-    assert.match(qmlSource, /onPressed:\s*root\.trigger\(modelData\.name\)/)
+    assert.match(qmlSource, /onPressed: if \(modelData.name !== "launcherToggle"\) root\.trigger\(modelData\.name\)/)
+    assert.match(qmlSource, /name: "shell_launcher_tap"; onReleased: root.trigger\("launcherToggle"\)/)
     assert.equal(R.APPID, "quickshell")
     // No literal shortcut list or fallback registration inside the QML file.
     assert.doesNotMatch(qmlSource, /overviewClipboardToggle/)
     // Both IPC handlers are bound to the same registration gate.
     assert.equal((qmlSource.match(/enabled:\s*root\.registered/g) || []).length, 2)
+})
+
+test("QML contract: release tap toggles quickly without debounce or chord triggers", () => {
+    const trigger = qmlSource.slice(
+        qmlSource.indexOf("function trigger"),
+        qmlSource.indexOf("function armEmoji")
+    )
+    assert.ok(trigger.length > 0)
+    assert.doesNotMatch(trigger, /Date\.now|launcherShortcutAt|setTimeout|setInterval|\b800\b|\b250\b/)
+    assert.match(qmlSource, /GlobalShortcut \{ appid: "ananta"; name: "shell_launcher_tap"; onReleased: root\.trigger\("launcherToggle"\) \}/)
+    assert.match(qmlSource, /onPressed: if \(modelData\.name !== "launcherToggle"\) root\.trigger\(modelData\.name\)/)
+    assert.match(qmlSource, /onReleased: if \(modelData\.name === "launcherToggle"\) root\.trigger\(modelData\.name\)/)
+    let tools = makeTools()
+    tools = makeTools({
+        action(key, pointer) {
+            tools.calls.push(["action", key, pointer])
+            if (key === "menu") tools.page = "menu"
+        },
+        dismiss() {
+            tools.calls.push(["dismiss"])
+            tools.page = ""
+        }
+    })
+    assert.equal(R.trigger(tools, "launcherToggle").ok, true)
+    assert.equal(tools.page, "menu")
+    assert.equal(R.trigger(tools, "launcherToggle").ok, true)
+    assert.equal(tools.page, "")
+    assert.deepEqual(tools.calls, [["action", "menu", false], ["dismiss"]])
+})
+
+test("QML contract: editor bridge skips the five daily-managed shortcuts", () => {
+    const managed = ["shell_launcher", "shell_settings", "shell_wallpaper", "shell_bar", "shell_keys"]
+    const guard = bridgeSource.match(
+        /!\(bridge\.tools\.host\.hyprlandDaily && \[([^\]]*)\]\.includes\(f\.id\)\)/
+    )
+    assert.ok(guard, "missing daily duplicate guard")
+    assert.deepEqual(JSON.parse("[" + guard[1] + "]"), managed)
+    for (const name of managed) {
+        assert.match(qmlSource, new RegExp(`name: "${name}"`))
+    }
+    const modelStart = bridgeSource.indexOf("model:(bridge.editor")
+    const filter = bridgeSource.slice(modelStart, bridgeSource.indexOf("delegate:", modelStart))
+    assert.match(filter, /bridge\.editor\?\.fields\.filter/)
+    assert.match(filter, /originalCustomShortcuts/)
+})
+
+test("QML contract: launcher tap has a release receiver outside daily mode", () => {
+    assert.match(bridgeSource, /model:\s*bridge\.tools\.host\.hyprlandDaily\s*\?\s*\[\]\s*:\s*\["shell_launcher_tap"\]/)
+    assert.match(bridgeSource, /delegate:\s*GlobalShortcut\s*\{[\s\S]*?appid:\s*"ananta"[\s\S]*?name:\s*modelData[\s\S]*?onReleased:\s*bridge\.trigger\(bridge\.editor\?\.fields\.find\(f\s*=>\s*f\.id\s*===\s*"shell_launcher"\)\)/)
 })
 
 test("QML contract: IPC targets search.toggle and brightness increment/decrement", () => {

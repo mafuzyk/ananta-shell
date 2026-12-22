@@ -161,6 +161,7 @@ class Bindings:
         self.codes = set()
         self.values = {name: "" for name, f in fields.items() if f["kind"] == "key"}
         self.custom_keys = {}
+        launcher_aliases = set()
         for row in rows:
             label = row.get("description", "")
             name = label[len(PREFIX):] if label.startswith(PREFIX) else ""
@@ -193,7 +194,19 @@ class Bindings:
                 if row.get("keycode"):
                     self.codes.add(mask)
                 continue
-            if self.values[name] or row.get("keycode") or row.get("submap"):
+            if self.values[name]:
+                current = self.values[name]
+                if (name == "shell_launcher" and key in ("Super_L", "Super_R")
+                        and current in ("Super_L", "Super_R")):
+                    if (key in launcher_aliases or row.get("keycode") or row.get("submap")
+                            or combination(name, key)[1] != (mask, key.lower())):
+                        raise Problem(CONFLICT)
+                    launcher_aliases.add(key)
+                    if key == "Super_L":
+                        self.values[name] = key
+                    continue
+                raise Problem(CONFLICT)
+            if row.get("keycode") or row.get("submap"):
                 raise Problem(CONFLICT)
             if name == "shell_launcher" and key in ("Super_L", "Super_R"):
                 val = key
@@ -204,6 +217,8 @@ class Bindings:
             if combination(name, val)[1] != (mask, key.lower()):
                 raise Problem(CONFLICT)
             self.values[name] = val
+            if name == "shell_launcher" and key in ("Super_L", "Super_R"):
+                launcher_aliases.add(key)
 
     def service_keys(self):
         """The four reference combinations, never the foreign command or its purpose."""
@@ -259,9 +274,11 @@ class Bindings:
                 raise Problem(CONFLICT)
             taken.add(token)
             if name in edits:
-                release = ""
+                tap = value in ("Super_L", "Super_R")
+                action = 'hl.dsp.global("ananta:shell_launcher_tap")' if tap else dispatcher(self.fields[name])
+                release = ",release=true" if tap else ""
                 options = '{description="' + PREFIX + name + '"' + release + '}'
-                additions.append(f'{handle}=hl.bind("{combo}",{dispatcher(self.fields[name])},{options})')
+                additions.append(f'{handle}=hl.bind("{combo}",{action},{options})')
         added_ids = {item["id"] for item in custom_additions}
         for cid in custom_removals:
             handle = HANDLE + "." + cid

@@ -151,8 +151,7 @@ Item {
                     modelData.child ? "native-group-"+modelData.id.slice(5) : ""
             required property int index
             readonly property bool selected:nav.searching?index===list.currentIndex:
-                modelData.id===nav.view.section || (nav.skin.win && modelData.id==="colors" &&
-                ["bar","wallpaper","looks","lock","widgets","theme","panels"].includes(nav.view.current))
+                modelData.id===nav.view.section
             readonly property bool heading:!!modelData.header
             readonly property bool details:!!modelData.subtitle
             readonly property color fg:nav.skin.mac && selected?nav.skin.accentText:nav.skin.ink

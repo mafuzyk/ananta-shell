@@ -35,7 +35,12 @@ Rectangle {
     readonly property var currentTile: cells.itemAt(cursor)?.item ?? null
     property string tab: ""
     color: dark ? "#16152f" : "#e8eff9"
+    function resetScroll():void {
+        wheel.stop();strip.cancelFlick();strip.contentX=0
+        cursor=0;keyboardNavigation=false;tab=""
+    }
     function reveal():void {
+        wheel.stop();strip.cancelFlick()
         const t=tiles[cursor]
         if (!t) return
         const left=t.x*pitch, right=left+t.w*pitch+2*inset
@@ -109,16 +114,21 @@ Rectangle {
         width:parent.width; y:start.height*.16; height:parent.height-y
         contentWidth:Math.max(width,2*start.inset+(start.appsX+Math.ceil(start.browser.apps.length/start.rows))*start.pitch)
         contentHeight:height; boundsBehavior:Flickable.StopAtBounds
-        onMovementStarted:start.keyboardNavigation=false
+        onMovementStarted:{wheel.stop();start.keyboardNavigation=false}
+        onVisibleChanged:if (!visible) {wheel.stop();cancelFlick()}
+        onContentWidthChanged:wheel.stop()
+        onWidthChanged:wheel.stop()
+        WheelScroll {id:wheel;target:strip;property:"contentX";prefs:start.prefs}
         flickableDirection:Flickable.HorizontalFlick
         Controls.ScrollBar.horizontal:Controls.ScrollBar {}
         WheelHandler {
             target:null; acceptedDevices:PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel:event=>{
                 start.keyboardNavigation=false
-                const raw=event.pixelDelta.x || event.pixelDelta.y || (event.angleDelta.x || event.angleDelta.y)*start.pitch/120
+                const pixels=event.pixelDelta.x || event.pixelDelta.y
+                const raw=pixels || (event.angleDelta.x || event.angleDelta.y)*start.pitch/120
                 const d=raw*start.wheelFactor
-                strip.contentX=Math.max(0,Math.min(strip.contentWidth-strip.width,strip.contentX-d))
+                wheel.move(-d,strip.contentWidth-strip.width,!!pixels)
                 event.accepted=true
             }
         }

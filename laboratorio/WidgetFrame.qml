@@ -27,6 +27,11 @@ Item {
     function nudge(dx:real,dy:real,dz:real):void {
         place(x+dx,y+dy,Math.round(100*(zoom+dz))/100)
     }
+    function cancelPlacement():void {
+        tile.canvas.draft=mouse.fromDraft
+        tile.canvas.history=mouse.fromHistory
+        tile.canvas.placementFinished()
+    }
     Rectangle {
         visible:tile.canvas.editing
         anchors.fill:parent;anchors.margins:-5
@@ -52,12 +57,16 @@ Item {
             property point start
             property real fromX
             property real fromY
+            property var fromDraft
+            property var fromHistory
             cursorShape:pressed?Qt.ClosedHandCursor:Qt.OpenHandCursor
             preventStealing:true
             onPressed:e=>{
                 start=mouse.mapToItem(tile.canvas,e.x,e.y)
                 fromX=tile.x
                 fromY=tile.y
+                fromDraft=tile.canvas.draft
+                fromHistory=tile.canvas.history
                 tile.canvas.picked=tile
             }
             onPositionChanged:e=>{
@@ -70,8 +79,11 @@ Item {
                 if (Math.abs(py-cy)<8) py=cy
                 tile.place(px,py,tile.zoom)
             }
+            onReleased:tile.canvas.placementFinished()
+            onCanceled:tile.cancelPlacement()
             onWheel:e=>{
                 tile.nudge(0,0,e.angleDelta.y>0 ? .05 : -.05)
+                tile.canvas.placementFinished()
                 e.accepted=true
             }
         }

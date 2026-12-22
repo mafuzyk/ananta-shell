@@ -7,18 +7,28 @@ import os
 from pathlib import Path
 import re
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
+import unicodedata
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "laboratorio"))
+import ananta_state
 import binaries
 import daily_install as deploy
 import user_install
 
 UPSTREAM = "https://github.com/mafuzyk/ananta-shell.git"
 RELEASE = ("ananta-hyprland", *deploy.RELEASE_FILES)
+CHANNELS = ("stable", "beta", "nightly")
+# `stable` is provisional until the project publishes a dedicated stable ref.
+CHANNEL_BRANCHES = {"stable": "main", "beta": "beta", "nightly": "nightly"}
+DEFAULT_CHANNEL = "stable"
+RELEASE_NOTES_FILE = "RELEASE_NOTES.md"
+NOTES_LIMIT = 8192
+REMOTE_RELEASE = (*RELEASE, RELEASE_NOTES_FILE)
 COMMIT = re.compile("[0-9a-f]{40}")
 DIGEST = re.compile("[0-9a-f]{64}")
 LABEL = re.compile(r"[0-9][a-zA-Z0-9.+-]{0,63}")
@@ -42,9 +52,9 @@ def _git(folder, *args):
     cmd = [exe, "-c", "core.hooksPath=/dev/null", "-c", "http.followRedirects=false",
            "-c", "gc.auto=0", *args]
     with subprocess.Popen(cmd, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL, start_new_session=True) as child:
+                          stderr=subprocess.PIPE, start_new_session=True) as child:
         try:
-            output, _ = child.communicate(timeout=35)
+            output, error = child.communicate(timeout=35)
         except subprocess.TimeoutExpired:
             try:
                 os.killpg(child.pid, signal.SIGKILL)
@@ -53,8 +63,116 @@ def _git(folder, *args):
             child.communicate()
             raise UpdateError("timeout") from None
         if child.returncode:
+            if args and args[0] == "ls-remote" and child.returncode == 2 and not error:
+                raise UpdateError("nochannel")
             raise UpdateError("network")
         return output
+
+
+def _validate_channel(channel):
+    if not isinstance(channel, str) or channel not in CHANNELS:
+        raise UpdateError("invalid")
+    return channel
+
+
+def _channel_dir(env, create=False):
+    base = ananta_state.state_home(env)
+    if not base.is_absolute() or base != base.resolve():
+        raise UpdateError("invalid")
+    directory = base / "ananta"
+    if directory != directory.resolve():
+        raise UpdateError("invalid")
+    if not base.exists():
+        if not create:
+            return None
+        try:
+            base.mkdir(parents=True, mode=0o700)
+        except OSError as error:
+            raise UpdateError("local") from error
+    try:
+        base_info = base.lstat()
+        if (not stat.S_ISDIR(base_info.st_mode) or base_info.st_uid != os.getuid() or
+                stat.S_IMODE(base_info.st_mode) != 0o700):
+            raise UpdateError("invalid")
+        if directory.is_symlink():
+            raise UpdateError("invalid")
+        if not directory.exists():
+            if not create:
+                return None
+            directory.mkdir(mode=0o700)
+        info = directory.lstat()
+    except OSError as error:
+        raise UpdateError("local") from error
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or
+            stat.S_IMODE(info.st_mode) != 0o700):
+        raise UpdateError("invalid")
+    return directory
+
+
+def _channel_path(env, create=False):
+    directory = _channel_dir(env, create=create)
+    return None if directory is None else directory / "update-channel"
+
+
+def _read_channel(path):
+    if not os.path.lexists(path):
+        return DEFAULT_CHANNEL
+    try:
+        info = path.lstat()
+        if (path.is_symlink() or not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or
+                info.st_nlink != 1 or info.st_size > 32 or stat.S_IMODE(info.st_mode) != 0o600):
+            raise UpdateError("invalid")
+        raw = path.read_bytes()
+    except UpdateError:
+        raise
+    except OSError as error:
+        raise UpdateError("local") from error
+    if raw.endswith(b"\n"):
+        raw = raw[:-1]
+    try:
+        value = raw.decode("ascii")
+    except UnicodeDecodeError as error:
+        raise UpdateError("invalid") from error
+    return _validate_channel(value)
+
+
+def _channel(env):
+    path = _channel_path(env)
+    return DEFAULT_CHANNEL if path is None else _read_channel(path)
+
+
+def _write_channel(env, channel):
+    path = _channel_path(env, create=True)
+    if path is None:
+        raise UpdateError("local")
+    if os.path.lexists(path):
+        _read_channel(path)
+    fd, temporary = tempfile.mkstemp(prefix=".update-channel-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            os.fchmod(stream.fileno(), 0o600)
+            stream.write((channel + "\n").encode("ascii"))
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        directory_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    except OSError as error:
+        raise UpdateError("local") from error
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
+def _set_channel(env, expected_state, channel):
+    _validate_channel(channel)
+    with deploy._storage_lock(env):
+        _base, _versions, key = user_install.installation(env)
+        if key != expected_state:
+            raise UpdateError("changed")
+        _write_channel(env, channel)
 
 
 def _label(data):
@@ -74,12 +192,15 @@ def _manifest(data):
         if parts[0] == "laboratorio" and (deploy.SKIP.intersection(parts[1:]) or name.endswith(".pyc")):
             continue
         mode, kind, oid = spec.decode("ascii").split(" ")
-        if (name not in RELEASE and not name.startswith("laboratorio/") or
+        if (name not in RELEASE and name != RELEASE_NOTES_FILE and not name.startswith("laboratorio/") or
                 any(not s or s.startswith(".") for s in parts) or
                 any(c in name for c in "\\\n\r\t") or name in result or
                 kind != "blob" or mode not in ("100644", "100755") or
+                name == RELEASE_NOTES_FILE and mode != "100644" or
                 name == "ananta-hyprland" and mode != "100755" or not COMMIT.fullmatch(oid)):
             raise UpdateError("invalid")
+        if name == RELEASE_NOTES_FILE:
+            continue
         result[name] = oid
     if not set(RELEASE).issubset(result) or "laboratorio/shell.qml" not in result:
         raise UpdateError("invalid")
@@ -97,24 +218,46 @@ def _blobs(folder):
     return result
 
 
-def _remote(folder, expected=""):
+def _notes(folder):
+    data = _git(folder, "show", f"HEAD:{RELEASE_NOTES_FILE}")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise UpdateError("invalid") from error
+    text = "".join(char for char in text if char in "\t\n\r" or
+                   unicodedata.category(char) not in {"Cc", "Cf"})
+    raw = text.encode("utf-8")
+    return raw[:NOTES_LIMIT].decode("utf-8", errors="ignore")
+
+
+def _remote(folder, expected="", channel=DEFAULT_CHANNEL):
+    _validate_channel(channel)
+    branch = CHANNEL_BRANCHES[channel]
+    refs = _git(folder, "ls-remote", "--exit-code", "--heads", UPSTREAM,
+                f"refs/heads/{branch}")
+    if not any(line.split(b"\t")[-1] == f"refs/heads/{branch}".encode()
+               for line in refs.splitlines()):
+        raise UpdateError("nochannel")
     _git(folder, "clone", "--quiet", "--no-checkout", "--depth=1", "--no-tags",
-         "--filter=blob:none", "--single-branch", "--branch=main", UPSTREAM, ".")
+         "--filter=blob:none", "--single-branch", "--branch", branch, UPSTREAM, ".")
     commit = _git(folder, "rev-parse", "--verify", "HEAD").decode("ascii").strip()
     if not COMMIT.fullmatch(commit):
         raise UpdateError("invalid")
     if expected and expected != commit:
         raise UpdateError("changed")
-    files = _manifest(_git(folder, "ls-tree", "-rz", "HEAD", "--", *RELEASE, "laboratorio"))
+    tree = _git(folder, "ls-tree", "-rz", "HEAD", "--", *REMOTE_RELEASE, "laboratorio")
+    files = _manifest(tree)
     label = _label(_git(folder, "show", "HEAD:VERSION"))
+    notes = (_notes(folder) if any(entry.partition(b"\t")[2] == RELEASE_NOTES_FILE.encode()
+                                   for entry in tree.split(b"\0")) else "")
     if expected:
         # A sparse batch avoids fetching the demo video or doing a request per file.
-        _git(folder, "sparse-checkout", "set", "--no-cone", *("/" + path for path in RELEASE),
+        _git(folder, "sparse-checkout", "set", "--no-cone", *("/" + path for path in REMOTE_RELEASE),
              "/laboratorio/", "!/laboratorio/tests/")
         _git(folder, "checkout", "--quiet", "--detach", "HEAD")
         if _blobs(folder) != files:
             raise UpdateError("invalid")
-    return commit, label, files
+    return commit, label, files, notes
 
 
 def _version(folder):
@@ -137,7 +280,7 @@ def _info(env):
     previous = versions[-2] if len(versions) > 1 else ""
     return target, dict(ok=True, key=key, installed=installed, version=_version(target),
                         running=deploy.version(ROOT), runningVersion=_version(ROOT),
-                        previous=previous, pin=pin)
+                        previous=previous, pin=pin, channel=_channel(env))
 
 
 def request(args, env):
@@ -150,9 +293,12 @@ def request(args, env):
             and (ROOT / "SHA256SUMS").is_file()):
         raise UpdateError("managed")
     if not args or (args[0], len(args)) not in {
-            ("info", 1), ("check", 1), ("apply", 3), ("rollback", 2), ("pin", 3)}:
+            ("info", 1), ("check", 1), ("apply", 3), ("apply", 4), ("rollback", 2),
+            ("pin", 3), ("channel", 3)}:
         raise UpdateError("invalid")
     action = args[0]
+    if action == "channel":
+        _validate_channel(args[2])
     target, info = _info(env)
     if action == "info":
         return info
@@ -166,19 +312,28 @@ def request(args, env):
         if not info["previous"]:
             raise UpdateError("changed")
         user_install.install("reverter", env, expected_state=args[1], sync_pin=False)
+    elif action == "channel":
+        if args[1] != info["key"]:
+            raise UpdateError("changed")
+        _set_channel(env, args[1], args[2])
     else:
-        if action == "apply" and not COMMIT.fullmatch(args[2]):
+        if action == "apply" and (not COMMIT.fullmatch(args[2]) or
+                                   len(args) == 4 and args[3] not in CHANNELS):
             raise UpdateError("invalid")
+        channel = args[3] if action == "apply" and len(args) == 4 else info["channel"]
         with tempfile.TemporaryDirectory(prefix="ananta-update-") as tmp:
             source = Path(tmp).resolve()
-            commit, version, files = _remote(source, args[2] if action == "apply" else "")
+            commit, version, files, notes = _remote(
+                source, args[2] if action == "apply" else "", channel)
             different = files != _blobs(target)
             if action == "check":
-                return dict(info, revision=commit, remoteVersion=version, different=different)
+                return dict(info, revision=commit, remoteVersion=version, different=different,
+                            notes=notes)
             if not different and info["installed"]:
                 raise UpdateError("changed")
             command = "atualizar" if info["installed"] else "instalar"
             user_install.install(command, env, source, expected_state=args[1])
+            return dict(_info(env)[1], notes=notes)
     return _info(env)[1]
 
 

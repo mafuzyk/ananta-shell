@@ -2,9 +2,11 @@
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -27,6 +29,8 @@ class ShellUpdates(unittest.TestCase):
         self.current = self.tmp / "running"
         self.release = self.tmp / "candidate"
         self.sha = "c" * 40
+        self.branch_sha = {"main": self.sha, "beta": "d" * 40, "nightly": "e" * 40}
+        self.cloned_branch = "main"
         for root in (self.current, self.release):
             for name in (*update.RELEASE, "laboratorio/shell.qml", "laboratorio/daily_session.py",
                          "laboratorio/daily_logind.py", "laboratorio/daily_install.py",
@@ -51,14 +55,24 @@ class ShellUpdates(unittest.TestCase):
         if args[0] == "clone":
             self.assertIn("--filter=blob:none", args)
             self.assertEqual(args[-2], "https://github.com/mafuzyk/ananta-shell.git")
+            self.cloned_branch = args[args.index("--branch") + 1]
             return b""
+        if args[0] == "ls-remote":
+            branch = args[-1].rsplit("/", 1)[-1]
+            return (self.branch_sha[branch] + "\t" + args[-1] + "\n").encode()
         if args[0] == "rev-parse":
-            return (self.sha + "\n").encode()
+            return (self.branch_sha[self.cloned_branch] + "\n").encode()
         if args[0] == "ls-tree":
             return self.manifest()
         if args[0] == "show":
-            self.assertEqual(args[1], "HEAD:VERSION")
-            return (self.release / "VERSION").read_bytes()
+            if args[1] == "HEAD:VERSION":
+                return (self.release / "VERSION").read_bytes()
+            if args[1] == "HEAD:RELEASE_NOTES.md":
+                notes = self.release / "RELEASE_NOTES.md"
+                if notes.exists():
+                    return notes.read_bytes()
+                raise update.UpdateError("network")
+            self.fail(args)
         if args[0] == "sparse-checkout":
             self.assertIn("!/laboratorio/tests/", args)
             return b""
@@ -72,6 +86,12 @@ class ShellUpdates(unittest.TestCase):
         for name, sha in update._blobs(self.release).items():
             mode = "100755" if name == "ananta-hyprland" else "100644"
             result += f"{mode} blob {sha}\t{name}\0".encode()
+        notes = self.release / "RELEASE_NOTES.md"
+        if notes.exists():
+            data = notes.read_bytes()
+            digest = __import__("hashlib").sha1(
+                f"blob {len(data)}\0".encode() + data, usedforsecurity=False).hexdigest()
+            result += f"100644 blob {digest}\tRELEASE_NOTES.md\0".encode()
         return result
 
     def ask(self, *args):
@@ -86,16 +106,132 @@ class ShellUpdates(unittest.TestCase):
         return self.ask("apply", offer["key"], offer["revision"])
 
     def test_open_settings_and_check_are_read_only(self):
-        self.assertEqual(self.ask("info")["running"], self.old)
+        info = self.ask("info")
+        self.assertEqual(info["running"], self.old)
+        self.assertEqual(info["channel"], update.DEFAULT_CHANNEL)
         self.calls.assert_not_called()
         offer = self.ask("check")
         self.assertTrue(offer["different"])
+        self.assertEqual((offer["channel"], offer["notes"]), ("stable", ""))
         self.assertEqual(offer["installed"], "")
         self.assertEqual(offer["remoteVersion"], offer["runningVersion"])
         self.assertEqual(list(self.home.iterdir()), [])
         self.assertEqual([call.args[1] for call in self.calls.call_args_list],
-                         ["clone", "rev-parse", "ls-tree", "show"])
+                         ["ls-remote", "clone", "rev-parse", "ls-tree", "show"])
         self.assertFalse(self.calls.call_args.args[0].exists())
+
+    def test_default_and_named_channels_select_the_mapped_branch(self):
+        expected = {
+            "stable": "main",
+            "beta": "beta",
+            "nightly": "nightly",
+        }
+        for channel, branch in expected.items():
+            with self.subTest(channel=channel), tempfile.TemporaryDirectory() as raw:
+                if channel == update.DEFAULT_CHANNEL:
+                    update._remote(Path(raw))
+                else:
+                    update._remote(Path(raw), channel=channel)
+                clone = next(call for call in self.calls.call_args_list
+                             if call.args[1] == "clone")
+                self.assertEqual(clone.args[2], "--quiet")
+                self.assertEqual(clone.args[clone.args.index("--branch") + 1], branch)
+            self.calls.reset_mock()
+
+    def test_missing_channel_branch_is_not_a_network_error(self):
+        def missing_branch(folder, *args):
+            if args[0] == "ls-remote":
+                raise update.UpdateError("nochannel")
+            self.fail(args)
+
+        with patch.object(update, "_git", side_effect=missing_branch), self.assertRaisesRegex(
+                update.UpdateError, "nochannel"):
+            update._remote(self.tmp / "missing", channel="beta")
+
+        with patch.object(update, "_git", return_value=b"") as git, self.assertRaisesRegex(
+                update.UpdateError, "nochannel"):
+            update._remote(self.tmp / "missing", channel="beta")
+        git.assert_called_once()
+
+    def test_channel_persists_atomically_under_installation_lock(self):
+        info = self.install()
+        with patch.object(update.deploy, "_storage_lock", wraps=deploy._storage_lock) as lock:
+            selected = self.ask("channel", info["key"], "beta")
+        path = self.home / ".local/state/ananta/update-channel"
+        lock.assert_called_once()
+        self.assertEqual(selected["channel"], "beta")
+        self.assertEqual(path.read_bytes(), b"beta\n")
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(path.parent.stat().st_mode), 0o700)
+
+    def test_channel_rejects_bad_key_value_and_symlink_without_network(self):
+        info = self.install()
+        for args in (("channel", "0" * 64, "beta"), ("channel", info["key"], "preview")):
+            with self.subTest(args=args), self.assertRaises(update.UpdateError):
+                self.ask(*args)
+        path = self.home / ".local/state/ananta/update-channel"
+        target = self.tmp / "channel-target"
+        target.write_text("nightly\n")
+        path.parent.mkdir(mode=0o700, parents=True)
+        path.symlink_to(target)
+        self.calls.reset_mock()
+        with self.assertRaises(update.UpdateError):
+            self.ask("channel", info["key"], "beta")
+        self.assertEqual(target.read_text(), "nightly\n")
+        self.calls.assert_not_called()
+
+    def test_channel_rejects_wrong_owner_and_invalid_contents(self):
+        info = self.install()
+        self.ask("channel", info["key"], "beta")
+        path = self.home / ".local/state/ananta/update-channel"
+        original_lstat = Path.lstat
+        def wrong_file_owner(candidate):
+            if candidate == path:
+                return SimpleNamespace(st_uid=os.getuid() + 1, st_mode=stat.S_IFREG | 0o600,
+                                       st_nlink=1, st_size=5)
+            return original_lstat(candidate)
+        with patch.object(Path, "lstat", wrong_file_owner):
+            with self.assertRaisesRegex(update.UpdateError, "invalid"):
+                update._channel(self.env)
+        path.write_bytes(b"preview\n")
+        with self.assertRaisesRegex(update.UpdateError, "invalid"):
+            update._channel(self.env)
+
+    def test_relative_state_home_is_rejected(self):
+        with self.assertRaisesRegex(update.UpdateError, "invalid"):
+            update._channel(dict(self.env, XDG_STATE_HOME="relative-state"))
+
+    def test_release_notes_are_safe_limited_and_optional(self):
+        with patch.object(update, "_git", return_value=b"<b>release</b>\n\x00\x1b[31m"):
+            self.assertEqual(update._notes(self.tmp), "<b>release</b>\n[31m")
+        with patch.object(update, "_git", return_value=b"x" * update.NOTES_LIMIT):
+            self.assertEqual(len(update._notes(self.tmp).encode()), update.NOTES_LIMIT)
+        with patch.object(update, "_git", side_effect=update.UpdateError("network")):
+            with self.assertRaisesRegex(update.UpdateError, "network"):
+                update._notes(self.tmp)
+        with patch.object(update, "_git", return_value=b"x" * (update.NOTES_LIMIT + 100)):
+            self.assertEqual(len(update._notes(self.tmp).encode()), update.NOTES_LIMIT)
+        with patch.object(update, "_git", return_value=b"\xff"):
+            with self.assertRaisesRegex(update.UpdateError, "invalid"):
+                update._notes(self.tmp)
+
+    def test_check_returns_notes_and_apply_uses_offer_channel(self):
+        (self.release / update.RELEASE_NOTES_FILE).write_text("<release> Beta\n")
+        with patch.object(update, "_channel", return_value="beta"):
+            offer = self.ask("check")
+        self.assertEqual((offer["channel"], offer["notes"]), ("beta", "<release> Beta\n"))
+        installed = self.ask("apply", offer["key"], offer["revision"], offer["channel"])
+        clone = next(call for call in self.calls.call_args_list
+                     if call.args[1] == "clone")
+        self.assertEqual(clone.args[clone.args.index("--branch") + 1], "beta")
+        self.assertEqual(installed["installed"], deploy.version(self.release))
+
+    def test_notes_do_not_make_identical_code_different(self):
+        self.assertNotIn(update.RELEASE_NOTES_FILE, deploy.RELEASE_FILES)
+        shutil.copyfile(self.release / "laboratorio/shell.qml", self.current / "laboratorio/shell.qml")
+        (self.current / "RELEASE_NOTES.md").write_text("old notes")
+        (self.release / "RELEASE_NOTES.md").write_text("new notes")
+        self.assertFalse(self.ask("check")["different"])
 
     def test_first_install_does_not_modify_checkout_or_autostart(self):
         fresh = self.upgrade()
@@ -138,6 +274,7 @@ class ShellUpdates(unittest.TestCase):
         old = self.install()
         offer = self.ask("check")
         self.sha = "d" * 40
+        self.branch_sha["main"] = self.sha
         with self.assertRaisesRegex(update.UpdateError, "changed"):
             self.ask("apply", offer["key"], offer["revision"])
         self.assertEqual(self.ask("info"), old)

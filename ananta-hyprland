@@ -158,7 +158,7 @@ case "${1:-}" in
     --help|-h|ajuda|help|"")
         if [[ $backend != hyprland ]]; then
             printf '%s\n' "Ananta Shell · $backend" "  $launcher start | status [--json] | stop | settings | doctor [--json]" \
-                "  $launcher enable | disable | repair | update | rollback | version | uninstall" \
+                "  $launcher enable | disable | repair | update | rollback | version | uninstall | recover" \
                 "  $launcher action menu|controls|notices|settings|compositor|power-menu"
             exit 0
         fi
@@ -178,6 +178,8 @@ Ananta Shell para Hyprland
   status [--json] | stop   Mostra o estado ou encerra a Ananta
   enable | disable         Configura ou remove o início automático
   repair                   Configura ou repara a sessão Hyprland
+  recover [--json] [--apply] | safe-mode  Mostra ou aplica recuperação segura
+  recuperar [--json] [--aplicar] | modo-seguro
   check                    [end4-pC] Confere se a sessão end4-pC aceita a troca
   try [--brightness]       [end4-pC] Troca temporariamente o end4-pC pela Ananta
 
@@ -206,6 +208,8 @@ Ananta Shell for Hyprland
   status [--json] | stop   Show status or stop Ananta
   enable | disable         Set up or remove automatic startup
   repair                   Set up or repair the Hyprland session
+  recover [--json] [--apply] | safe-mode  Show or apply safe recovery
+  recuperar [--json] [--aplicar] | modo-seguro
   check                    [end4-pC] Check whether an end4-pC session accepts the swap
   try [--brightness]       [end4-pC] Temporarily swap end4-pC for Ananta
 
@@ -243,6 +247,7 @@ if [[ $backend != hyprland ]]; then
     case "$1" in
         doctor|diagnostico) shift; exec "$python_bin" -ISB "$base/laboratorio/dependencies.py" --backend "$backend" "$@" ;;
         instalar|install|atualizar|update) set -- "$@" --compositor "$backend" ;;
+        recuperar|modo-seguro|recover|safe-mode) ;;
         rollback|reverter|uninstall|remover|version|versao) ;;
         *) exec "$python_bin" -ISB "$base/laboratorio/portable_session.py" "$backend" "$@" ;;
     esac
@@ -255,6 +260,11 @@ case "${1:-}" in
         exec "$python_bin" -ISB "$base/laboratorio/installer.py" "$@" ;;
     reverter|remover|versao|reparar)
         exec "$python_bin" -ISB "$base/laboratorio/user_install.py" "$@" ;;
+    recuperar|modo-seguro)
+        exec "$python_bin" -ISB "$base/laboratorio/user_install.py" "$@" ;;
+    recover|safe-mode)
+        shift
+        exec "$python_bin" -ISB "$base/laboratorio/user_install.py" recuperar "$@" ;;
     rollback|uninstall|version|repair)
         case "$1" in
             rollback) _pt=reverter ;;

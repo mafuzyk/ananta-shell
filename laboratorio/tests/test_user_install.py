@@ -583,6 +583,186 @@ class UserInstallTests(unittest.TestCase):
         self.assertIn("session configured", buf.getvalue())
         self.assertIn("ananta-hyprland start", buf.getvalue())
 
+    def test_recovery_report_on_missing_home_state_is_read_only(self):
+        before = self.home.stat().st_mtime_ns
+
+        report = ui.recovery_report(self.env)
+
+        self.assertTrue(report["ok"])
+        self.assertEqual(report["safeMode"], "reinstall")
+        self.assertFalse(self.base.exists())
+        self.assertEqual(self.home.stat().st_mtime_ns, before)
+        json.dumps(report)
+
+    def test_recovery_report_on_nonexistent_home_does_not_create_it(self):
+        missing = self.home / "not-created"
+        report = ui.recovery_report({"HOME": str(missing)})
+
+        self.assertTrue(report["ok"])
+        self.assertFalse(missing.exists())
+        self.assertEqual(report["safeMode"], "reinstall")
+
+    def test_recovery_report_checks_release_and_login_pin_without_writing(self):
+        self.run_cmd()
+        first = ui.deploy.version(self.src)
+        ui.configure_session(self.env, template_dirs=(), enable_session_services=False)
+        (self.src / "VERSION").write_text("2")
+        self.run_cmd("atualizar")
+        before_state = self.tracked.read_bytes()
+        before_mtime = self.tracked.stat().st_mtime_ns
+
+        report = ui.recovery_report(self.env)
+
+        self.assertTrue(report["ok"])
+        self.assertTrue(report["state"]["currentVersionOk"])
+        self.assertEqual(report["state"]["previous"], first)
+        self.assertFalse(report["state"]["pinMatch"])
+        self.assertTrue(report["steps"]["repair"]["available"])
+        self.assertEqual(self.tracked.read_bytes(), before_state)
+        self.assertEqual(self.tracked.stat().st_mtime_ns, before_mtime)
+
+    def test_recovery_report_recognizes_a_matching_login_pin(self):
+        self.run_cmd()
+        ui.configure_session(self.env, template_dirs=(), enable_session_services=False)
+
+        with patch.object(ui.deploy, "inspect_compositor_target", return_value={
+            "compositor": "hyprland", "mode": "systemd", "path": "",
+            "has_block": False, "backup_supported": False,
+            "preserved_shortcuts": 0, "managed_shortcuts": 0,
+        }):
+            report = ui.recovery_report(self.env)
+
+        self.assertTrue(report["state"]["pin"])
+        self.assertTrue(report["state"]["pinMatch"])
+        self.assertFalse(report["steps"]["repair"]["available"])
+
+    def test_recovery_report_handles_symlinked_state_and_malformed_journal(self):
+        self.base.mkdir(parents=True)
+        target = self.home / "foreign-state"
+        target.write_text("{}")
+        self.tracked.symlink_to(target)
+
+        symlink_report = ui.recovery_report(self.env)
+        self.assertFalse(symlink_report["ok"])
+        self.tracked.unlink()
+        (self.base / "pendente.json").write_text("not-json")
+
+        journal_report = ui.recovery_report(self.env)
+        self.assertFalse(journal_report["ok"])
+        self.assertTrue(journal_report["state"]["pending"])
+        self.assertFalse(journal_report["steps"]["finish"]["available"])
+
+    def test_recover_dry_run_does_not_call_repair(self):
+        self.run_cmd()
+        with patch.object(ui.deploy, "inspect_compositor_target", return_value={
+            "compositor": "hyprland", "mode": "hyprland.conf", "path": "",
+            "has_block": False, "backup_supported": True,
+            "preserved_shortcuts": 0, "managed_shortcuts": 0,
+        }), patch.object(ui, "configure_session", return_value="configured") as configure:
+            before = self.tracked.read_bytes()
+            result = ui.recover(self.env, apply=False)
+
+        configure.assert_not_called()
+        self.assertEqual(result["applied"], [])
+        self.assertTrue(any(item["action"] == "repair" for item in result["skipped"]))
+        self.assertEqual(self.tracked.read_bytes(), before)
+
+    def test_recover_refuses_mutation_from_nested_or_guest_environment(self):
+        self.run_cmd()
+        nested = dict(self.env, MAFU_NESTED="1")
+        with patch.object(ui.deploy, "inspect_compositor_target", return_value={
+            "compositor": "hyprland", "mode": "hyprland.conf", "path": "",
+            "has_block": False, "backup_supported": True,
+            "preserved_shortcuts": 0, "managed_shortcuts": 0,
+        }), patch.object(ui, "configure_session") as configure:
+            result = ui.recover(nested, apply=True)
+
+        configure.assert_not_called()
+        self.assertEqual(result["applied"], [])
+        self.assertTrue(result["errors"])
+
+    def test_recover_applies_only_available_repair_and_finishes_journal(self):
+        self.run_cmd()
+        with patch.object(ui.deploy, "inspect_compositor_target", return_value={
+            "compositor": "hyprland", "mode": "hyprland.conf", "path": "",
+            "has_block": False, "backup_supported": True,
+            "preserved_shortcuts": 0, "managed_shortcuts": 0,
+        }), patch.object(ui, "configure_session", return_value="configured") as configure:
+            result = ui.recover(self.env, apply=True)
+
+        configure.assert_called_once()
+        self.assertEqual(result["applied"][0]["action"], "repair")
+        self.assertEqual(result["applied"][0]["result"], "configured")
+
+        state = self.tracked.read_bytes()
+        journal = self.base / "pendente.json"
+        journal.write_text(json.dumps([state.decode(), state.decode()]))
+        with patch.object(ui, "_recover") as finish:
+            result = ui.recover(self.env, apply=True)
+
+        finish.assert_called_once_with(self.home, self.apps, self.base)
+        self.assertEqual(result["applied"][0]["action"], "finish")
+
+    def test_recover_rolls_back_only_when_a_valid_previous_release_exists(self):
+        self.run_cmd()
+        (self.src / "VERSION").write_text("2")
+        self.run_cmd("atualizar")
+        current = self.tracked.parent / "releases" / json.loads(self.tracked.read_bytes())["versoes"][-1]
+        (current / "VERSION").write_text("damaged")
+
+        with patch.object(ui, "install", return_value="rolled back") as install:
+            result = ui.recover(self.env, apply=True)
+
+        install.assert_called_once_with("reverter", self.env)
+        self.assertEqual(result["applied"][0]["action"], "rollback")
+
+    def test_recover_repairs_only_registered_portable_compositors(self):
+        (self.src / "laboratorio/portable_session.py").write_text("fixture")
+        ui.install("instalar", self.env, self.src, compositor="niri")
+
+        with patch("portable_config.configure", return_value=["niri.conf"]) as configure:
+            result = ui.recover(self.env, apply=True)
+
+        configure.assert_called_once_with(self.env, "niri")
+        self.assertEqual(result["applied"][0]["action"], "repair")
+
+    def test_recovery_cli_prints_json_for_preview_and_apply(self):
+        import io
+        with patch.dict(os.environ, self.env, clear=True), patch("sys.stdout", io.StringIO()) as out:
+            self.assertEqual(ui.main(["recuperar", "--json"]), 0)
+            preview = json.loads(out.getvalue())
+            self.assertTrue(preview["ok"])
+
+            out.seek(0)
+            out.truncate()
+            self.assertEqual(ui.main(["safe-mode", "--json", "--aplicar"]), 0)
+            applied = json.loads(out.getvalue())
+            self.assertIn("applied", applied)
+            self.assertEqual(applied["applied"], [])
+
+    def test_recovery_cli_rejects_unknown_flags(self):
+        with patch.dict(os.environ, self.env, clear=True):
+            self.assertEqual(ui.main(["recuperar", "--automatico"]), 2)
+
+    def test_profile_undo_is_only_called_by_explicit_valid_restore(self):
+        import shell_profile
+        state_dir = self.home / "profile-state" / "ananta" / "editor"
+        state_dir.mkdir(parents=True)
+        undo = state_dir / "profile-undo.json"
+        env = dict(self.env, XDG_STATE_HOME=str(state_dir.parents[1]))
+        undo.write_text('{"version":2}')
+        report = ui.recovery_report(env)
+        self.assertTrue(report["steps"]["profile"]["available"])
+        with patch.object(shell_profile, "undo_profile", return_value={"ok": True}) as undo_profile:
+            self.assertEqual(ui.restore_profile(env), {"ok": True})
+        undo_profile.assert_called_once_with()
+
+        undo.write_text('{"version":1}')
+        with patch.object(shell_profile, "undo_profile") as undo_profile:
+            with self.assertRaises(Conflict):
+                ui.restore_profile(env)
+        undo_profile.assert_not_called()
+
 
 class LauncherScriptTests(unittest.TestCase):
     def test_help_works_without_python_and_ubuntu_check_filters_old_candidates(self):
@@ -637,6 +817,7 @@ class LauncherScriptTests(unittest.TestCase):
 
     def test_help_lists_all_canonical_commands_in_both_languages_without_python(self):
         canonical = ("help", "doctor", "install", "update", "rollback", "uninstall", "version",
+                     "recover", "safe-mode", "recuperar", "modo-seguro",
                      "settings", "start", "check", "try", "status", "stop",
                      "enable", "disable", "--brightness", "./install")
         for lang, title in (("C.UTF-8", "Ananta Shell for Hyprland"),
@@ -807,6 +988,10 @@ _ubuntu_python_supported() { return 1; }
             (["uninstall", "--extra", "a b"], "user_install.py", ["remover", "--extra", "a b"]),
             (["version"], "user_install.py", ["versao"]),
             (["repair"], "user_install.py", ["reparar"]),
+            (["recover", "--json"], "user_install.py", ["recuperar", "--json"]),
+            (["safe-mode", "--aplicar"], "user_install.py", ["recuperar", "--aplicar"]),
+            (["modo-seguro", "--json"], "user_install.py", ["modo-seguro", "--json"]),
+            (["recuperar", "--aplicar"], "user_install.py", ["recuperar", "--aplicar"]),
             (["reparar"], "user_install.py", ["reparar"]),
             (["reverter"], "user_install.py", ["reverter"]),
             (["remover"], "user_install.py", ["remover"]),

@@ -34,6 +34,14 @@ SHORTCUTS = (
 )
 
 
+def _managed_system_installation():
+    return (
+        not (ROOT / "ananta-hyprland").exists()
+        and (ROOT / "bin/jay").is_file()
+        and (ROOT / "SHA256SUMS").is_file()
+    )
+
+
 def _directory(path: Path) -> None:
     require(path.is_absolute() and path.resolve() == path, "A pasta de instalação precisa ser direta.")
     if not path.exists():
@@ -610,8 +618,43 @@ def _portable_startup_managed(env, compositor, config):
     return config._remove_blocks(text, markers)[1]
 
 
+def _hyprland_startup_conflict(env):
+    raw_home = env.get("HOME")
+    if not raw_home:
+        return False
+    home = Path(raw_home)
+    if not home.is_dir():
+        return False
+    raw_config = env.get("XDG_CONFIG_HOME")
+    root = (
+        Path(raw_config)
+        if isinstance(raw_config, str) and os.path.isabs(raw_config)
+        else home / ".config"
+    )
+    lua_path = root / "hypr/hyprland.lua"
+    conf_path = root / "hypr/hyprland.conf"
+    if not os.path.lexists(lua_path) or not os.path.lexists(conf_path):
+        return False
+    lua_data = deploy._read_owned_regular(
+        lua_path,
+        "Arquivo hyprland.lua ausente.",
+        "O arquivo hyprland.lua é indireto ou inseguro.",
+    )[2]
+    conf_data = deploy._read_owned_regular(
+        conf_path,
+        "Arquivo hyprland.conf ausente.",
+        "O arquivo hyprland.conf é indireto ou inseguro.",
+    )[2]
+    return (
+        deploy.locate_hyprland_lua_block(lua_data) is not None
+        and deploy.locate_hyprland_block(conf_data) is not None
+    )
+
+
 def recovery_report(env) -> dict:
     """Inspect installation recovery options without creating or changing files."""
+    if _managed_system_installation():
+        return {"ok": False, "reason": "managed"}
     state = {
         "pending": False,
         "journalValid": True,
@@ -679,6 +722,10 @@ def recovery_report(env) -> dict:
         errors.append(str(exc))
 
     try:
+        if _hyprland_startup_conflict(env):
+            errors.append(
+                "Há blocos da Ananta em hyprland.lua e hyprland.conf. Remova um deles antes de continuar."
+            )
         target = deploy.inspect_compositor_target(env)
         state["compositorMode"] = target.get("mode", "systemd")
         if state["installed"] and state["currentVersionOk"]:
@@ -714,6 +761,15 @@ def recovery_report(env) -> dict:
     state["profileUndoReason"] = profile_reason
 
     report = {"ok": not errors, "state": state, **recovery.plan(state)}
+    if errors:
+        report["safeMode"] = "diagnostic"
+        report["summary"] = (
+            "Não foi possível concluir o diagnóstico com segurança; "
+            "nenhuma ação automática está disponível."
+        )
+        for step in report["steps"].values():
+            step["available"] = False
+            step["reason"] = "O diagnóstico está incompleto; nenhuma ação segura está disponível."
     report["error"] = "; ".join(errors)
     return report
 
@@ -745,6 +801,8 @@ def restore_profile(env):
     """Explicitly restore a validated profile undo journal; recover selects it only by name."""
     require(os.getuid() != 0 and _recovery_environment_safe(env),
             "Use uma conta comum fora de ambiente convidado/aninhado.")
+    require(not _managed_system_installation(),
+            "A instalação é gerenciada pelo sistema; a recuperação por usuário foi bloqueada.")
     available, reason = _profile_undo_status(env)
     require(available, reason)
     return _profile_environment(env)
@@ -758,6 +816,8 @@ def _recovery_environment_safe(env):
 
 def recover(env, *, apply=False, step=None) -> dict:
     """Preview/apply recovery; global refusals are strings, step failures are {action,error}."""
+    if _managed_system_installation():
+        return {"ok": False, "reason": "managed"}
     require(isinstance(apply, bool), "apply precisa ser booleano.")
     report = recovery_report(env)
     result = {"ok": report["ok"], "report": report,
@@ -951,6 +1011,16 @@ def main(argv):
                 recover(os.environ, apply=True, step=step)
                 if apply else recovery_report(os.environ)
             )
+            if result.get("reason") == "managed":
+                if as_json:
+                    print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+                else:
+                    print(
+                        "A instalação é gerenciada pelo sistema; "
+                        "a recuperação por usuário foi bloqueada.",
+                        file=sys.stderr,
+                    )
+                return 1
             if as_json:
                 print(json.dumps(result, ensure_ascii=False, sort_keys=True))
             elif apply:

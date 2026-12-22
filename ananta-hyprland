@@ -178,8 +178,8 @@ Ananta Shell para Hyprland
   status [--json] | stop   Mostra o estado ou encerra a Ananta
   enable | disable         Configura ou remove o início automático
   repair                   Configura ou repara a sessão Hyprland
-  recover [--json] [--apply] | safe-mode  Mostra ou aplica recuperação segura
-  recuperar [--json] [--aplicar] | modo-seguro
+  recover [--json] [--apply <step>] | safe-mode  Mostra ou aplica recuperação segura
+  recuperar [--json] [--aplicar <passo>] | modo-seguro
   check                    [end4-pC] Confere se a sessão end4-pC aceita a troca
   try [--brightness]       [end4-pC] Troca temporariamente o end4-pC pela Ananta
 
@@ -208,8 +208,8 @@ Ananta Shell for Hyprland
   status [--json] | stop   Show status or stop Ananta
   enable | disable         Set up or remove automatic startup
   repair                   Set up or repair the Hyprland session
-  recover [--json] [--apply] | safe-mode  Show or apply safe recovery
-  recuperar [--json] [--aplicar] | modo-seguro
+  recover [--json] [--apply <step>] | safe-mode  Show or apply safe recovery
+  recuperar [--json] [--aplicar <passo>] | modo-seguro
   check                    [end4-pC] Check whether an end4-pC session accepts the swap
   try [--brightness]       [end4-pC] Temporarily swap end4-pC for Ananta
 

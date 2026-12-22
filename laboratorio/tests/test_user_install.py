@@ -31,6 +31,15 @@ def recovery_snapshot(available=(), state=None, summary="snapshot"):
     }
 
 
+def tree_snapshot(directory):
+    return {
+        path.relative_to(directory).as_posix(): (
+            "dir" if path.is_dir() else path.read_bytes()
+        )
+        for path in directory.rglob("*")
+    }
+
+
 class UserInstallTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -55,6 +64,15 @@ class UserInstallTests(unittest.TestCase):
 
     def run_cmd(self, cmd="instalar"):
         return ui.install(cmd, self.env, self.src)
+
+    def assert_recovery_diagnostic(self, report):
+        self.assertFalse(report["ok"])
+        self.assertEqual(report["safeMode"], "diagnostic")
+        self.assertIn("diagnóstico", report["summary"].lower())
+        self.assertTrue(report["error"])
+        for step in report["steps"].values():
+            self.assertFalse(step["available"])
+            self.assertIn("diagnóstico", step["reason"].lower())
 
     def test_lifecycle(self):
         profile = self.home / ".config/ananta/shell.json"
@@ -670,14 +688,105 @@ class UserInstallTests(unittest.TestCase):
         self.tracked.symlink_to(target)
 
         symlink_report = ui.recovery_report(self.env)
-        self.assertFalse(symlink_report["ok"])
+        self.assert_recovery_diagnostic(symlink_report)
+        self.tracked.unlink()
+        self.tracked.write_text("not-json")
+
+        invalid_report = ui.recovery_report(self.env)
+        self.assert_recovery_diagnostic(invalid_report)
         self.tracked.unlink()
         (self.base / "pendente.json").write_text("not-json")
 
         journal_report = ui.recovery_report(self.env)
-        self.assertFalse(journal_report["ok"])
+        self.assert_recovery_diagnostic(journal_report)
         self.assertTrue(journal_report["state"]["pending"])
         self.assertFalse(journal_report["steps"]["finish"]["available"])
+
+    def test_recovery_report_marks_conflicting_hyprland_blocks_diagnostic(self):
+        hypr = self.home / ".config/hypr"
+        hypr.mkdir(parents=True)
+        (hypr / "hyprland.lua").write_bytes(
+            ui.deploy.HYPRLAND_LUA_BLOCK_START + b"\nmanaged\n"
+            + ui.deploy.HYPRLAND_LUA_BLOCK_END + b"\n"
+        )
+        (hypr / "hyprland.conf").write_bytes(
+            ui.deploy.HYPRLAND_BLOCK_START + b"\nmanaged\n"
+            + ui.deploy.HYPRLAND_BLOCK_END + b"\n"
+        )
+
+        report = ui.recovery_report(self.env)
+
+        self.assert_recovery_diagnostic(report)
+        self.assertIn("hyprland.lua", report["error"])
+        self.assertIn("hyprland.conf", report["error"])
+
+    def test_managed_system_install_blocks_recovery_without_writes(self):
+        root = self.home / "system-root"
+        (root / "bin").mkdir(parents=True)
+        (root / "bin/jay").write_text("managed jay")
+        (root / "SHA256SUMS").write_text("verified")
+
+        before_root = tree_snapshot(root)
+        before_home = tree_snapshot(self.home)
+        with patch.object(ui, "ROOT", root):
+            report = ui.recovery_report(self.env)
+            result = ui.recover(self.env, apply=True, step="repair")
+            with self.assertRaisesRegex(Conflict, "gerenciada pelo sistema"):
+                ui.restore_profile(self.env)
+
+        self.assertEqual(report, {"ok": False, "reason": "managed"})
+        self.assertEqual(result, {"ok": False, "reason": "managed"})
+        self.assertEqual(tree_snapshot(root), before_root)
+        self.assertEqual(tree_snapshot(self.home), before_home)
+
+    def test_managed_system_recovery_cli_returns_exact_json_or_readable_text(self):
+        import io
+
+        root = self.home / "system-root"
+        (root / "bin").mkdir(parents=True)
+        (root / "bin/jay").write_text("managed jay")
+        (root / "SHA256SUMS").write_text("verified")
+        cases = (
+            (["recuperar", "--json"], True),
+            (["recuperar", "--json", "--aplicar", "repair"], True),
+            (["recover", "--json", "--apply", "repair"], True),
+            (["recuperar", "--json", "--aplicar"], True),
+            (["recuperar"], False),
+            (["recuperar", "--aplicar"], False),
+        )
+        before_home = tree_snapshot(self.home)
+        with patch.object(ui, "ROOT", root), patch.dict(os.environ, self.env, clear=True):
+            for argv, as_json in cases:
+                with self.subTest(argv=argv), patch("sys.stdout", io.StringIO()) as out, \
+                     patch("sys.stderr", io.StringIO()) as err:
+                    self.assertEqual(ui.main(argv), 1)
+                    if as_json:
+                        self.assertEqual(out.getvalue(), '{"ok": false, "reason": "managed"}\n')
+                        self.assertEqual(err.getvalue(), "")
+                    else:
+                        message = out.getvalue() + err.getvalue()
+                        self.assertIn("gerenciada pelo sistema", message.lower())
+        self.assertEqual(tree_snapshot(self.home), before_home)
+
+    def test_managed_gate_requires_jay_sums_and_no_launcher(self):
+        for launcher_present, sums_present in ((True, True), (False, False)):
+            with self.subTest(launcher_present=launcher_present, sums_present=sums_present):
+                root = self.home / f"system-root-{launcher_present}-{sums_present}"
+                (root / "bin").mkdir(parents=True)
+                (root / "bin/jay").write_text("managed jay")
+                if launcher_present:
+                    (root / "ananta-hyprland").write_text("launcher")
+                if sums_present:
+                    (root / "SHA256SUMS").write_text("verified")
+
+                with patch.object(ui, "ROOT", root):
+                    report = ui.recovery_report(self.env)
+                    result = ui.recover(self.env, apply=False)
+
+                self.assertTrue(report["ok"], report.get("error"))
+                self.assertNotEqual(report.get("reason"), "managed")
+                self.assertTrue(result["ok"], result.get("errors"))
+                self.assertIn("report", result)
 
     def test_recover_dry_run_does_not_call_repair(self):
         self.run_cmd()
@@ -1260,6 +1369,8 @@ class LauncherScriptTests(unittest.TestCase):
                     self.assertEqual(result.stdout.splitlines()[0], title)
                     for name in canonical:
                         self.assertIn(name, result.stdout)
+                    self.assertIn("recover [--json] [--apply <step>] | safe-mode", result.stdout)
+                    self.assertIn("recuperar [--json] [--aplicar <passo>] | modo-seguro", result.stdout)
                     for removed in ("preview", "previa", "[legacy]", "[legado]",
                                     "--com-jay", "--with-jay"):
                         self.assertNotIn(removed, result.stdout)

@@ -285,6 +285,7 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
 - [ ] Improve keybind responsiveness: immediate feedback with no perceptible delay, lost taps or duplicate firing for Super, taps, chords and custom shortcuts.
 - [ ] Mature the Shell as a whole: consistent, responsive and accessible bar, launcher and open animations across supported styles.
 - [ ] Redesign the installer with a guided flow and safe recovery. Required for 1.0 stable.
+- [ ] **1.0 closer — Rust compositor integration core:** port session identity, observation, commands and safe configuration application to Rust across the four compositors, preserving QML, installer and tests and keeping the current Python backend as the parity reference. Plan: `docs/superpowers/plans/2026-12-22-rust-compositor-core.md`.
 - [ ] Define and implement the 1.0 stable differentiator after the ongoing research; closing the stable release remains out of this cycle.
 - [ ] Offer stable, beta and nightly update channels with release notes in the updater.
 - [ ] Provide guided recovery and a safe mode to restore a working configuration.

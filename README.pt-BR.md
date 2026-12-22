@@ -285,6 +285,7 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
 - [ ] Melhorar a responsividade das keybinds: resposta imediata, sem atraso perceptível, perda ou disparo duplicado em Super, toques, combinações e atalhos personalizados.
 - [ ] Amadurecer a Shell como um todo: barra, lançador e animações de abertura consistentes, responsivas e acessíveis nos estilos suportados.
 - [ ] Reformular o instalador com fluxo guiado e recuperação segura. É pré-requisito para a 1.0 stable.
+- [ ] **Fechamento da 1.0 — núcleo Rust de integração com compositores:** portar identidade da sessão, observação, comandos e aplicação segura de configuração para Rust nos quatro compositores, preservando QML, instalador e testes e mantendo o Python atual como referência de paridade. Plano em `docs/superpowers/plans/2026-12-22-rust-compositor-core.md`.
 - [ ] Definir e implementar o diferencial da 1.0 stable após concluir as pesquisas em andamento; o fechamento da stable permanece fora deste ciclo.
 - [ ] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador.
 - [ ] Oferecer recuperação guiada e modo seguro para restaurar uma configuração funcional.

@@ -143,7 +143,7 @@ Item {
     }
     function updateClosing():void {
         if (hovering.hovered || surfaceHovered || !visible) closing.stop()
-        else if (automatic && raised) closing.restart()
+        else if (automatic) closing.restart()
     }
     function hoverItem(index:int):void {
         if (!raised) return

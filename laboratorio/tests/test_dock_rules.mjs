@@ -176,7 +176,11 @@ test("Dock auto-hide tracks pointer hover over the raised surface, not only the 
     assert.ok(hit > surfaceHandler, "surfaceHovering must live on an ancestor outside hit")
     assert.match(appDock, /property bool surfaceHovered:\s*false/)
     assert.match(appDock, /readonly property bool raised:[^\n]*hovering\.hovered[^\n]*surfaceHovered[^\n]*closing\.running/)
-    assert.match(appDock, /function updateClosing\(\):\s*void\s*\{[\s\S]*?hovering\.hovered \|\| surfaceHovered[\s\S]*?automatic && raised[\s\S]*?closing\.restart\(\)/)
+    const updateClosing = appDock.match(/function updateClosing\(\):\s*void\s*\{([\s\S]*?)\n    \}/)
+    assert.ok(updateClosing, "missing updateClosing helper")
+    assert.match(updateClosing[1], /if \(hovering\.hovered \|\| surfaceHovered \|\| !visible\) closing\.stop\(\)/)
+    assert.match(updateClosing[1], /else if \(automatic\) closing\.restart\(\)/)
+    assert.doesNotMatch(updateClosing[1], /automatic && raised/) // leaving must start the hide delay even after raised recalculates to false
     const surfaceBlock = appDock.slice(surfaceHandler, hit)
     assert.match(surfaceBlock, /onHoveredChanged:[\s\S]*?if \(!dock\.raised\) return[\s\S]*?dock\.surfaceHovered = hovered[\s\S]*?dock\.updateClosing\(\)/)
     assert.match(appDock, /onRaisedChanged:\s*\{[\s\S]*?if \(raised\)[\s\S]*?surfaceHovered = surfaceHovering\.hovered[\s\S]*?else \{[\s\S]*?surfaceHovered = false/)

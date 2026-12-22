@@ -34,20 +34,12 @@ Flickable {
     property string pendingChannel: ""
     property string recoveryPending: ""
     property var recoveryTrigger: null
+    property bool recoveryFocusSettle: false
     readonly property bool recoveryConfirming: recoveryPending !== ""
     readonly property bool recoverySuccess: !recoveryBusy && !recoveryError &&
         ["finish", "rollback", "repair", "profile"].includes(recoveryCompleted)
-    readonly property bool recoveryBlocked: !recoveryAvailable ||
-        ["managed", "nested", "unavailable"].includes(recoveryError)
-    readonly property var recoverySteps: {
-        const report = recoveryReport
-        const keys = ["finish", "rollback", "repair", "profile"]
-        if (!report?.steps) return []
-        return keys.map(key => ({
-            key: key,
-            reason: typeof report.steps[key]?.reason === "string" ? report.steps[key].reason : ""
-        })).filter(item => report.steps[item.key]?.available === true)
-    }
+    readonly property bool recoveryBlocked: !recoveryAvailable || recoveryError === "managed"
+    readonly property var recoverySteps: availableRecoverySteps(recoveryReport)
     readonly property bool recoveryEmpty: !recoveryBusy && !recoveryError && !recoverySuccess &&
         !!recoveryReport && recoveryReport.ok === true && recoverySteps.length === 0
     readonly property bool recoveryControls: recoveryAvailable && !recoveryBusy && !recoveryBlocked &&
@@ -69,11 +61,29 @@ Flickable {
         readonly property color accentText: Looks.foregroundFor(accent)
         readonly property color muted: Qt.alpha(ink, .78)
     }
+    Connections {
+        target: page.service
+        function onBusyChanged() {
+            if (page.service?.busy) return
+            const action = page.service?.completed || page.service?.failed
+            if (["check", "apply", "rollback", "pin", "channel"].includes(action))
+                Qt.callLater(page.readRecovery)
+        }
+    }
+    function availableRecoverySteps(report: var): var {
+        const keys = ["finish", "rollback", "repair", "profile"]
+        if (report?.ok !== true || !report?.steps) return []
+        return keys.map(key => ({
+            key: key,
+            reason: typeof report.steps[key]?.reason === "string" ? report.steps[key].reason : ""
+        })).filter(item => report.steps[item.key]?.available === true)
+    }
     function readLocal(): void {
         if (available && !busy && !recoveryBusy) service.start("info")
     }
     function readRecovery(): void {
-        if (recoveryAvailable && !recoveryBusy) recoveryService.read()
+        if (recoveryAvailable && !recoveryBusy && !busy && !confirming && !recoveryConfirming)
+            recoveryService.read()
     }
     Component.onCompleted: {
         Qt.callLater(readLocal)
@@ -88,6 +98,16 @@ Flickable {
         recoveryPending = ""
         recoveryTrigger = null
         if (recoveryAvailable) Qt.callLater(readRecovery)
+    }
+    onRecoveryBusyChanged: {
+        if (recoveryBusy || !recoveryFocusSettle) return
+        recoveryFocusSettle = false
+        Qt.callLater(function() {
+            if (recoveryCheck && recoveryCheck.visible && recoveryCheck.enabled)
+                recoveryCheck.forceActiveFocus(Qt.TabFocusReason)
+            else if (recoveryCard)
+                recoveryCard.forceActiveFocus(Qt.TabFocusReason)
+        })
     }
     function branch(name: string): string {
         return name === "beta" || name === "nightly" ? name : "main"
@@ -147,9 +167,13 @@ Flickable {
     function confirmRecovery(): void {
         const step = recoveryPending
         if (!recoveryConfirming || !recoveryStepReady(step)) return
+        if (!recoveryService.apply(step)) return
         recoveryPending = ""
         recoveryTrigger = null
-        recoveryService.apply(step)
+        recoveryFocusSettle = true
+        Qt.callLater(function() {
+            if (recoveryCard) recoveryCard.forceActiveFocus(Qt.TabFocusReason)
+        })
     }
     function revealRecovery(): void {
         if (!recoveryCard) return
@@ -241,6 +265,7 @@ Flickable {
         case "rollback": return I18n.t("Modo seguro: voltar à versão anterior")
         case "editor": return I18n.t("Modo seguro: restaurar perfil")
         case "reinstall": return I18n.t("Modo seguro: reinstalar")
+        case "diagnostic": return I18n.t("Modo seguro: diagnóstico incompleto")
         }
         return I18n.t("Modo seguro")
     }
@@ -252,6 +277,9 @@ Flickable {
         if (recoveryError === "managed") return I18n.t("Recuperação gerenciada pelo sistema")
         if (recoveryError === "nested" || recoveryError === "unavailable")
             return I18n.t("Recuperação indisponível")
+        if (recoveryReport?.ok === false && recoveryReport?.safeMode === "diagnostic" &&
+                (recoveryError === "failed" || recoveryError === "diagnostic"))
+            return I18n.t("Diagnóstico incompleto")
         if (recoveryError) return I18n.t("Não foi possível concluir a recuperação")
         if (recoverySuccess) return successHeadline(recoveryCompleted)
         if (recoveryReport?.ok === true && recoverySteps.length > 0)
@@ -332,8 +360,16 @@ Flickable {
         return typeof reason === "string" && reason.length > 0 ? I18n.t(reason) : ""
     }
     function recoverySummary(): string {
+        if (recoveryReport?.ok !== true) return ""
         const summary = recoveryReport?.summary
         return typeof summary === "string" && summary.length > 0 ? I18n.t(summary) : ""
+    }
+    function recoveryDiagnosticText(): string {
+        const report = recoveryReport
+        if (!report || report.ok !== false || report.safeMode !== "diagnostic") return ""
+        const raw = typeof report.error === "string" ? report.error : ""
+        const clean = raw.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 2048)
+        return clean ? I18n.t(clean) : ""
     }
     function recoveryEmptyText(): string {
         if (recoveryReport?.safeMode === "reinstall")
@@ -352,11 +388,15 @@ Flickable {
             return I18n.t("A recuperação não está disponível neste contexto. Abra os ajustes na sua sessão ou no editor local.")
         case "nested":
             return I18n.t("A recuperação não roda em ambiente convidado ou aninhado. Nada foi alterado.")
+        case "diagnostic":
+            return I18n.t("O diagnóstico da instalação está incompleto. Nada foi alterado; confira os detalhes e tente verificar novamente.")
         case "skipped":
             return I18n.t("O recuperador não aplicou o passo pedido. O plano atualizado continua visível; nada foi apagado.")
         case "invalid":
             return I18n.t("A resposta do recuperador não passou na validação estrita. Nada foi alterado.")
         case "failed":
+            if (recoveryReport?.ok === false && recoveryReport?.safeMode === "diagnostic")
+                return I18n.t("O diagnóstico da instalação está incompleto. Nada foi alterado; confira os detalhes e tente verificar novamente.")
             return I18n.t("A recuperação não foi concluída. O plano anterior continua visível e nada foi apagado.")
         }
         return I18n.t("A recuperação não foi concluída. O plano anterior continua visível e nada foi apagado.")
@@ -692,10 +732,21 @@ Flickable {
             objectName: "shell-recovery-card"
             id: recoveryCard
             visible: !!page.recoveryService
+            activeFocusOnTab: true
             width: column.width
             height: recoveryBody.implicitHeight + page.pad * 1.6
             radius: page.radius
             color: page.surface
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -3
+                z: 1
+                visible: recoveryCard.activeFocus
+                color: "transparent"
+                radius: page.radius + 3
+                border.width: 2
+                border.color: swatch.ink
+            }
             ColumnLayout {
                 id: recoveryBody
                 x: page.pad; y: page.pad * .8
@@ -728,6 +779,15 @@ Flickable {
                     visible: !!text
                     color: swatch.muted
                     text: page.recoverySummary()
+                    Accessible.role: Accessible.StaticText
+                }
+                Label {
+                    objectName: "recovery-diagnostic"
+                    Layout.fillWidth: true
+                    visible: !!text
+                    color: swatch.muted
+                    text: page.recoveryDiagnosticText()
+                    maximumLineCount: 12
                     Accessible.role: Accessible.StaticText
                 }
                 Label {

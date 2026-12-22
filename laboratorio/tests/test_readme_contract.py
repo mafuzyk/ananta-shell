@@ -214,6 +214,8 @@ class ReadmeContract(unittest.TestCase):
             "beta",
             "nightly",
             "8192",
+            "64 KiB",
+            "NOTES_READ_LIMIT",
             "notesTruncated",
             "update-channel",
             "nochannel",
@@ -226,6 +228,8 @@ class ReadmeContract(unittest.TestCase):
             "beta",
             "nightly",
             "8192",
+            "64 KiB",
+            "NOTES_READ_LIMIT",
             "notesTruncated",
             "update-channel",
             "nochannel",
@@ -332,6 +336,7 @@ class ReadmeContract(unittest.TestCase):
             "function validReport(", "function validApplyResult(",
             "validApplyForStep(", "data.after",
             "available", "busy", "completed", "report",
+            "diagnostic",
         ):
             self.assertIn(marker, service)
         self.assertNotIn("--aplicar\"])", service)
@@ -343,6 +348,9 @@ class ReadmeContract(unittest.TestCase):
             "recovery-busy", "Keys.onEscapePressed", "forceActiveFocus", "Accessible.role",
             "ProgressBar", "profile.motion", "dados pessoais", "I18n.t",
             "recoveryStepReady", "!page.recoveryBusy",
+            "recovery-diagnostic", "recoveryDiagnosticText",
+            "Modo seguro: diagnóstico incompleto", "Diagnóstico incompleto",
+            "availableRecoverySteps", "onBusyChanged", "activeFocusOnTab",
         ):
             self.assertIn(marker, page)
         self.assertNotIn("RichText", page)
@@ -358,6 +366,7 @@ class ReadmeContract(unittest.TestCase):
         self.assertIn('assert os.environ["MAFU_NESTED"] and os.environ["ANANTA_UI_TEST"]', fixture)
         self.assertIn("recovery-requests", fixture)
         self.assertIn('"after": healthy_report', fixture)
+        self.assertIn('"warnings"', fixture)
         self.assertIn('["recuperar", "--json", "--aplicar", "profile"]', validator)
         self.assertIn('["recuperar", "--json", "--aplicar", "rollback"]', validator)
         self.assertIn('["recuperar", "--json", "--aplicar", "repair"]', validator)

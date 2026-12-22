@@ -476,12 +476,22 @@ test("Guided recovery protocol validates strict responses and keeps read-only co
     assert.equal(ctx.validApplyForStep(applied, "rollback"), true)
     assert.equal(ctx.validApplyForStep(applied, "repair"), false)
     assert.equal(ctx.validApplyResult({...applied, applied: [{action: "bogus", result: 1}]}), false)
-    assert.equal(ctx.validApplyResult({...applied, applied: [{action: "rollback", result: "x".repeat(4096)}]}), false)
+    assert.equal(ctx.validApplyResult({...applied, applied: [{action: "rollback", result: "x".repeat(20000)}]}), false)
     assert.equal(ctx.validApplyResult({...applied, applied: [{action: "rollback", result: null}]}), false)
     assert.equal(ctx.validApplyResult({...applied, applied: [{action: "rollback", result: true}]}), false)
     assert.equal(ctx.validApplyResult({...applied, applied: [{action: "rollback", result: 42}]}), false)
     assert.equal(ctx.validApplyResult({...applied, applied: [{action: "rollback", result: {value: 1}}]}), true)
     assert.equal(ctx.validApplyResult({...applied, applied: [{action: "rollback", result: ["x"]}]}), true)
+    const warnings = Array.from({length: 48}, (_, index) =>
+        `${index}: aviso de restauração do perfil — ${"detalhe ".repeat(20)}`)
+    assert.ok(JSON.stringify(warnings).length > 8192)
+    assert.ok(JSON.stringify(warnings).length < 16384)
+    const profileApplied = {...applied,
+        applied: [{action: "profile", result: {ok: true, warnings}}]}
+    assert.equal(ctx.validApplyResult(profileApplied), true)
+    assert.equal(ctx.validApplyForStep(profileApplied, "profile"), true)
+    assert.equal(ctx.validApplyResult({...profileApplied,
+        applied: [{action: "profile", result: {ok: true, warnings: ["x".repeat(17000)]}}]}), false)
     assert.equal(ctx.validApplyResult({...applied,
         applied: [{action: "rollback", result: "a"}, {action: "repair", result: "b"}]}), false)
     assert.equal(ctx.validApplyResult({...applied, skipped: [{action: "profile", reason: "x".repeat(4096)}]}), false)
@@ -505,9 +515,49 @@ test("Guided recovery protocol validates strict responses and keeps read-only co
     assert.equal(ctx.validApplyResult({...applied, warnings: []}), true)
     for (const reason of ["python", "unavailable", "managed", "nested", "invalid", "failed"])
         assert.equal(ctx.effectiveError({ok: false, reason}), reason)
-    assert.equal(ctx.effectiveError({ok: false, reason: "unknown"}), "")
-    assert.equal(ctx.effectiveError({ok: false, error: "gerenciado pelo sistema"}), "managed")
-    assert.equal(ctx.effectiveError({ok: false, errors: [{action: "rollback", error: "aninhado"}]}), "nested")
+    assert.equal(ctx.effectiveError({ok: false, reason: "unknown"}), "failed")
+    assert.equal(ctx.effectiveError({ok: false,
+        summary: "Bloco gerenciado aninhado ou incompleto.",
+        errors: ["Bloco gerenciado sem marcador final."]}), "failed")
+    assert.equal(ctx.effectiveError({ok: false,
+        error: "A cópia informada não é gerenciada pela Ananta."}), "failed")
+    assert.equal(ctx.effectiveError({ok: false, reason: "managed",
+        summary: "Bloco gerenciado aninhado ou incompleto."}), "managed")
+    assert.equal(ctx.effectiveError({ok: false, reason: "nested",
+        summary: "Bloco gerenciado aninhado ou incompleto."}), "nested")
+    const diagnostic = JSON.parse(JSON.stringify(report))
+    diagnostic.ok = false
+    diagnostic.safeMode = "diagnostic"
+    diagnostic.summary = "O diagnóstico da instalação está incompleto."
+    diagnostic.error = "Bloco gerenciado aninhado ou incompleto."
+    for (const key of Object.keys(diagnostic.steps))
+        diagnostic.steps[key] = {available: false, reason: "Diagnóstico incompleto."}
+    assert.equal(ctx.validReport(diagnostic), true)
+    assert.equal(ctx.effectiveError(diagnostic), "failed")
+    assert.equal(ctx.validReport({...diagnostic, safeMode: "unknown"}), false)
+})
+
+test("Guided recovery only blocks environment state from explicit reasons and lets reads clear stale errors", () => {
+    const source = read("RecoveryService.qml")
+    const launches = []
+    const ctx = {available: true, error: "", busy: false,
+        launch(action, args) { launches.push([action, args]) }}
+    runInNewContext(qmlFunction(source, "blocked") + "\n" + qmlFunction(source, "read"), ctx)
+    ctx.error = "nested"
+    assert.equal(ctx.blocked(), false)
+    assert.equal(ctx.read(), true)
+    ctx.error = "unavailable"
+    assert.equal(ctx.blocked(), false)
+    assert.equal(ctx.read(), true)
+    ctx.error = "managed"
+    assert.equal(ctx.blocked(), true)
+    assert.equal(ctx.read(), false)
+    ctx.available = false
+    ctx.error = "unavailable"
+    assert.equal(ctx.blocked(), true)
+    assert.equal(ctx.read(), false)
+    assert.equal(launches.length, 2)
+    assert.match(qmlFunction(source, "launch"), /error = ""[\s\S]*failed = ""[\s\S]*completed = ""/)
 })
 
 test("Guided recovery apply sends one explicit step and uses the returned after report", () => {
@@ -599,6 +649,76 @@ test("Recovery UI blocks update actions during recovery and makes profile action
     assert.equal(ready.recoveryStepReady("profile"), false)
 })
 
+test("Recovery UI guards automatic reads, restores focus, and hides diagnostic steps", () => {
+    const page = read("ShellUpdatePage.qml")
+    const readCtx = {
+        recoveryAvailable: true, recoveryBusy: false, busy: true,
+        confirming: false, recoveryConfirming: false,
+        recoveryService: {calls: 0, read() { this.calls++ }}
+    }
+    runInNewContext(qmlFunction(page, "readRecovery"), readCtx)
+    readCtx.readRecovery()
+    assert.equal(readCtx.recoveryService.calls, 0)
+    readCtx.busy = false
+    readCtx.recoveryBusy = true
+    readCtx.readRecovery()
+    assert.equal(readCtx.recoveryService.calls, 0)
+    readCtx.recoveryBusy = false
+    readCtx.confirming = true
+    readCtx.readRecovery()
+    assert.equal(readCtx.recoveryService.calls, 0)
+    readCtx.confirming = false
+    readCtx.readRecovery()
+    assert.equal(readCtx.recoveryService.calls, 1)
+    assert.match(page, /Connections \{[\s\S]*?target:\s*page\.service[\s\S]*?onBusyChanged[\s\S]*?page\.readRecovery/)
+    assert.match(page, /function confirmRecovery\(\): void \{[\s\S]*?recoveryCard\.forceActiveFocus/)
+    assert.match(page, /onRecoveryBusyChanged:[\s\S]*?recoveryCheck\.forceActiveFocus/)
+    assert.match(page, /activeFocusOnTab:\s*true/)
+    assert.match(page, /recoveryBlocked:\s*!recoveryAvailable \|\| recoveryError === "managed"/)
+    const stepsCtx = {}
+    runInNewContext(qmlFunction(page, "availableRecoverySteps"), stepsCtx)
+    const steps = {
+        finish: {available: true, reason: "fim"},
+        rollback: {available: true, reason: "volta"},
+        repair: {available: false, reason: "sem reparo"},
+        profile: {available: true, reason: "perfil"}
+    }
+    assert.deepEqual(Array.from(stepsCtx.availableRecoverySteps({ok: true, steps}), item => item.key),
+        ["finish", "rollback", "profile"])
+    assert.deepEqual(Array.from(stepsCtx.availableRecoverySteps({ok: false, steps})), [])
+})
+
+test("Recovery UI reports incomplete diagnostics without misleading summaries", () => {
+    const page = read("ShellUpdatePage.qml")
+    const service = read("RecoveryService.qml")
+    assert.match(service, /"diagnostic"/)
+    const ctx = {
+        recoveryAvailable: true, recoveryBusy: false, recoveryConfirming: false,
+        recoveryError: "failed", I18n: {t: source => source},
+        recoveryReport: {
+            ok: false, safeMode: "diagnostic", summary: "A instalação está íntegra.",
+            error: "Bloco gerenciado aninhado ou incompleto.\n<script>x</script>"
+        }
+    }
+    for (const name of ["safeModeText", "recoveryStatus", "recoveryErrorText",
+        "recoverySummary", "recoveryDiagnosticText"])
+        runInNewContext(qmlFunction(page, name), ctx)
+    assert.equal(ctx.safeModeText(), "Modo seguro: diagnóstico incompleto")
+    assert.equal(ctx.recoveryStatus(), "Diagnóstico incompleto")
+    assert.match(ctx.recoveryErrorText(), /diagnóstico da instalação está incompleto/)
+    assert.equal(ctx.recoverySummary(), "")
+    assert.equal(ctx.recoveryDiagnosticText(),
+        "Bloco gerenciado aninhado ou incompleto. <script>x</script>")
+    assert.match(page, /objectName:\s*"recovery-diagnostic"/)
+    ctx.recoveryError = "managed"
+    assert.equal(ctx.recoveryStatus(), "Recuperação gerenciada pelo sistema")
+    ctx.recoveryError = "unavailable"
+    assert.equal(ctx.recoveryStatus(), "Recuperação indisponível")
+    ctx.recoveryError = "failed"
+    ctx.recoveryReport = {ok: true, safeMode: "healthy", summary: "Tudo certo.", error: ""}
+    assert.equal(ctx.recoveryDiagnosticText(), "")
+})
+
 test("Update service uses notesTruncated flag and validates optional boolean", () => {
     const source = read("ShellUpdateService.qml")
     assert.match(source, /readonly property bool notesLimited:\s*info\?\.notesTruncated === true/)
@@ -656,7 +776,11 @@ test("Guided recovery copy and backend reasons translate to English", () => {
         ["A instalação está íntegra e não precisa de recuperação.",
             "The installation is intact and doesn’t need recovery."],
         ["O registro de atualização está inválido; nenhuma ação automática está disponível.",
-            "The update record is invalid; no automatic action is available."]
+            "The update record is invalid; no automatic action is available."],
+        ["Modo seguro: diagnóstico incompleto", "Safe mode: incomplete diagnosis"],
+        ["Diagnóstico incompleto", "Incomplete diagnosis"],
+        ["O diagnóstico da instalação está incompleto. Nada foi alterado; confira os detalhes e tente verificar novamente.",
+            "The installation diagnosis is incomplete. Nothing was changed; review the details and check again."]
     ]
     for (const [source, target] of direct) {
         assert.equal(lang.translate("en", source), target)

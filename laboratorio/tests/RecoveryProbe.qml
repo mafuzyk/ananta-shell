@@ -53,10 +53,13 @@ ShellRoot {
     }
     TestEvent { id: events }
     function find(item: var, key: string): var {
+        return findNamed(item, "recovery-"+key)
+    }
+    function findNamed(item: var, name: string): var {
         if (!item?.visible) return null
-        if (item.objectName === "recovery-"+key) return item
+        if (item.objectName === name) return item
         for (const c of item.children || []) {
-            const child = find(c, key)
+            const child = findNamed(c, name)
             if (child) return child
         }
         return null
@@ -89,7 +92,13 @@ ShellRoot {
         id: tick
         interval: 90; repeat: true; running: true
         onTriggered: {
-            if (test.saving || test.keying || recovery.busy) return
+            if (test.saving || test.keying) return
+            if (recovery.busy) {
+                if (page.recoveryFocusSettle &&
+                    !test.findNamed(page, "shell-recovery-card")?.activeFocus)
+                    return test.fail("busy focus")
+                return
+            }
             const status = test.find(page, "status")
             if (!status || status.truncated) return test.fail("headline")
             switch (test.step) {
@@ -146,7 +155,8 @@ ShellRoot {
                     status.text !== "Versão anterior restaurada" ||
                     !test.find(page, "success") ||
                     test.find(page, "success").text.indexOf("dados pessoais") < 0 ||
-                    test.find(page, "step-rollback"))
+                    test.find(page, "step-rollback") ||
+                    !test.find(page, "check")?.activeFocus)
                     return test.fail("rollback success")
                 test.shot("success")
                 test.press("check")
@@ -227,7 +237,8 @@ ShellRoot {
                     status.text !== "Last profile restored" ||
                     !test.find(page, "success") ||
                     test.find(page, "success").text.indexOf("personal data") < 0 ||
-                    test.find(page, "step-profile"))
+                    test.find(page, "step-profile") ||
+                    !test.find(page, "check")?.activeFocus)
                     return test.fail("profile success")
                 test.shot("profile-success")
                 test.press("check")
@@ -266,7 +277,8 @@ ShellRoot {
                     status.text !== "Session configuration repaired" ||
                     !test.find(page, "success") ||
                     test.find(page, "success").text.indexOf("without restarting") < 0 ||
-                    test.find(page, "step-repair"))
+                    test.find(page, "step-repair") ||
+                    !test.find(page, "check")?.activeFocus)
                     return test.fail("repair success")
                 test.shot("repair-success")
                 test.press("check")

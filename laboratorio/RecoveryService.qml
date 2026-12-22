@@ -23,7 +23,7 @@ Scope {
 
     function validReport(data: var): bool {
         const stepKeys = ["finish", "rollback", "repair", "profile"]
-        const modes = ["editor", "repair", "rollback", "reinstall", "healthy"]
+        const modes = ["editor", "repair", "rollback", "reinstall", "healthy", "diagnostic"]
         const isObject = value => !!value && typeof value === "object" && !Array.isArray(value)
         const text = (value, max) => typeof value === "string" && value.length <= max
         const words = value => Array.isArray(value) && value.length <= 16 &&
@@ -57,7 +57,7 @@ Scope {
         if (!validReport(data.report)) return false
         if (data.after !== undefined && !validReport(data.after)) return false
         const bounded = value => (typeof value === "string" || Array.isArray(value) || isObject(value)) &&
-            JSON.stringify(value).length <= 2048
+            JSON.stringify(value).length <= 16384
         if (!Array.isArray(data.applied) || data.applied.length > 1 ||
                 !data.applied.every(item => isObject(item) && stepKeys.includes(item.action) &&
                     bounded(item.result))) return false
@@ -82,18 +82,11 @@ Scope {
         const reasons = ["python", "unavailable", "managed", "nested", "invalid", "failed"]
         const reason = data?.reason
         if (typeof reason === "string" && reasons.includes(reason)) return reason
-        const value = item => typeof item === "string" ? item : ""
-        const errors = Array.isArray(data?.errors)
-            ? data.errors.map(item => value(item) || (typeof item?.error === "string" ? item.error : "")).join(" ")
-            : ""
-        const combined = [value(data?.error), errors, value(data?.summary)].join(" ")
-        if (/aninhado|convidado|root|conta comum/i.test(combined)) return "nested"
-        if (/gerenciad|managed/i.test(combined)) return "managed"
-        return ""
+        return data?.ok === false ? "failed" : ""
     }
 
     function blocked(): bool {
-        return !available || ["managed", "nested", "unavailable"].includes(error)
+        return !available || error === "managed"
     }
 
     function read(): bool {

@@ -133,7 +133,10 @@ elif index == 5:
         "ok": True,
         "report": profile_report,
         "after": healthy_report,
-        "applied": [{"action": "profile", "result": {"ok": True}}],
+        "applied": [{"action": "profile", "result": {
+            "ok": True,
+            "warnings": [f"Aviso {i}: " + "detalhe " * 20 for i in range(48)],
+        }}],
         "skipped": [
             {"action": "finish", "reason": no_pending},
             {"action": "rollback", "reason": profile_steps["rollback"]["reason"]},

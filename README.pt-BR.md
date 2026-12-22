@@ -146,9 +146,13 @@ Na primeira vez que pressionar **Super + V**, escolha **Só texto** ou **Texto e
 
 ## Atualizações e recuperação
 
-Abra **Ajustes → Atualizações** e escolha **Verificar atualizações**. A Ananta usa o Git para comparar os arquivos instalados com a branch `main` no GitHub. Confira a versão e o commit antes de escolher **Instalar atualização → Baixar e instalar**. Se você iniciou a Ananta pela pasta do projeto, escolha **Instalar nesta conta** para criar uma instalação local.
+Abra **Ajustes → Atualizações** e escolha **Verificar atualizações**. A Ananta usa o Git para comparar os arquivos instalados com a branch do canal escolhido no GitHub. Confira a versão e o commit antes de escolher **Instalar atualização → Baixar e instalar**. Se você iniciou a Ananta pela pasta do projeto, escolha **Instalar nesta conta** para criar uma instalação local.
 
-A nova versão entra em uso na próxima vez que você abrir a Ananta. A sessão atual, o perfil e os pacotes do sistema permanecem intactos. Para voltar, escolha **Restaurar versão anterior**. Essa opção funciona mesmo sem internet.
+**Canais de atualização.** Em **Ajustes → Atualizações**, escolha entre `stable`, `beta` e `nightly`. O canal fica em `~/.local/state/ananta/update-channel` (respeitando `XDG_STATE_HOME`) e só muda após confirmação explícita e resposta do atualizador; a oferta anterior é descartada e é preciso verificar novamente. O canal `stable` aponta provisoriamente para `main`, enquanto `beta` e `nightly` usam as branches de mesmo nome. As branches remotas precisam ser publicadas no GitHub para o funcionamento de ponta a ponta.
+
+**Notas de lançamento.** Quando o release inclui um `RELEASE_NOTES.md` na raiz, a página mostra as notas como texto puro, até 8192 bytes, sem interpretar HTML. Sem o arquivo, a página informa que não há notas; se o canal não existir no GitHub, aparece o erro `nochannel` e a restauração offline continua disponível.
+
+A nova versão entra em uso na próxima vez que você abrir a Ananta pelo iniciador. A sessão atual, o perfil e os pacotes do sistema permanecem intactos. Para voltar, escolha **Restaurar versão anterior**. Essa opção funciona mesmo sem internet.
 
 Se a Ananta já inicia automaticamente, escolha **Usar no próximo login** para atualizar essa cópia também. Seus atalhos e ajustes de tela serão mantidos. A lista de pacotes do sistema nos ajustes rápidos é independente das atualizações da Ananta.
 
@@ -289,7 +293,7 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
 - [ ] Reformular o instalador com fluxo guiado e recuperação segura. É pré-requisito para a 1.0 stable.
 - [ ] **Fechamento da 1.0 — núcleo Rust de integração com compositores:** portar identidade da sessão, observação, comandos e aplicação segura de configuração para Rust nos quatro compositores, preservando QML, instalador e testes e mantendo o Python atual como referência de paridade. Plano em `docs/superpowers/plans/2026-12-22-rust-compositor-core.md`.
 - [ ] Definir e implementar o diferencial da 1.0 stable após concluir as pesquisas em andamento; o fechamento da stable permanece fora deste ciclo.
-- [ ] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador.
+- [x] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador. *(implementado no atualizador; branches remotas e `RELEASE_NOTES.md` precisam ser publicados)*
 - [ ] Oferecer recuperação guiada e modo seguro para restaurar uma configuração funcional.
 - [x] Automatizar testes de regressão em CI (GitHub Actions rodando `contrato --puro`, checagens de script e validação do instalador). *(concluído em `main`)*
 - [x] Ampliar o convidado isolado para cobrir `Windows 8.1 Revamped`, atalhos personalizados e apps padrões, e verificar atualizações e estabilidade em Hyprland, Niri, MangoWC e labwc. *(implementado no fixture isolado; rodada nativa opt-in)*

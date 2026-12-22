@@ -9,28 +9,70 @@ log = Path(__file__).with_name("shell-update-requests")
 calls = log.read_text().splitlines() if log.exists() else []
 index = len(calls)
 old, new, head = "a" * 64, "b" * 64, "c" * 40
+notes = "<b>Beta</b> & <script>alert(1)</script>\n- Novidades\n- Fixes"
 expected = [
-    ["info"], ["check"], ["apply", old, head], ["pin", new, old],
-    ["rollback", new], ["check"], ["check"], ["info"], ["check"],
-    ["check"], ["apply", old, head], ["info"],
+    ["info"],
+    ["channel", old, "beta"],
+    ["check"],
+    ["apply", old, head, "beta"],
+    ["pin", new, old],
+    ["rollback", new],
+    ["check"],
+    ["check"],
+    ["info"],
+    ["check"],
+    ["check"],
+    ["apply", old, head, "beta"],
+    ["channel", old, "nightly"],
+    ["check"],
+    ["info"],
 ]
 assert sys.argv[1:] == expected[index], (index, sys.argv)
 with log.open("a") as output:
     print(sys.argv[1], file=output)
-if index in (5, 10):
+if index in (6, 11):
     print(json.dumps(dict(ok=False, reason="network")))
     sys.exit(1)
-if index == 11:
+if index == 13:
+    print(json.dumps(dict(ok=False, reason="nochannel")))
+    sys.exit(1)
+if index == 14:
     print(json.dumps(dict(ok=False, reason="managed")))
     sys.exit(1)
-if index == 8:
+if index == 9:
     print('{"ok":true,"revision":"--invalid"}')
     sys.exit(0)
-changed = index in (2, 3)
-result = dict(ok=True, key=new if changed else old, installed=new if changed else old,
-              version="0.2.0" if changed else "0.1.0-beta.1", running=old,
-              runningVersion="0.1.0-beta.1", previous="" if index < 2 else old if changed else new,
-              pin=old if index < 3 else new)
-if index in (1, 6, 9):
-    result.update(revision=head, remoteVersion="0.2.0", different=index != 6)
+if index == 0:
+    result = dict(ok=True, key=old, installed=old, version="0.1.0-beta.1", running=old,
+                  runningVersion="0.1.0-beta.1", previous="", pin=old, channel="stable")
+elif index == 1:
+    result = dict(ok=True, key=old, installed=old, version="0.1.0-beta.1", running=old,
+                  runningVersion="0.1.0-beta.1", previous="", pin=old, channel="beta")
+elif index == 2:
+    result = dict(ok=True, key=old, installed=old, version="0.1.0-beta.1", running=old,
+                  runningVersion="0.1.0-beta.1", previous="", pin=old, channel="beta",
+                  revision=head, remoteVersion="0.2.0", different=True, notes=notes)
+elif index == 3:
+    result = dict(ok=True, key=new, installed=new, version="0.2.0", running=old,
+                  runningVersion="0.1.0-beta.1", previous=old, pin=old, channel="beta",
+                  notes=notes)
+elif index == 4:
+    result = dict(ok=True, key=new, installed=new, version="0.2.0", running=old,
+                  runningVersion="0.1.0-beta.1", previous=old, pin=new, channel="beta")
+elif index in (5, 8):
+    result = dict(ok=True, key=old, installed=old, version="0.1.0-beta.1", running=old,
+                  runningVersion="0.1.0-beta.1", previous=new, pin=new, channel="beta")
+elif index == 7:
+    result = dict(ok=True, key=old, installed=old, version="0.1.0-beta.1", running=old,
+                  runningVersion="0.1.0-beta.1", previous=new, pin=new, channel="beta",
+                  revision=head, remoteVersion="0.2.0", different=False, notes="")
+elif index == 10:
+    result = dict(ok=True, key=old, installed=old, version="0.1.0-beta.1", running=old,
+                  runningVersion="0.1.0-beta.1", previous=new, pin=new, channel="beta",
+                  revision=head, remoteVersion="0.2.0", different=True, notes="")
+elif index == 12:
+    result = dict(ok=True, key=old, installed=old, version="0.1.0-beta.1", running=old,
+                  runningVersion="0.1.0-beta.1", previous=new, pin=new, channel="nightly")
+else:
+    raise AssertionError(index)
 print(json.dumps(result))

@@ -146,7 +146,11 @@ The first time you press **Super + V**, choose **Text only** or **Text and image
 
 ## Updates and recovery
 
-Open **Settings → Updates** and choose **Check for updates**. Ananta uses Git to compare the installed files with the `main` branch on GitHub. You can review the version and commit before choosing **Install update → Download and install**. If you started from a checkout, choose **Install for this account** to create a local installation.
+Open **Settings → Updates** and choose **Check for updates**. Ananta uses Git to compare the installed files with the selected update channel branch on GitHub. You can review the version and commit before choosing **Install update → Download and install**. If you started from a checkout, choose **Install for this account** to create a local installation.
+
+**Update channels.** In **Settings → Updates**, choose between `stable`, `beta` and `nightly`. The channel is stored in `~/.local/state/ananta/update-channel` (respecting `XDG_STATE_HOME`) and only changes after explicit confirmation and an updater reply; the previous offer is cleared and you must check again. `stable` currently points to `main`, while `beta` and `nightly` use the branches with the same names. The remote branches must be published on GitHub for end-to-end use.
+
+**Release notes.** When a release includes `RELEASE_NOTES.md` at the root, the page shows the notes as plain text, up to 8192 bytes, without interpreting HTML. Without the file, the page says there are no notes; if the channel does not exist on GitHub, it reports `nochannel` and offline restore remains available.
 
 The launcher picks up the change the next time you open Ananta. Your current session, profile and system packages stay as they are. To switch back, choose **Restore previous version**. This works offline.
 
@@ -289,7 +293,7 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
 - [ ] Redesign the installer with a guided flow and safe recovery. Required for 1.0 stable.
 - [ ] **1.0 closer — Rust compositor integration core:** port session identity, observation, commands and safe configuration application to Rust across the four compositors, preserving QML, installer and tests and keeping the current Python backend as the parity reference. Plan: `docs/superpowers/plans/2026-12-22-rust-compositor-core.md`.
 - [ ] Define and implement the 1.0 stable differentiator after the ongoing research; closing the stable release remains out of this cycle.
-- [ ] Offer stable, beta and nightly update channels with release notes in the updater.
+- [x] Offer stable, beta and nightly update channels with release notes in the updater. *(implemented in the updater; remote branches and `RELEASE_NOTES.md` still need to be published)*
 - [ ] Provide guided recovery and a safe mode to restore a working configuration.
 - [x] Automate regression tests in CI (GitHub Actions running `contrato --puro`, script syntax checks and installer validation). *(completed on `main`)*
 - [x] Extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps, and verify updates and stability across Hyprland, Niri, MangoWC and labwc. *(implemented in the isolated guest fixture; native run opt-in)*

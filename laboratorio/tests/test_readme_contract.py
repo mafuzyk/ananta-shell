@@ -204,6 +204,38 @@ class ReadmeContract(unittest.TestCase):
             self.assertTrue(art.is_file(), name)
             self.assertGreater(art.stat().st_size, 0, name)
 
+    def test_update_channels_notes_and_roadmap_are_documented(self):
+        pt_markers = (
+            "- [x] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador.",
+            "stable",
+            "beta",
+            "nightly",
+            "`RELEASE_NOTES.md`",
+            "8192",
+            "update-channel",
+            "nochannel",
+            "Português",
+        )
+        en_markers = (
+            "- [x] Offer stable, beta and nightly update channels with release notes in the updater.",
+            "stable",
+            "beta",
+            "nightly",
+            "`RELEASE_NOTES.md`",
+            "8192",
+            "update-channel",
+            "nochannel",
+            "English",
+        )
+        for marker in pt_markers:
+            self.assertIn(marker, self.pt)
+        for marker in en_markers:
+            self.assertIn(marker, self.en)
+        for text in (self.pt, self.en):
+            self.assertIn("### 9.", text)  # keep the stable-release roadmap section
+            self.assertIn("Rust", text)  # preserve the Rust compositor roadmap marker
+            self.assertIn("guia" if text is self.pt else "guided", text)
+
 
 if __name__ == "__main__":
     unittest.main()

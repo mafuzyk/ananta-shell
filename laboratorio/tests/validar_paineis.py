@@ -396,7 +396,7 @@ time.sleep(20)
             assert "appIconTheme" not in state.get("tuning",{})
             return
         if os.environ.get("ANANTA_UPDATES_TEST")=="1":
-            assert len((app / "shell-update-requests").read_text().splitlines()) == 12
+            assert len((app / "shell-update-requests").read_text().splitlines()) == 15
             assert (app/"count").read_text()=="44"  # four per panel, one late worker, three edge cases
             return
         if short or any(os.environ.get(f"ANANTA_{mode}_TEST")=="1"

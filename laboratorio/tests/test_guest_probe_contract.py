@@ -69,19 +69,47 @@ class GuestProbeContractTests(unittest.TestCase):
         fixture = guest.default_app_fixture("browser", "guest-browser.desktop")
 
         self.assertEqual(fixture, {"browser": "guest-browser.desktop"})
+        for browser in ("guest-browser", "guest-browser.desktop"):
+            with self.subTest(browser=browser):
+                self.assertTrue(guest.default_app_persisted(
+                    {"defaultApps": {"browser": browser}}, fixture))
+        for shell in ({}, {"defaultApps": {}}, {"defaultApps": {"browser": "other"}}):
+            with self.subTest(shell=shell):
+                self.assertFalse(guest.default_app_persisted(shell, fixture))
+        self.assertFalse(guest.default_app_persisted(
+            {"defaultApps": {"browser": "guest-browser"}}, {"browser": "guest-browser"}))
         self.assertEqual(guest.XDG_STUBS, ("xdg-mime", "xdg-settings"))
         self.assertTrue(guest.default_apps_use_stubs(guest.XDG_STUBS))
         self.assertFalse(guest.default_apps_use_stubs(("xdg-mime", "/usr/bin/xdg-settings")))
+
+        probe_source = (FIXTURE / "Probe.qml.in").read_text(encoding="utf-8")
+        self.assertIn(
+            'defaultAppSelected:["guest-browser","guest-browser.desktop"].includes(p.defaultApps?.browser)',
+            probe_source,
+        )
+        guest_source = (FIXTURE / "guest.py").read_text(encoding="utf-8")
+        self.assertIn('xdg_file = ROOT/"state/xdg-defaults.json"', guest_source)
+        self.assertIn(
+            'json.loads(xdg_file.read_text()).get("browser") ==\n          "guest-browser.desktop"',
+            guest_source,
+        )
 
     def test_update_gate_blocks_guest_markers_before_external_work(self):
         self.assertEqual(guest.update_gate({}), None)
         for marker in guest.UPDATE_GATES:
             with self.subTest(marker=marker):
                 self.assertEqual(guest.update_gate({marker: ""}), marker)
-        source = (FIXTURE / "guest.py").read_text(encoding="utf-8")
+                self.assertEqual(guest.update_gate({marker: "1"}), marker)
+        probe_source = (FIXTURE / "Probe.qml.in").read_text(encoding="utf-8")
+        self.assertIn(
+            '["MAFU_NESTED", "ANANTA_GUEST", "WAYLAND_SOCKET"].some(key => Quickshell.env(key) !== undefined)',
+            probe_source,
+        )
+        self.assertNotIn("!!Quickshell.env", probe_source)
+        guest_source = (FIXTURE / "guest.py").read_text(encoding="utf-8")
         for marker in guest.UPDATE_GATES:
-            self.assertIn(marker, source)
-        self.assertIn("update_gate", source)
+            self.assertIn(marker, guest_source)
+        self.assertIn("update_gate", guest_source)
 
 
 if __name__ == "__main__":

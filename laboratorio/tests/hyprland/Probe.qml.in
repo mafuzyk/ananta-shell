@@ -89,7 +89,7 @@
     property string guestShortcutState: ""
     property string guestDefaultAppState: ""
     readonly property bool guestUpdateBlocked:
-        ["MAFU_NESTED", "ANANTA_GUEST", "WAYLAND_SOCKET"].some(key => !!Quickshell.env(key))
+        ["MAFU_NESTED", "ANANTA_GUEST", "WAYLAND_SOCKET"].some(key => Quickshell.env(key) !== undefined)
     Connections {
         // Width can change twice within a binding evaluation. Sample only drawn frames.
         target: root.trackedPill?.Window.window ?? null
@@ -212,7 +212,7 @@
                     !!root.probeButton(root.testBar,"bar-button-settings"),
                 customShortcut:!!h?.customShortcuts?.find(c=>c.id==="custom_guest"),
                 customShortcutState:root.guestShortcutState,
-                defaultAppSelected:p.defaultApps?.browser==="guest-browser.desktop",
+                defaultAppSelected:["guest-browser","guest-browser.desktop"].includes(p.defaultApps?.browser),
                 defaultAppState:root.guestDefaultAppState,
                 updateBlocked:root.guestUpdateBlocked
             })
@@ -267,7 +267,8 @@
                 return false
             }
             if (name==="default-apps-picker-select") {
-                const app=findNode(lab.Controls.Overlay.overlay,node=>node.modelData?.name==="Guest Browser")
+                const overlay=lab.Controls?.Overlay?.overlay
+                const app=overlay && findNode(overlay,node=>node.modelData?.name==="Guest Browser")
                 if (app && root.hit(app)) {
                     root.guestDefaultAppState="selected"
                     return true

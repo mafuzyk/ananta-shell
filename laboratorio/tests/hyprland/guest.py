@@ -55,7 +55,7 @@ def probe_scenarios():
 
 
 def update_gate(env):
-    """Return the first marker that blocks update work in a guest."""
+    """Return the first marker present in env, even when its value is empty."""
     return next((marker for marker in UPDATE_GATES if marker in env), None)
 
 
@@ -74,7 +74,7 @@ def safe_custom_shortcut(kind, target):
 
 
 def custom_shortcut_lifecycle(initial=()):
-    """Model add/edit/remove while retaining the disposable persisted value."""
+    """Model add/edit/remove; persisted holds the final saved value after edit."""
     added = [dict(item) for item in initial]
     if not added:
         added = [safe_custom_shortcut("action", "menu")]
@@ -89,6 +89,13 @@ def default_app_fixture(category, desktop):
     if not isinstance(desktop, str) or not SAFE_APP.fullmatch(desktop) or not desktop.endswith(".desktop"):
         raise ValueError("desktop de aplicativo inválido")
     return {category: desktop}
+
+
+def default_app_persisted(shell, expected):
+    """Accept either desktop-ID spelling in shell.json for the expected fixture."""
+    return (shell.get("defaultApps", {}).get("browser") in
+            ("guest-browser", "guest-browser.desktop") and
+            expected == {"browser": "guest-browser.desktop"})
 
 
 def default_apps_use_stubs(tools):
@@ -496,8 +503,7 @@ def new_guest_scenarios(wait, step):
     step("default-apps-picker-select")
     wait(defaultAppSelected=True, defaultAppState="selected")
     shell = json.loads((ROOT/"state/ananta/editor/shell.json").read_text())
-    require(shell.get("defaultApps", {}).get("browser") == "guest-browser.desktop" and
-            default_app == {"browser": "guest-browser.desktop"},
+    require(default_app_persisted(shell, default_app),
             "Aplicativo padrão não persistiu no shell.json descartável.")
     xdg_file = ROOT/"state/xdg-defaults.json"
     until("XDG stub privado", shell, lambda: json.loads(xdg_file.read_text()).get("browser") ==

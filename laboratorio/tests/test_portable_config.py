@@ -866,6 +866,52 @@ class PortableConfigTests(unittest.TestCase):
                     self.assertIn("animation_duration_open=300", text)
                     self.assertNotIn("animation_duration_open=170", text)
 
+    def test_explicit_preset_reset_drops_all_mangowc_motion_editor_values(self):
+        path = self.config / "mango/config.conf"
+        path.parent.mkdir(parents=True)
+        configure_motion(self, self.env, "mangowc", "snappy")
+        text = path.read_text()
+        text = text.replace("layer_animations=1", "layer_animations=0")
+        text = text.replace("tag_animation_direction=1", "tag_animation_direction=0")
+        text = text.replace("zoom_initial_ratio=0.9", "zoom_initial_ratio=0.77")
+        path.write_text(text)
+        path.with_name(path.name + ".ananta-previous").write_text("previous config\n")
+
+        configure_motion(self, self.env, "mangowc", "gentle")
+
+        repaired = path.read_text()
+        self.assertIn("layer_animations=1", repaired)
+        self.assertIn("tag_animation_direction=1", repaired)
+        self.assertIn("zoom_initial_ratio=0.92", repaired)
+        self.assertNotIn("layer_animations=0", repaired)
+        self.assertNotIn("tag_animation_direction=0", repaired)
+        self.assertNotIn("zoom_initial_ratio=0.77", repaired)
+
+    def test_explicit_custom_and_none_do_not_restore_motion_from_previous(self):
+        for compositor in ("niri", "mangowc"):
+            for profile in ("custom", None):
+                with self.subTest(compositor=compositor, profile=profile):
+                    home = self.root / f"reset-{compositor}-{profile}"
+                    home.mkdir()
+                    env = {"HOME": str(home)}
+                    path = Path(pc.configure(
+                        env, compositor, keyboard="br-abnt2", motion_preset="snappy"
+                    )[0])
+                    path.with_name(path.name + ".ananta-previous").write_text("previous config\n")
+
+                    configure_motion(self, env, compositor, profile)
+
+                    repaired = path.read_text()
+                    if compositor == "niri":
+                        self.assertNotIn("animations {", repaired)
+                        self.assertIn('layout "br"', repaired)
+                        self.assertIn('variant "abnt2"', repaired)
+                        self.assertNotIn("stiffness=440", repaired)
+                    else:
+                        self.assertNotIn("animation_duration_open", repaired)
+                        self.assertNotIn("animation_curve_open", repaired)
+                        self.assertIn("xkb_rules_layout=br", repaired)
+
     def test_labwc_ignores_native_motion_preset(self):
         pc.configure(self.env, "labwc")
         paths = [self.config / "labwc/rc.xml", self.config / "labwc/autostart"]

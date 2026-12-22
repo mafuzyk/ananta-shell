@@ -122,7 +122,7 @@ elif sys.argv[1:2] == ["default"] and len(sys.argv) == 4:
     state.write_text(json.dumps(data))
 else:
     raise SystemExit(2)
-""" % state
+""" % str(state)
     settings = """#!/usr/bin/python3
 import json, sys
 from pathlib import Path
@@ -135,7 +135,7 @@ elif sys.argv[1:3] == ["set", "default-web-browser"] and len(sys.argv) == 4:
     state.write_text(json.dumps(data))
 else:
     raise SystemExit(2)
-""" % state
+""" % str(state)
     for name, script in (("xdg-mime", mime), ("xdg-settings", settings)):
         path = stub_dir / name
         path.write_text(script)
@@ -147,7 +147,9 @@ else:
         "from pathlib import Path",
         "stub=Path(os.environ[\"ANANTA_XDG_STUB_DIR\"])",
         "def call(name, *args):",
-        "    return subprocess.run([str(stub/name), *args], text=True, capture_output=True, check=False).stdout.strip()",
+        "    result=subprocess.run([str(stub/name), *args], text=True, capture_output=True, check=False)",
+        "    if result.returncode: raise SystemExit(result.returncode)",
+        "    return result.stdout.strip()",
         "if len(sys.argv) >= 4 and sys.argv[2].endswith(\"default_apps.py\"):",
         "    request=json.loads(sys.argv[3])",
         "    if request.get(\"op\") == \"read\":",
@@ -458,7 +460,12 @@ def check_fields(wait, step):
     print("[ok] Desfoque Aurora, campos contextuais e desfazer sem aplicar o rascunho.")
 
 
-def new_guest_scenarios(wait, step):
+def restore_guest_theme(wait, step):
+    step("guest-safe-theme")
+    wait(lookId="lilas", barTheme="material", settingsTheme="material", metro=False)
+
+
+def new_guest_scenarios(shell_proc, wait, step):
     """Run the new guest-only scenarios against disposable state and helpers."""
     scenarios = probe_scenarios()
     require(update_gate(os.environ) == "MAFU_NESTED" and os.environ.get("ANANTA_GUEST") == "1",
@@ -470,6 +477,7 @@ def new_guest_scenarios(wait, step):
             "Ferramentas XDG não são stubs privados.")
     step(scenarios["windows81"]["verify"])
     wait(metro=True, updateBlocked=True)
+    restore_guest_theme(wait, step)
     step("gear")
     wait(expanded=True, overlay=True)
     step("hyprland-tab")
@@ -502,11 +510,20 @@ def new_guest_scenarios(wait, step):
     step("default-apps-select")
     step("default-apps-picker-select")
     wait(defaultAppSelected=True, defaultAppState="selected")
-    shell = json.loads((ROOT/"state/ananta/editor/shell.json").read_text())
-    require(default_app_persisted(shell, default_app),
+    shell_file = ROOT/"state/ananta/editor/shell.json"
+
+    def persisted_default_app():
+        try:
+            return default_app_persisted(json.loads(shell_file.read_text()), default_app)
+        except (OSError, ValueError):
+            return False
+
+    until("app padrão persistido em shell.json", shell_proc, persisted_default_app)
+    profile_state = json.loads(shell_file.read_text())
+    require(default_app_persisted(profile_state, default_app),
             "Aplicativo padrão não persistiu no shell.json descartável.")
     xdg_file = ROOT/"state/xdg-defaults.json"
-    until("XDG stub privado", shell, lambda: json.loads(xdg_file.read_text()).get("browser") ==
+    until("XDG stub privado", shell_proc, lambda: json.loads(xdg_file.read_text()).get("browser") ==
           "guest-browser.desktop")
     step("close")
     wait(expanded=False)
@@ -959,6 +976,7 @@ def validate(stack, instance, output, hypr, delta=False, video=False):
                      metro=skin==WINDOWS81_LOOK)
                 if skin!="material":
                     shot(skin)
+            restore_guest_theme(wait, step)
             step("close")
             wait(expanded=False,overview=False)
             print("[ok] Sessão nos cinco estilos e filtro local sem mudar de espaço.")
@@ -993,6 +1011,7 @@ def validate(stack, instance, output, hypr, delta=False, video=False):
              metro=skin==WINDOWS81_LOOK)
         if skin!="material":
             shot("hypr-"+skin)
+    restore_guest_theme(wait, step)
     step("native-group-effects")
     step("toggle-animations_enabled")
     wait(dirty=3)
@@ -1229,6 +1248,8 @@ def validate(stack, instance, output, hypr, delta=False, video=False):
     step("close")
     wait(expanded=False)
     require(ui_pid(shell)==owner,"Mais de uma troca de UI.")
+    new_guest_scenarios(shell, wait, step)
+    check_log()
     ipc(LAB,"lab","step","quit-ui")
     require(shell.wait(timeout=4)==0,"Saída explícita da UI não foi normal.")
     same_app()
@@ -1242,7 +1263,6 @@ def validate(stack, instance, output, hypr, delta=False, video=False):
     require((ROOT/"config/hyprland.lua").read_text()==CONF, "Configuração base foi modificada.")
     check_log()
     print("[ok] Canal retirado → modelos vazios, editor local utilizável. Nenhum TOML gravado.")
-    new_guest_scenarios(wait, step)
 
 
 def check_log():

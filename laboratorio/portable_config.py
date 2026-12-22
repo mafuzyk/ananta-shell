@@ -206,6 +206,7 @@ LABWC_DEFAULT_KEYS = (
 # Compatibility aliases for existing callers; the shared module owns the data.
 NIRI_MOTION = niri_motion("ananta")
 MANGO_MOTION = mango_motion("ananta")
+_MOTION_FIELDS = frozenset(key for preset in PRESET_IDS for key in mango_motion(preset))
 
 
 class ConfigError(ValueError):
@@ -1080,7 +1081,8 @@ def _keep_editor_values(backend, path, old, generated, *, reset_keyboard=False,
 
 
 def _is_motion_field(key):
-    return key == 'ananta_motion_preset' or key.startswith('animation')
+    return (key == 'ananta_motion_preset' or key.startswith('animation') or
+            key in _MOTION_FIELDS)
 
 
 def _active_motion_preset(backend, path, text):
@@ -1125,7 +1127,7 @@ def _configure_niri(config_root: Path, home: Path, enable: bool, dry_run: bool,
     preserve_motion = implicit_motion and _has_managed_motion('niri', old_text)
     if implicit_motion:
         motion_preset = _active_motion_preset('niri', path, old_text) or 'ananta'
-    reset_motion = motion_preset in PRESET_IDS and not implicit_motion
+    reset_motion = not implicit_motion
     stripped = ""
     if old_text is not None and old_text.strip():
         stripped, _found = _remove_blocks(old_text, NIRI_BLOCKS)
@@ -1572,7 +1574,7 @@ def _configure_mangowc(config_root: Path, home: Path, enable: bool, dry_run: boo
     preserve_motion = implicit_motion and _has_managed_motion('mangowc', old_text)
     if implicit_motion:
         motion_preset = _active_motion_preset('mangowc', path, old_text) or 'ananta'
-    reset_motion = motion_preset in PRESET_IDS and not implicit_motion
+    reset_motion = not implicit_motion
     stripped = ""
     if old_text is not None and old_text.strip():
         stripped, _found = _remove_blocks(old_text, MANGO_BLOCKS)

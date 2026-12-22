@@ -154,6 +154,10 @@ Abra **Ajustes → Atualizações** e escolha **Verificar atualizações**. A An
 
 A nova versão entra em uso na próxima vez que você abrir a Ananta pelo iniciador. A sessão atual, o perfil e os pacotes do sistema permanecem intactos. Para voltar, escolha **Restaurar versão anterior**. Essa opção funciona mesmo sem internet.
 
+**Recuperação guiada e modo seguro.** Em **Ajustes → Atualizações**, o cartão **Recuperação guiada** lê o estado com `ananta-hyprland recuperar --json` (aliases `recover`, `modo-seguro` e `safe-mode`) de forma somente leitura: não cria pastas, não altera arquivos nem toca na sessão. Ele mostra o resumo, o **Modo seguro** recomendado e os passos disponíveis: **Finalizar atualização interrompida**, **Voltar à versão anterior**, **Reparar configuração da sessão** e **Restaurar último perfil** quando houver um backup válido. O botão de aplicar só age após confirmação explícita e depois chama `recuperar --aplicar --json`; sem confirmação nada muda, e um erro preserva o plano anterior visível para conferência.
+
+O modo seguro só usa reparos reversíveis e nunca apaga notas, tarefas, cidade, fusos, histórico ou pastas locais. Seus dados pessoais são preservados e a sessão aberta não é reiniciada. A restauração de perfil continua sendo uma chamada explícita via `restore_profile`; `recuperar --aplicar` registra esse passo como pulado em vez de sobrescrever dados. A recuperação fica bloqueada em sessão bloqueada, em ambiente convidado ou aninhado (`MAFU_NESTED`, `ANANTA_GUEST`, `WAYLAND_SOCKET`, `ANANTA_LAB_PIN`) e quando a instalação é gerenciada pelo sistema. O probe offscreen `RecoveryProbe.qml` cobre leitura sem escrita, protocolo JSON validado, confirmação e cancelamento, foco/Esc, PT/EN e estados vazio, ocupado, erro e sucesso, sempre com HOME/XDG descartáveis.
+
 Se a Ananta já inicia automaticamente, escolha **Usar no próximo login** para atualizar essa cópia também. Seus atalhos e ajustes de tela serão mantidos. A lista de pacotes do sistema nos ajustes rápidos é independente das atualizações da Ananta.
 
 **Usa uma versão antiga?** Se a página de atualizações não aparecer ou faltarem dependências, execute o instalador na pasta do projeto.
@@ -175,6 +179,7 @@ Execute `~/.local/bin/ananta-hyprland help` para ver a lista completa. Os comand
 | `disable` | Desativa o início automático. |
 | `update --source DIR` | Instala a partir de uma cópia local do código novo. |
 | `rollback` | Volta a usar a versão instalada anteriormente. |
+| `recover --json` (`recuperar --json`) | Mostra o plano de recuperação somente leitura; o alias `modo-seguro` aceita `--aplicar`. |
 | `uninstall` | Remove a Ananta e mantém o perfil. Antes, encerre a shell, desative o início automático e feche o editor. |
 
 <details>
@@ -294,7 +299,7 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
 - [ ] **Fechamento da 1.0 — núcleo Rust de integração com compositores:** portar identidade da sessão, observação, comandos e aplicação segura de configuração para Rust nos quatro compositores, preservando QML, instalador e testes e mantendo o Python atual como referência de paridade. Plano em `docs/superpowers/plans/2026-12-22-rust-compositor-core.md`.
 - [ ] Definir e implementar o diferencial da 1.0 stable após concluir as pesquisas em andamento; o fechamento da stable permanece fora deste ciclo.
 - [ ] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador. *(implementação no atualizador; aguarda execução do ShellUpdateProbe.qml e publicação das branches remotas e do RELEASE_NOTES.md)*
-- [ ] Oferecer recuperação guiada e modo seguro para restaurar uma configuração funcional.
+- [x] Oferecer recuperação guiada e modo seguro para restaurar uma configuração funcional. *(concluído em `main`)*
 - [x] Automatizar testes de regressão em CI (GitHub Actions rodando `contrato --puro`, checagens de script e validação do instalador). *(concluído em `main`)*
 - [x] Ampliar o convidado isolado para cobrir `Windows 8.1 Revamped`, atalhos personalizados e apps padrões, e verificar atualizações e estabilidade em Hyprland, Niri, MangoWC e labwc. *(implementado no fixture isolado; rodada nativa opt-in)*
 

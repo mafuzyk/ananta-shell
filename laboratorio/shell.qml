@@ -179,11 +179,21 @@ ShellRoot {
             !lockService.locked && !lockService.secure && !Quickshell.env("MAFU_NESTED") &&
             !Quickshell.env("WAYLAND_SOCKET") && !Quickshell.env("ANANTA_GUEST") && !Quickshell.env("ANANTA_LAB_PIN")
     }
+    readonly property var shellRecovery: shellRecoveryService
+    RecoveryService {
+        id: shellRecoveryService
+        available: root.expanded && lab.section === "shellUpdates" &&
+            ((observation.desktopActive && observation.role === "attached") ||
+                root.jayServices || (root.editorVisible && !observation.desktopRequested)) &&
+            !lockService.locked && !lockService.secure && !Quickshell.env("MAFU_NESTED") &&
+            !Quickshell.env("WAYLAND_SOCKET") && !Quickshell.env("ANANTA_GUEST") && !Quickshell.env("ANANTA_LAB_PIN")
+    }
     // Both the preview and a supervised handoff must wait for late palette
     // changes as well as the actual write, including backoff and profile I/O.
     readonly property bool settingsBusy: lab.loading || options.saving || !!options.downloading ||
         profileManager.busy || profileManager.writing || profileManager.pendingRefresh ||
-        exportService.busy || exportPage.running || shellUpdater.busy || !!lab.nativeEditor?.transactionBusy || lab.portableEditor.busy
+        exportService.busy || exportPage.running || shellUpdater.busy || shellRecoveryService.busy ||
+        !!lab.nativeEditor?.transactionBusy || lab.portableEditor.busy
     readonly property bool settingsDraft: !!options.visualBase || !!lab.nativeEditor?.modified || lab.portableEditor.modified || desktop.unsavedNote
     IpcHandler {
         enabled: root.dailyRequested

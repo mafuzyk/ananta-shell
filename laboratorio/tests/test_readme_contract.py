@@ -253,17 +253,85 @@ class ReadmeContract(unittest.TestCase):
         for marker in (
             "- [x] **Perfil de movimento unificado entre compositores",
             "- [ ] **Fechamento da 1.0 — núcleo Rust de integração com compositores:**",
-            "- [ ] Oferecer recuperação guiada e modo seguro para restaurar uma configuração funcional.",
             "- [ ] Maturar Hyprland, Niri, MangoWC e labwc para uso diário estável",
+            "- [ ] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador.",
         ):
             self.assertIn(marker, self.pt)
         for marker in (
             "- [x] **Unified cross-compositor motion profile",
             "- [ ] **1.0 closer — Rust compositor integration core:**",
-            "- [ ] Provide guided recovery and a safe mode to restore a working configuration.",
             "- [ ] Mature Hyprland, Niri, MangoWC and labwc for stable daily use",
+            "- [ ] Offer stable, beta and nightly update channels with release notes in the updater.",
         ):
             self.assertIn(marker, self.en)
+
+    def test_guided_recovery_ui_probe_and_documentation_are_complete(self):
+        pt_prefix = "- [x] Oferecer recuperação guiada e modo seguro para restaurar uma configuração funcional."
+        en_prefix = "- [x] Provide guided recovery and a safe mode to restore a working configuration."
+        pt_bullet = next((line for line in self.pt.splitlines() if line.startswith(pt_prefix)), None)
+        en_bullet = next((line for line in self.en.splitlines() if line.startswith(en_prefix)), None)
+        self.assertIsNotNone(pt_bullet, pt_prefix)
+        self.assertIsNotNone(en_bullet, en_prefix)
+        self.assertTrue(pt_bullet.endswith("*(concluído em `main`)*"), pt_bullet)
+        self.assertTrue(en_bullet.endswith("*(completed on `main`)*"), en_bullet)
+        for marker in (
+            "RecoveryProbe.qml",
+            "Recuperação guiada",
+            "Modo seguro",
+            "recuperar --json",
+            "recuperar --aplicar",
+            "modo-seguro",
+            "restore_profile",
+            "nunca apaga",
+            "dados pessoais",
+        ):
+            self.assertIn(marker, self.pt)
+        for marker in (
+            "RecoveryProbe.qml",
+            "Guided recovery",
+            "Safe mode",
+            "recuperar --json",
+            "recuperar --aplicar",
+            "modo-seguro",
+            "restore_profile",
+            "never deletes",
+            "personal data",
+        ):
+            self.assertIn(marker, self.en)
+        service = (LAB / "RecoveryService.qml").read_text(encoding="utf-8")
+        shell = (LAB / "shell.qml").read_text(encoding="utf-8")
+        page = (LAB / "ShellUpdatePage.qml").read_text(encoding="utf-8")
+        self.assertIn("RecoveryService {", shell)
+        self.assertIn("shellRecovery", shell)
+        recovery_block = shell[shell.index("RecoveryService {"):]
+        recovery_block = recovery_block[:recovery_block.index("}")]
+        for marker in ("MAFU_NESTED", "WAYLAND_SOCKET", "ANANTA_GUEST", "ANANTA_LAB_PIN", "lockService.locked"):
+            self.assertIn(marker, recovery_block)
+        for marker in (
+            "recuperar", "--json", "--aplicar", "function read(", "function apply(",
+            "function validReport(", "function validApplyResult(",
+            "available", "busy", "completed", "report",
+        ):
+            self.assertIn(marker, service)
+        for marker in (
+            "Recuperação guiada", "Modo seguro", "recovery-step-", "recovery-cancel",
+            "recovery-confirm", "recovery-empty", "recovery-error", "recovery-success",
+            "recovery-busy", "Keys.onEscapePressed", "forceActiveFocus", "Accessible.role",
+            "ProgressBar", "profile.motion", "dados pessoais", "I18n.t",
+        ):
+            self.assertIn(marker, page)
+        self.assertNotIn("RichText", page)
+        probe = (LAB / "tests" / "RecoveryProbe.qml").read_text(encoding="utf-8")
+        fixture = (LAB / "tests" / "recovery_fixture.py").read_text(encoding="utf-8")
+        validator = (LAB / "tests" / "validar_paineis.py").read_text(encoding="utf-8")
+        for marker in (
+            "step-rollback", "step-repair",
+            "step-profile", "activeFocus", "Recovery unavailable",
+        ):
+            self.assertIn(marker, probe)
+        self.assertIn('assert os.environ["MAFU_NESTED"] and os.environ["ANANTA_UI_TEST"]', fixture)
+        self.assertIn("recovery-requests", fixture)
+        self.assertIn('if os.environ.get("ANANTA_RECOVERY_TEST") == "1"', validator)
 
 
 if __name__ == "__main__":

@@ -154,6 +154,10 @@ Open **Settings → Updates** and choose **Check for updates**. Ananta uses Git 
 
 The launcher picks up the change the next time you open Ananta. Your current session, profile and system packages stay as they are. To switch back, choose **Restore previous version**. This works offline.
 
+**Guided recovery and safe mode.** In **Settings → Updates**, the **Guided recovery** card reads the state with `ananta-hyprland recuperar --json` (aliases `recover`, `modo-seguro` and `safe-mode`) in read-only mode: it creates no folders, changes no files and never touches the session. It shows the summary, the recommended **Safe mode** and the available steps: **Finish interrupted update**, **Restore previous version**, **Repair session configuration** and **Restore last profile** when a valid backup exists. The apply button only acts after explicit confirmation and then calls `recuperar --aplicar --json`; without confirmation nothing changes, and an error keeps the previous plan visible for review.
+
+Safe mode only uses reversible repairs and never deletes notes, tasks, city, time zones, history or local folders. Your personal data is preserved and the running session isn't restarted. Profile restore remains an explicit `restore_profile` call; `recuperar --aplicar` records that step as skipped instead of overwriting data. Recovery is blocked in a locked session, in a guest or nested environment (`MAFU_NESTED`, `ANANTA_GUEST`, `WAYLAND_SOCKET`, `ANANTA_LAB_PIN`) and when the system manages the installation. The offscreen `RecoveryProbe.qml` probe covers read-only diagnosis, strict JSON protocol validation, confirmation and cancellation, focus/Esc, PT/EN and empty, busy, error and success states, always with disposable HOME/XDG directories.
+
 If you already start Ananta at login, choose **Use at next login** to switch that copy too. This keeps your key bindings and display options. The system package list in Quick Settings is separate.
 
 **Updating from an older build?** If the Updates page is missing or you need new dependencies, run the installer from your clone.
@@ -175,6 +179,7 @@ Run `~/.local/bin/ananta-hyprland help` for the full list. Existing Portuguese c
 | `disable` | Turn off autostart. |
 | `update --source DIR` | Install from a local copy of the new code. |
 | `rollback` | Point the launcher at the previous installed version. |
+| `recover --json` (`recuperar --json`) | Show the read-only recovery plan; the `modo-seguro` alias also accepts `--aplicar`. |
 | `uninstall` | Remove Ananta and keep your profile. First stop the shell, disable autostart and close the editor. |
 
 <details>
@@ -294,7 +299,7 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
 - [ ] **1.0 closer — Rust compositor integration core:** port session identity, observation, commands and safe configuration application to Rust across the four compositors, preserving QML, installer and tests and keeping the current Python backend as the parity reference. Plan: `docs/superpowers/plans/2026-12-22-rust-compositor-core.md`.
 - [ ] Define and implement the 1.0 stable differentiator after the ongoing research; closing the stable release remains out of this cycle.
 - [ ] Offer stable, beta and nightly update channels with release notes in the updater. *(implemented in the updater; pending ShellUpdateProbe.qml execution and publishing remote branches and RELEASE_NOTES.md)*
-- [ ] Provide guided recovery and a safe mode to restore a working configuration.
+- [x] Provide guided recovery and a safe mode to restore a working configuration. *(completed on `main`)*
 - [x] Automate regression tests in CI (GitHub Actions running `contrato --puro`, script syntax checks and installer validation). *(completed on `main`)*
 - [x] Extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps, and verify updates and stability across Hyprland, Niri, MangoWC and labwc. *(implemented in the isolated guest fixture; native run opt-in)*
 

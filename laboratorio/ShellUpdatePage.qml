@@ -24,8 +24,34 @@ Flickable {
     readonly property int pad: compact ? 16 : 24
     readonly property int radius: skin ? skin.radius : Math.min(26, theme.curve)
     readonly property color surface: skin ? skin.surface : Qt.tint(Looks.popupSurface(theme), Qt.alpha(theme.ink,.046))
+    readonly property var recoveryService: theme.model.shellRecovery
+    readonly property bool recoveryAvailable: !!recoveryService?.available
+    readonly property bool recoveryBusy: !!recoveryService?.busy
+    readonly property string recoveryError: recoveryService?.error || ""
+    readonly property string recoveryCompleted: recoveryService?.completed || ""
+    readonly property var recoveryReport: recoveryService?.report || null
     property string pending: ""
     property string pendingChannel: ""
+    property string recoveryPending: ""
+    property var recoveryTrigger: null
+    readonly property bool recoveryConfirming: recoveryPending !== ""
+    readonly property bool recoverySuccess: !recoveryBusy && !recoveryError &&
+        ["finish", "rollback", "repair", "profile"].includes(recoveryCompleted)
+    readonly property bool recoveryBlocked: !recoveryAvailable ||
+        ["managed", "nested", "unavailable"].includes(recoveryError)
+    readonly property var recoverySteps: {
+        const report = recoveryReport
+        const keys = ["finish", "rollback", "repair", "profile"]
+        if (!report?.steps) return []
+        return keys.map(key => ({
+            key: key,
+            reason: typeof report.steps[key]?.reason === "string" ? report.steps[key].reason : ""
+        })).filter(item => report.steps[item.key]?.available === true)
+    }
+    readonly property bool recoveryEmpty: !recoveryBusy && !recoveryError && !recoverySuccess &&
+        !!recoveryReport && recoveryReport.ok === true && recoverySteps.length === 0
+    readonly property bool recoveryControls: recoveryAvailable && !recoveryBusy && !recoveryBlocked &&
+        !busy && !confirming && !recoveryConfirming && recoveryReport?.ok === true && !recoveryError
     readonly property bool confirming: pending !== ""
     clip: true
     boundsBehavior: Flickable.StopAtBounds
@@ -46,11 +72,22 @@ Flickable {
     function readLocal(): void {
         if (available && !busy) service.start("info")
     }
-    Component.onCompleted: Qt.callLater(readLocal)
+    function readRecovery(): void {
+        if (recoveryAvailable && !recoveryBusy) recoveryService.read()
+    }
+    Component.onCompleted: {
+        Qt.callLater(readLocal)
+        Qt.callLater(readRecovery)
+    }
     onAvailableChanged: {
         pending = ""
         pendingChannel = ""
         if (available) Qt.callLater(readLocal)
+    }
+    onRecoveryAvailableChanged: {
+        recoveryPending = ""
+        recoveryTrigger = null
+        if (recoveryAvailable) Qt.callLater(readRecovery)
     }
     function branch(name: string): string {
         return name === "beta" || name === "nightly" ? name : "main"
@@ -63,15 +100,15 @@ Flickable {
         return I18n.t("Recebe versões testadas no canal estável. Hoje usa a branch main.")
     }
     function ask(action: string): void {
-        if (!available || busy || confirming) return
+        if (!available || busy || confirming || recoveryConfirming) return
         pending = action
         pendingChannel = ""
         contentY = 0
         cancel.forceActiveFocus()
     }
     function askChannel(name: string): void {
-        if (!available || busy || confirming || !info?.key || !service?.channels.includes(name) ||
-                name === channel) return
+        if (!available || busy || confirming || recoveryConfirming || !info?.key ||
+                !service?.channels.includes(name) || name === channel) return
         pending = "channel"
         pendingChannel = name
         contentY = 0
@@ -82,9 +119,53 @@ Flickable {
         pendingChannel = ""
         check.forceActiveFocus()
     }
+    function recoveryStepReady(step: string): bool {
+        return recoveryAvailable && !recoveryBusy && !recoveryBlocked && !busy && !confirming &&
+            !recoveryError && recoveryReport?.ok === true &&
+            ["finish", "rollback", "repair"].includes(step) &&
+            recoveryReport?.steps?.[step]?.available === true
+    }
+    function askRecovery(step: string, source: var): void {
+        if (recoveryConfirming || !recoveryStepReady(step)) return
+        recoveryPending = step
+        recoveryTrigger = source || null
+        Qt.callLater(function() {
+            page.revealRecovery()
+            if (recoveryCancel) recoveryCancel.forceActiveFocus()
+        })
+    }
+    function dismissRecovery(): void {
+        const target = recoveryTrigger
+        recoveryPending = ""
+        recoveryTrigger = null
+        Qt.callLater(function() {
+            if (target && target.visible && target.enabled) target.forceActiveFocus()
+            else if (page.recoveryAvailable && !page.recoveryBlocked && recoveryCheck)
+                recoveryCheck.forceActiveFocus()
+        })
+    }
+    function confirmRecovery(): void {
+        const step = recoveryPending
+        if (!recoveryConfirming || !recoveryStepReady(step)) return
+        recoveryPending = ""
+        recoveryTrigger = null
+        recoveryService.apply(step)
+    }
+    function revealRecovery(): void {
+        if (!recoveryCard) return
+        const top = column.y + recoveryCard.y
+        contentY = Math.max(0, Math.min(Math.max(0, contentHeight - height), top - 8))
+    }
     Keys.onEscapePressed: event => {
-        event.accepted = confirming
-        if (confirming) dismiss()
+        if (recoveryConfirming) {
+            event.accepted = true
+            dismissRecovery()
+        } else if (confirming) {
+            event.accepted = true
+            dismiss()
+        } else {
+            event.accepted = false
+        }
     }
     function version(label: string, digest: string): string {
         return [label, digest.slice(0, 10)].filter(Boolean).join("  ·  ")
@@ -153,6 +234,151 @@ Flickable {
             [channel || "stable", branch(channel || "stable")])
     }
 
+    function safeModeText(): string {
+        switch (recoveryReport?.safeMode) {
+        case "healthy": return I18n.t("Modo seguro: saudável")
+        case "repair": return I18n.t("Modo seguro: reparar sessão")
+        case "rollback": return I18n.t("Modo seguro: voltar à versão anterior")
+        case "editor": return I18n.t("Modo seguro: restaurar perfil")
+        case "reinstall": return I18n.t("Modo seguro: reinstalar")
+        }
+        return I18n.t("Modo seguro")
+    }
+    function recoveryStatus(): string {
+        if (!recoveryAvailable) return I18n.t("Recuperação indisponível")
+        if (recoveryConfirming) return confirmHeadline(recoveryPending)
+        if (recoveryBusy) return recoveryService?.operation === "read" ?
+            I18n.t("Lendo o estado da instalação…") : I18n.t("Aplicando recuperação…")
+        if (recoveryError === "managed") return I18n.t("Recuperação gerenciada pelo sistema")
+        if (recoveryError === "nested" || recoveryError === "unavailable")
+            return I18n.t("Recuperação indisponível")
+        if (recoveryError) return I18n.t("Não foi possível concluir a recuperação")
+        if (recoverySuccess) return successHeadline(recoveryCompleted)
+        if (recoveryReport?.ok === true && recoverySteps.length > 0)
+            return I18n.t("Recuperação disponível")
+        if (recoveryReport?.safeMode === "reinstall") return I18n.t("Reinstalação necessária")
+        if (recoveryReport?.safeMode === "healthy") return I18n.t("Nada para recuperar")
+        return I18n.t("Recuperação guiada")
+    }
+    function successHeadline(step: string): string {
+        switch (step) {
+        case "finish": return I18n.t("Atualização interrompida finalizada")
+        case "rollback": return I18n.t("Versão anterior restaurada")
+        case "repair": return I18n.t("Configuração da sessão reparada")
+        case "profile": return I18n.t("Último perfil restaurado")
+        }
+        return I18n.t("Recuperação disponível")
+    }
+    function successDetail(step: string): string {
+        switch (step) {
+        case "finish":
+            return I18n.t("Atualização interrompida finalizada. Nada foi apagado; seus dados pessoais e a sessão atual foram preservados.")
+        case "rollback":
+            return I18n.t("Versão anterior restaurada no iniciador. Ela será usada no próximo login; seus dados pessoais foram preservados.")
+        case "repair":
+            return I18n.t("Configuração da sessão reparada sem reiniciar a sessão. Seus dados pessoais foram preservados.")
+        case "profile": return I18n.t("Último perfil restaurado. Seus dados pessoais foram preservados.")
+        }
+        return ""
+    }
+    function confirmHeadline(step: string): string {
+        switch (step) {
+        case "finish": return I18n.t("Finalizar atualização interrompida?")
+        case "rollback": return I18n.t("Voltar à versão anterior?")
+        case "repair": return I18n.t("Reparar configuração da sessão?")
+        case "profile": return I18n.t("Restaurar último perfil?")
+        }
+        return I18n.t("Confirmar")
+    }
+    function confirmDetail(step: string): string {
+        switch (step) {
+        case "finish":
+            return I18n.t("Isto finaliza a atualização interrompida com os arquivos já preparados. A sessão atual e os dados pessoais são mantidos.")
+        case "rollback":
+            return I18n.t("Isto volta o iniciador para a versão anterior íntegra. A sessão atual e os dados pessoais são mantidos.")
+        case "repair":
+            return I18n.t("Isto repara a configuração de início da sessão sem reiniciar o compositor. Os dados pessoais são mantidos.")
+        case "profile":
+            return I18n.t("Isto restaura o último perfil salvo a partir do backup de desfazer. Nenhum dado pessoal é apagado.")
+        }
+        return ""
+    }
+    function confirmButton(step: string): string {
+        switch (step) {
+        case "finish": return I18n.t("Finalizar atualização")
+        case "rollback": return I18n.t("Voltar à versão anterior")
+        case "repair": return I18n.t("Reparar sessão")
+        case "profile": return I18n.t("Restaurar perfil")
+        }
+        return I18n.t("Confirmar")
+    }
+    function stepLabel(step: string): string {
+        switch (step) {
+        case "finish": return I18n.t("Finalizar atualização interrompida")
+        case "rollback": return I18n.t("Voltar à versão anterior")
+        case "repair": return I18n.t("Reparar configuração da sessão")
+        case "profile": return I18n.t("Restaurar último perfil")
+        }
+        return ""
+    }
+    function stepGlyph(step: string): string {
+        if (step === "finish") return "task_alt"
+        if (step === "rollback") return "history"
+        if (step === "repair") return "build"
+        return "restore"
+    }
+    function stepReason(step: string): string {
+        const reason = recoveryReport?.steps?.[step]?.reason
+        return typeof reason === "string" && reason.length > 0 ? I18n.t(reason) : ""
+    }
+    function recoverySummary(): string {
+        const summary = recoveryReport?.summary
+        return typeof summary === "string" && summary.length > 0 ? I18n.t(summary) : ""
+    }
+    function recoveryEmptyText(): string {
+        if (recoveryReport?.safeMode === "reinstall")
+            return I18n.t("Não há uma instalação íntegra para recuperar. Reinstale a Ananta pelo instalador; seus dados pessoais serão preservados.")
+        if (recoveryReport?.safeMode === "healthy")
+            return I18n.t("Nada para recuperar. A instalação está íntegra e seus dados pessoais estão preservados.")
+        return I18n.t("Nenhum passo seguro está disponível para o estado atual.")
+    }
+    function recoveryErrorText(): string {
+        switch (recoveryError) {
+        case "python":
+            return I18n.t("Não foi possível abrir o Python. Confira a instalação do Python 3.11 ou mais recente.")
+        case "managed":
+            return I18n.t("Esta instalação é gerenciada pelo sistema. Use o instalador do sistema para recuperá-la.")
+        case "unavailable":
+            return I18n.t("A recuperação não está disponível neste contexto. Abra os ajustes na sua sessão ou no editor local.")
+        case "nested":
+            return I18n.t("A recuperação não roda em ambiente convidado ou aninhado. Nada foi alterado.")
+        case "explicit":
+            return I18n.t("A restauração do último perfil exige a chamada explícita restore_profile(); nenhum dado pessoal foi alterado.")
+        case "skipped":
+            return I18n.t("O recuperador não aplicou o passo pedido. O plano atualizado continua visível; nada foi apagado.")
+        case "invalid":
+            return I18n.t("A resposta do recuperador não passou na validação estrita. Nada foi alterado.")
+        case "failed":
+            return I18n.t("A recuperação não foi concluída. O plano anterior continua visível e nada foi apagado.")
+        }
+        return I18n.t("A recuperação não foi concluída. O plano anterior continua visível e nada foi apagado.")
+    }
+    function recoveryDetailText(): string {
+        if (!recoveryAvailable)
+            return I18n.t("A recuperação só fica disponível em uma sessão verificada e desbloqueada, fora de ambiente convidado ou aninhado.")
+        if (recoveryConfirming) return confirmDetail(recoveryPending)
+        if (recoveryBusy) return recoveryService?.operation === "read" ?
+            I18n.t("O diagnóstico é somente leitura e não altera arquivos, dados pessoais nem a sessão.") :
+            I18n.t("A ação confirmada está sendo aplicada. Nada muda até a resposta do recuperador.")
+        if (recoveryError || recoverySuccess || recoveryEmpty) return ""
+        if (recoverySteps.length > 0)
+            return I18n.t("Escolha um passo disponível. O diagnóstico é somente leitura e nada é aplicado sem sua confirmação; seus dados pessoais são preservados.")
+        return I18n.t("O diagnóstico é somente leitura e não altera arquivos, dados pessoais nem a sessão.")
+    }
+    function recoveryReadLabel(): string {
+        return recoveryReport ? I18n.t("Verificar novamente") : I18n.t("Verificar recuperação")
+    }
+
     component Label: DeskLabel {
         theme: swatch
         size: page.skin ? 14 : 15
@@ -165,7 +391,7 @@ Flickable {
         roundness: page.skin ? page.skin.corner : 22
         height: 42
         title: text
-        enabled: page.available && !page.busy
+        enabled: page.available && !page.busy && !page.recoveryConfirming
         focusPolicy: Qt.StrongFocus
         Rectangle {
             anchors.fill: parent
@@ -194,7 +420,7 @@ Flickable {
         hoverEnabled: true
         focusPolicy: Qt.StrongFocus
         activeFocusOnTab: current || activeFocus
-        enabled: page.available && !page.busy && !page.confirming && !!page.info
+        enabled: page.available && !page.busy && !page.confirming && !page.recoveryConfirming && !!page.info
         opacity: enabled || offered ? 1 : .46
         Accessible.role: Accessible.RadioButton
         Accessible.name: I18n.t("Canal de atualização") + ": " + name
@@ -460,6 +686,184 @@ Flickable {
                     text: page.service.completed === "check" || page.service.completed === "apply"
                         ? I18n.t("Esta versão não tem notas de lançamento.")
                         : I18n.t("As notas de lançamento aparecem aqui após verificar uma atualização.")
+                }
+            }
+        }
+        Rectangle {
+            objectName: "shell-recovery-card"
+            id: recoveryCard
+            visible: !!page.recoveryService
+            width: column.width
+            height: recoveryBody.implicitHeight + page.pad * 1.6
+            radius: page.radius
+            color: page.surface
+            ColumnLayout {
+                id: recoveryBody
+                x: page.pad; y: page.pad * .8
+                width: parent.width - 2*x
+                spacing: 9
+                Label {
+                    Layout.fillWidth: true
+                    size: page.skin ? 17 : 19
+                    weight: 660
+                    text: I18n.t("Recuperação guiada")
+                    Accessible.role: Accessible.StaticText
+                }
+                Label {
+                    objectName: "recovery-safe-mode"
+                    Layout.fillWidth: true
+                    color: swatch.muted
+                    text: page.safeModeText()
+                    Accessible.role: Accessible.StaticText
+                }
+                Label {
+                    objectName: "recovery-status"
+                    Layout.fillWidth: true
+                    weight: 650
+                    text: page.recoveryStatus()
+                    Accessible.role: Accessible.StaticText
+                }
+                Label {
+                    objectName: "recovery-summary"
+                    Layout.fillWidth: true
+                    visible: !!text
+                    color: swatch.muted
+                    text: page.recoverySummary()
+                    Accessible.role: Accessible.StaticText
+                }
+                Label {
+                    objectName: "recovery-safety"
+                    Layout.fillWidth: true
+                    size: page.skin ? 13 : 14
+                    color: swatch.muted
+                    text: I18n.t("O modo seguro só usa reparos reversíveis e nunca apaga notas, tarefas, cidade, fusos, histórico ou pastas locais.")
+                    maximumLineCount: 12
+                }
+                Controls.ProgressBar {
+                    objectName: "recovery-progress"
+                    visible: page.recoveryBusy
+                    indeterminate: visible && page.theme.model.profile.motion
+                    value: 1
+                    Layout.fillWidth: true
+                    palette.highlight: swatch.accent
+                }
+                Label {
+                    objectName: "recovery-error"
+                    Layout.fillWidth: true
+                    visible: !!page.recoveryError && !page.recoveryBusy
+                    text: page.recoveryErrorText()
+                    maximumLineCount: 12
+                }
+                Label {
+                    objectName: "recovery-busy"
+                    Layout.fillWidth: true
+                    visible: page.recoveryBusy
+                    color: swatch.muted
+                    text: page.recoveryService?.operation === "read" ?
+                        I18n.t("O diagnóstico é somente leitura e não altera arquivos, dados pessoais nem a sessão.") :
+                        I18n.t("A ação confirmada está sendo aplicada. Nada muda até a resposta do recuperador.")
+                    maximumLineCount: 12
+                }
+                Label {
+                    objectName: "recovery-success"
+                    Layout.fillWidth: true
+                    visible: page.recoverySuccess
+                    text: page.successDetail(page.recoveryCompleted)
+                    maximumLineCount: 12
+                }
+                Label {
+                    objectName: "recovery-empty"
+                    Layout.fillWidth: true
+                    visible: page.recoveryEmpty
+                    color: swatch.muted
+                    text: page.recoveryEmptyText()
+                    maximumLineCount: 12
+                }
+                Label {
+                    objectName: "recovery-detail"
+                    Layout.fillWidth: true
+                    visible: !!text
+                    color: swatch.muted
+                    text: page.recoveryDetailText()
+                    maximumLineCount: 12
+                }
+                Column {
+                    id: recoveryStepColumn
+                    Layout.fillWidth: true
+                    spacing: 10
+                    visible: page.recoverySteps.length > 0 && !page.recoveryConfirming && !page.recoverySuccess
+                    Repeater {
+                        id: recoverySteps
+                        model: page.recoverySteps
+                        delegate: Column {
+                            id: stepRow
+                            required property var modelData
+                            width: recoveryStepColumn.width
+                            spacing: 4
+                            Action {
+                                id: stepAction
+                                objectName: "recovery-step-" + stepRow.modelData.key
+                                visible: stepRow.modelData.key !== "profile"
+                                width: stepRow.width
+                                glyph: page.stepGlyph(stepRow.modelData.key)
+                                outline: true
+                                text: page.stepLabel(stepRow.modelData.key)
+                                enabled: page.recoveryControls &&
+                                    page.recoveryReport?.steps?.[stepRow.modelData.key]?.available === true &&
+                                    stepRow.modelData.key !== "profile"
+                                onClicked: page.askRecovery(stepRow.modelData.key, stepAction)
+                            }
+                            Label {
+                                objectName: "recovery-step-profile"
+                                visible: stepRow.modelData.key === "profile"
+                                width: stepRow.width
+                                weight: 620
+                                text: page.stepLabel(stepRow.modelData.key)
+                                Accessible.role: Accessible.StaticText
+                            }
+                            Label {
+                                objectName: "recovery-reason-" + stepRow.modelData.key
+                                width: stepRow.width
+                                size: page.skin ? 13 : 14
+                                color: swatch.muted
+                                text: page.stepReason(stepRow.modelData.key)
+                                maximumLineCount: 8
+                            }
+                        }
+                    }
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Action {
+                        id: recoveryCheck
+                        objectName: "recovery-check"
+                        visible: page.recoveryAvailable && !page.recoveryBlocked && !page.recoveryConfirming
+                        glyph: "refresh"
+                        primary: !page.recoveryReport
+                        outline: !!page.recoveryReport
+                        text: page.recoveryReadLabel()
+                        enabled: page.recoveryAvailable && !page.recoveryBusy && !page.recoveryBlocked &&
+                            !page.busy && !page.confirming && !page.recoveryConfirming
+                        onClicked: page.readRecovery()
+                    }
+                    Action {
+                        id: recoveryCancel
+                        objectName: "recovery-cancel"
+                        visible: page.recoveryConfirming
+                        outline: true
+                        text: I18n.t("Cancelar")
+                        enabled: !page.recoveryBusy
+                        onClicked: page.dismissRecovery()
+                    }
+                    Action {
+                        objectName: "recovery-confirm"
+                        visible: page.recoveryConfirming
+                        primary: true
+                        text: page.confirmButton(page.recoveryPending)
+                        enabled: page.recoveryConfirming && page.recoveryStepReady(page.recoveryPending)
+                        onClicked: page.confirmRecovery()
+                    }
                 }
             }
         }

@@ -375,3 +375,134 @@ test("Editor name follows the settings theme in both languages", () => {
         assert.equal(t(label), name+" editor")
     }
 })
+
+function skipQuoted(text, start) {
+    const quote = text[start]
+    for (let i = start + 1; i < text.length; i++) {
+        if (text[i] === "\\") { i++; continue }
+        if (text[i] === quote) return i
+    }
+    throw new Error("unterminated string")
+}
+function matchingBrace(text, open) {
+    let depth = 0
+    for (let i = open; i < text.length; i++) {
+        const c = text[i]
+        if (c === '"' || c === "'" || c === "`") { i = skipQuoted(text, i); continue }
+        if (c === "/" && text[i + 1] === "/") {
+            const end = text.indexOf("\n", i)
+            if (end < 0) throw new Error("unterminated line comment")
+            i = end
+            continue
+        }
+        if (c === "/" && text[i + 1] === "*") {
+            const end = text.indexOf("*/", i + 2)
+            if (end < 0) throw new Error("unterminated block comment")
+            i = end + 1
+            continue
+        }
+        if (c === "{") depth++
+        else if (c === "}") {
+            depth--
+            if (depth === 0) return i
+        }
+    }
+    throw new Error("unbalanced braces")
+}
+function qmlFunction(source, name) {
+    const start = source.search(new RegExp(`function\\s+${name}\\s*\\(`))
+    assert.notEqual(start, -1, `missing function ${name}`)
+    const open = source.indexOf("{", start)
+    const text = source.slice(start, matchingBrace(source, open) + 1)
+    return text.replace(new RegExp(`^function\\s+${name}\\s*\\(([^)]*)\\)\\s*(?::\\s*[\\w$]+)?\\s*\\{`),
+        (_, params) => {
+            const args = params.split(",").map(part => part.trim().split(":")[0].trim())
+                .filter(Boolean).join(", ")
+            return `function ${name}(${args}) {`
+        })
+}
+
+test("Guided recovery protocol validates strict responses and keeps read-only commands separate", () => {
+    const source = read("RecoveryService.qml")
+    assert.doesNotMatch(qmlFunction(source, "read"), /--aplicar/)
+    assert.match(qmlFunction(source, "apply"), /--aplicar/)
+    assert.match(qmlFunction(source, "read"), /"recuperar"/)
+    assert.match(qmlFunction(source, "read"), /"--json"/)
+    const ctx = {}
+    for (const name of ["parseBounded", "validReport", "validApplyResult"]) {
+        runInNewContext(qmlFunction(source, name), ctx)
+    }
+    const state = {
+        pending: false, journalValid: true, installed: true, previous: "",
+        currentVersionOk: true, pin: "", pinMatch: true, compositorMode: "systemd",
+        configRepairable: false, hyprlandRepairable: false, profileUndoAvailable: false,
+        profileUndoReason: "", compositors: [], portableRepairable: []
+    }
+    const steps = {
+        finish: {available: false, reason: "Sem atualização interrompida."},
+        rollback: {available: false, reason: "A versão atual está íntegra."},
+        repair: {available: false, reason: "Nada para reparar."},
+        profile: {available: false, reason: "Sem backup de perfil."}
+    }
+    const report = {ok: true, state, steps, safeMode: "healthy", summary: "Tudo certo.", error: ""}
+    assert.equal(ctx.validReport(report), true)
+    const broken = mutate => {
+        const copy = JSON.parse(JSON.stringify(report))
+        mutate(copy)
+        return ctx.validReport(copy)
+    }
+    assert.equal(broken(r => { delete r.ok }), false)
+    assert.equal(broken(r => { r.ok = "true" }), false)
+    assert.equal(broken(r => { r.state.pending = 1 }), false)
+    assert.equal(broken(r => { r.state.compositors = "niri" }), false)
+    assert.equal(broken(r => { r.state.previous = "a".repeat(4096) }), false)
+    assert.equal(broken(r => { r.steps.finish.available = "yes" }), false)
+    assert.equal(broken(r => { r.steps.finish.reason = "x".repeat(4096) }), false)
+    assert.equal(broken(r => { delete r.steps.finish }), false)
+    assert.equal(broken(r => { r.steps.unknown = {available: true, reason: "x"} }), false)
+    assert.equal(broken(r => { r.safeMode = "unknown" }), false)
+    assert.equal(broken(r => { r.summary = "x".repeat(4096) }), false)
+    assert.equal(broken(r => { r.error = 42 }), false)
+    assert.equal(ctx.parseBounded("", 65536), null)
+    assert.equal(ctx.parseBounded('{"ok":true}', 8), null)
+    assert.equal(ctx.parseBounded("{broken", 65536), null)
+    assert.equal(ctx.parseBounded('{"ok":true}', 64).ok, true)
+    const applied = {
+        ok: true, report, after: report,
+        applied: [{action: "rollback", result: "rolled back"}],
+        skipped: [], errors: []
+    }
+    assert.equal(ctx.validApplyResult(applied), true)
+    assert.equal(ctx.validApplyResult({...applied, applied: [{action: "bogus", result: 1}]}), false)
+    assert.equal(ctx.validApplyResult({...applied, applied: [{action: "rollback", result: "x".repeat(4096)}]}), false)
+    assert.equal(ctx.validApplyResult({...applied, skipped: [{action: "profile", reason: "x".repeat(4096)}]}), false)
+    assert.equal(ctx.validApplyResult({...applied, skipped: [{action: "profile", reason: ""}]}), false)
+    assert.equal(ctx.validApplyResult({...applied, errors: ["x".repeat(4096)]}), false)
+    assert.equal(ctx.validApplyResult({...applied, errors: [{action: "bogus", error: "x"}]}), false)
+    assert.equal(ctx.validApplyResult({...applied, report: null}), false)
+    assert.equal(ctx.validApplyResult({...applied, after: {}}), false)
+})
+
+test("Guided recovery copy and backend reasons translate to English", () => {
+    const direct = [
+        ["Recuperação guiada", "Guided recovery"],
+        ["Modo seguro", "Safe mode"],
+        ["Finalizar atualização interrompida", "Finish interrupted update"],
+        ["Voltar à versão anterior", "Restore previous version"],
+        ["Reparar configuração da sessão", "Repair session configuration"],
+        ["Restaurar último perfil", "Restore last profile"],
+        ["Nada para recuperar", "Nothing to recover"],
+        ["O modo seguro só usa reparos reversíveis e nunca apaga notas, tarefas, cidade, fusos, histórico ou pastas locais.",
+            "Safe mode only uses reversible repairs and never deletes notes, tasks, city, time zones, history or local folders."],
+        ["Há uma restauração de perfil disponível; ela exige uma chamada explícita.",
+            "A profile restore is available; it requires an explicit call."],
+        ["A instalação está íntegra e não precisa de recuperação.",
+            "The installation is intact and doesn’t need recovery."],
+        ["O registro de atualização está inválido; nenhuma ação automática está disponível.",
+            "The update record is invalid; no automatic action is available."]
+    ]
+    for (const [source, target] of direct) {
+        assert.equal(lang.translate("en", source), target)
+        assert.equal(lang.translate("pt-BR", source), source)
+    }
+})

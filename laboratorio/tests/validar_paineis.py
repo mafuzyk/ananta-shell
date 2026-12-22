@@ -185,6 +185,11 @@ def run():
             assert not (app / "shell_update.py").exists()
             shutil.copyfile(LAB / "tests" / "shell_update_fixture.py", app / "shell_update.py")
             probes = [("ShellUpdateProbe", 0), ("UpdatesProbe", 0)]
+        elif os.environ.get("ANANTA_RECOVERY_TEST") == "1":
+            # Never stage the real installer in this fixture.
+            assert not (app / "user_install.py").exists()
+            shutil.copyfile(LAB / "tests" / "recovery_fixture.py", app / "user_install.py")
+            probes = [("RecoveryProbe", 0)]
         elif os.environ.get("ANANTA_CLIP_TEST")=="1":
             for name in ("clip_session.py","convert_image.py"):
                 shutil.copyfile(LAB / name, app / name)
@@ -398,6 +403,12 @@ time.sleep(20)
         if os.environ.get("ANANTA_UPDATES_TEST")=="1":
             assert len((app / "shell-update-requests").read_text().splitlines()) == 17
             assert (app/"count").read_text()=="44"  # four per panel, one late worker, three edge cases
+            return
+        if os.environ.get("ANANTA_RECOVERY_TEST") == "1":
+            requests = (app / "recovery-requests").read_text().splitlines()
+            assert len(requests) == 8, requests
+            assert requests.count('["recuperar", "--json", "--aplicar"]') == 2, requests
+            assert (folder / "Café com maçã #1.txt").read_text() == "Private fixture — a contents match must never occur"
             return
         if short or any(os.environ.get(f"ANANTA_{mode}_TEST")=="1"
                         for mode in ("WIDGET","LAUNCHER","WRITES","WALLPAPER","CLIP")):

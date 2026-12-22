@@ -554,6 +554,13 @@ def _profile_undo_status(env):
         record = json.loads(raw)
         require(isinstance(record, dict) and record.get("version") == 2,
                 "O backup de perfil é inválido ou antigo.")
+        import shell_profile
+        shell = record.get("shell")
+        require(isinstance(shell, dict) and bool(shell) and any(
+            key in shell_profile.SHELL_UNDO_KEYS and isinstance(change, dict)
+            and isinstance(change.get("before"), dict) and "after" in change
+            for key, change in shell.items()
+        ), "O backup de perfil não contém alterações de shell restauráveis.")
         return True, "Há um backup de perfil válido para restauração explícita."
     except (Conflict, OSError, ValueError, TypeError) as exc:
         return False, str(exc)
@@ -582,6 +589,8 @@ def _portable_startup_managed(env, compositor, config):
     require(home.is_absolute(), "HOME precisa ser absoluto para inspecionar o compositor.")
     raw_config = env.get("XDG_CONFIG_HOME")
     root = Path(raw_config) if isinstance(raw_config, str) and os.path.isabs(raw_config) else home / ".config"
+    if compositor == "mangowc":
+        root = home / ".config"
     if compositor == "niri":
         path, markers = root / "niri/config.kdl", ((config.NIRI_START, config.NIRI_END),)
     elif compositor == "mangowc":
@@ -720,7 +729,10 @@ def _profile_environment(env):
             else:
                 os.environ.pop(key, None)
         import shell_profile
-        return shell_profile.undo_profile()
+        try:
+            return shell_profile.undo_profile()
+        except shell_profile.ProfileError as exc:
+            raise Conflict(str(exc)) from exc
     finally:
         for key, value in previous.items():
             if value is None:
@@ -730,7 +742,7 @@ def _profile_environment(env):
 
 
 def restore_profile(env):
-    """Explicitly restore a validated profile undo journal; never part of recover()."""
+    """Explicitly restore a validated profile undo journal; recover selects it only by name."""
     require(os.getuid() != 0 and _recovery_environment_safe(env),
             "Use uma conta comum fora de ambiente convidado/aninhado.")
     available, reason = _profile_undo_status(env)
@@ -744,71 +756,112 @@ def _recovery_environment_safe(env):
     ))
 
 
-def recover(env, *, apply=False) -> dict:
-    """Preview or apply the safe installation actions, preserving the first report."""
+def recover(env, *, apply=False, step=None) -> dict:
+    """Preview/apply recovery; global refusals are strings, step failures are {action,error}."""
     require(isinstance(apply, bool), "apply precisa ser booleano.")
     report = recovery_report(env)
     result = {"ok": report["ok"], "report": report,
               "applied": [], "skipped": [], "errors": []}
-    if not apply:
-        result["skipped"] = [
-            {"action": name, "reason": step["reason"]}
-            for name, step in report["steps"].items()
+
+    def skip_all(snapshot):
+        return [
+            {"action": name, "reason": item["reason"]}
+            for name, item in snapshot["steps"].items()
         ]
-        return result
-    if os.getuid() == 0 or not _recovery_environment_safe(env):
+
+    allowed_steps = {"finish", "rollback", "repair", "profile"}
+    if step is not None and (not isinstance(step, str) or step not in allowed_steps):
         result["ok"] = False
-        result["errors"].append("A recuperação aplicada exige uma conta comum fora de ambiente convidado/aninhado.")
-        result["skipped"] = [
-            {"action": name, "reason": step["reason"]}
-            for name, step in report["steps"].items()
-        ]
+        result["errors"].append(
+            "O passo precisa ser finish, rollback, repair ou profile."
+        )
+        result["skipped"] = skip_all(report)
+        return result
+    if not apply:
+        result["skipped"] = skip_all(report)
+        return result
+    if step != "profile" and (os.getuid() == 0 or not _recovery_environment_safe(env)):
+        result["ok"] = False
+        result["errors"].append(
+            "A recuperação aplicada exige uma conta comum fora de ambiente convidado/aninhado."
+        )
+        result["skipped"] = skip_all(report)
         return result
     if not report["ok"]:
         result["errors"].append(report["error"] or "O relatório de recuperação é inválido.")
-        result["skipped"] = [
-            {"action": name, "reason": step["reason"]}
-            for name, step in report["steps"].items()
-        ]
+        result["ok"] = False
+        result["skipped"] = skip_all(report)
+        return result
+    if step and not report["steps"][step]["available"]:
+        result["ok"] = False
+        result["errors"].append(
+            f"O passo {step} não está disponível: {report['steps'][step]['reason']}"
+        )
+        result["skipped"] = skip_all(report)
         return result
 
     def run(action, operation):
         try:
             value = operation()
-            result["applied"].append({"action": action, "result": value})
+            previous = next(
+                (item for item in result["applied"] if item["action"] == action), None
+            )
+            if previous is None:
+                result["applied"].append({"action": action, "result": value})
+            else:
+                previous["result"] = value
             return True
         except (Conflict, OSError, ValueError, TypeError, KeyError) as exc:
             result["errors"].append({"action": action, "error": str(exc)})
             return False
 
-    if report["steps"]["finish"]["available"]:
+    def restore_selected_profile():
+        value = restore_profile(env)
+        error = value.get("error") if isinstance(value, dict) else ""
+        require(isinstance(value, dict) and value.get("ok") is True,
+                error or "A restauração de perfil não foi concluída.")
+        return value
+
+    if step == "profile" and not run("profile", restore_selected_profile):
+        result["ok"] = False
+        result["skipped"] = [item for item in skip_all(report) if item["action"] != "profile"]
+        return result
+
+    if (step == "finish" or step is None) and report["steps"]["finish"]["available"]:
         home = Path(env["HOME"])
         apps = Path(env.get("XDG_DATA_HOME") or home / ".local/share") / "applications"
         base = home / ".local/share/ananta/hyprland"
         if not run("finish", lambda: _finish_recovery(env, home, apps, base)):
             result["ok"] = False
-            result["skipped"] = [
-                {"action": name, "reason": step["reason"]}
-                for name, step in report["steps"].items() if name != "finish"
-            ]
+            result["skipped"] = [item for item in skip_all(report) if item["action"] != "finish"]
             return result
         report = recovery_report(env)
         result["after"] = report
         if not report["ok"]:
             result["ok"] = False
-            result["errors"].append(report["error"] or "O relatório após a finalização é inválido.")
-            result["skipped"] = [
-                {"action": name, "reason": step["reason"]}
-                for name, step in report["steps"].items() if name != "finish"
-            ]
+            result["errors"].append({
+                "action": "finish",
+                "error": report["error"] or "O relatório após a finalização é inválido.",
+            })
+            result["skipped"] = [item for item in skip_all(report) if item["action"] != "finish"]
             return result
 
-    if report["steps"]["rollback"]["available"]:
+    if (step == "rollback" or step is None) and report["steps"]["rollback"]["available"]:
         if not run("rollback", lambda: install("reverter", env)):
             result["ok"] = False
-    elif report["steps"]["repair"]["available"]:
-        if not run("repair", lambda: _repair_recovery(env, report["state"])):
+    elif (step == "repair" or step is None) and report["steps"]["repair"]["available"]:
+        if not run("repair", lambda: _repair_recovery(env, report["state"], result["applied"])):
             result["ok"] = False
+
+    if result["applied"] and result["applied"][-1]["action"] != "finish":
+        result["after"] = recovery_report(env)
+    if result.get("after") and not result["after"]["ok"]:
+        result["ok"] = False
+        action = result["applied"][-1]["action"]
+        result["errors"].append({
+            "action": action,
+            "error": result["after"]["error"] or "O relatório após a recuperação é inválido.",
+        })
 
     for name, step in report["steps"].items():
         if name not in {item["action"] for item in result["applied"]}:
@@ -831,11 +884,13 @@ def _finish_recovery(env, home, apps, base):
     return "finalizado"
 
 
-def _repair_recovery(env, state):
+def _repair_recovery(env, state, applied=None):
     compositors = state.get("portableRepairable", [])
     results = {}
     if state.get("hyprlandRepairable") is True:
         results["hyprland"] = repair(env)
+        if applied is not None:
+            applied.append({"action": "repair", "result": dict(results)})
     if compositors:
         home = Path(env["HOME"])
         apps = Path(env.get("XDG_DATA_HOME") or home / ".local/share") / "applications"
@@ -862,17 +917,32 @@ def main(argv):
     os.umask(0o077)
     if argv and argv[0] in RECOVERY_COMMANDS:
         rest = argv[1:]
-        if any(flag not in {"--json", "--aplicar", "--apply"} for flag in rest):
-            print(tr("Consulte ananta-hyprland help."), file=sys.stderr)
-            return 2
-        as_json = "--json" in rest
-        apply = "--aplicar" in rest or "--apply" in rest
+        as_json = False
+        apply = False
+        step = None
+        index = 0
+        while index < len(rest):
+            flag = rest[index]
+            if flag == "--json" and not as_json:
+                as_json = True
+            elif flag in {"--aplicar", "--apply"} and not apply:
+                apply = True
+                if index + 1 < len(rest) and not rest[index + 1].startswith("--"):
+                    step = rest[index + 1]
+                    index += 1
+            else:
+                print(tr("Consulte ananta-hyprland help."), file=sys.stderr)
+                return 2
+            index += 1
         try:
-            result = recover(os.environ, apply=apply) if apply else recovery_report(os.environ)
+            result = (
+                recover(os.environ, apply=True, step=step)
+                if apply else recovery_report(os.environ)
+            )
             if as_json:
                 print(json.dumps(result, ensure_ascii=False, sort_keys=True))
             elif apply:
-                print(result["report"]["summary"])
+                print(result.get("after", result["report"])["summary"])
                 for action in result["applied"]:
                     print(f'{action["action"]}: {action["result"]}')
                 for error in result["errors"]:

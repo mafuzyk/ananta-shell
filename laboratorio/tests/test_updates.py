@@ -190,6 +190,25 @@ class ContractAndValidation(unittest.TestCase):
 
 
 class IdentityGate(unittest.TestCase):
+    def test_nested_guest_and_wayland_socket_block_before_subprocess_or_network(self):
+        runner = FakeRunner()
+        fetcher = FakeFetcher()
+        for key in ("MAFU_NESTED", "ANANTA_GUEST", "WAYLAND_SOCKET"):
+            for value in ("1", ""):
+                env = dict(JAY_ENV, **{key: value})
+                with self.subTest(key=key, value=value):
+                    self.assertEqual(app._preflight(env), ("blocked", ""))
+                    with patch.object(app.session_identity, "identify",
+                                      side_effect=AssertionError("identify")), \
+                         patch.object(app, "_binary_path",
+                                      side_effect=AssertionError("binary detection")):
+                        result = app.list_updates(req(online=True, flatpak=True, aur=True), env,
+                                                  runner=runner, fetcher=fetcher)
+                    self.assertEqual(result, app._failure("blocked"))
+
+        self.assertEqual(runner.calls, [])
+        self.assertEqual(fetcher.calls, [])
+
     def test_preflight_blocks_before_identify_detection_or_subprocess(self):
         jay = JAY_ENV
         hypr = HYPR_ENV

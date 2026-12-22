@@ -18,6 +18,19 @@ from daily_install import (
 )
 
 
+def recovery_snapshot(available=(), state=None, summary="snapshot"):
+    return {
+        "ok": True,
+        "error": "",
+        "summary": summary,
+        "state": state or {},
+        "steps": {
+            name: {"available": name in available, "reason": "not available"}
+            for name in ("finish", "rollback", "repair", "profile")
+        },
+    }
+
+
 class UserInstallTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -696,6 +709,7 @@ class UserInstallTests(unittest.TestCase):
         configure.assert_not_called()
         self.assertEqual(result["applied"], [])
         self.assertTrue(result["errors"])
+        self.assertIsInstance(result["errors"][0], str)
 
     def test_recover_applies_only_available_repair_and_finishes_journal(self):
         self.run_cmd()
@@ -710,6 +724,7 @@ class UserInstallTests(unittest.TestCase):
         configure.assert_called_once()
         self.assertEqual(result["applied"][0]["action"], "repair")
         self.assertEqual(result["applied"][0]["result"], "configured")
+        self.assertIn("after", result)
 
         state = self.tracked.read_bytes()
         journal = self.base / "pendente.json"
@@ -730,6 +745,7 @@ class UserInstallTests(unittest.TestCase):
 
         self.assertEqual(result["applied"], [])
         self.assertEqual(result["errors"][0]["action"], "finish")
+        self.assertEqual(set(result["errors"][0]), {"action", "error"})
         self.assertEqual(
             {item["action"] for item in result["skipped"]},
             {"rollback", "repair", "profile"},
@@ -786,6 +802,7 @@ class UserInstallTests(unittest.TestCase):
 
         install.assert_called_once_with("reverter", self.env)
         self.assertEqual(result["applied"][0]["action"], "rollback")
+        self.assertIn("after", result)
 
     def test_recover_does_not_reenable_unconfigured_portable_compositor(self):
         import portable_config
@@ -798,6 +815,106 @@ class UserInstallTests(unittest.TestCase):
         configure.assert_not_called()
         self.assertEqual(result["applied"], [])
         self.assertEqual(result["report"]["safeMode"], "healthy")
+
+    def test_recover_finish_step_does_not_run_repair_after_replanning(self):
+        before = recovery_snapshot({"finish"})
+        after = recovery_snapshot({"repair"}, summary="repair remains available")
+        with patch.object(ui, "recovery_report", side_effect=[before, after]), \
+             patch.object(ui, "_finish_recovery", return_value="finished") as finish, \
+             patch.object(ui, "_repair_recovery") as repair:
+            result = ui.recover(self.env, apply=True, step="finish")
+
+        finish.assert_called_once()
+        repair.assert_not_called()
+        self.assertEqual(result["applied"], [{"action": "finish", "result": "finished"}])
+        self.assertEqual(result["after"], after)
+
+    def test_recover_repair_step_does_not_finish_even_when_both_are_available(self):
+        report = recovery_snapshot({"finish", "repair"}, {"hyprlandRepairable": True})
+        with patch.object(ui, "recovery_report", side_effect=[report, report]), \
+             patch.object(ui, "_finish_recovery") as finish, \
+             patch.object(ui, "_repair_recovery", return_value="repaired") as repair:
+            result = ui.recover(self.env, apply=True, step="repair")
+
+        finish.assert_not_called()
+        repair.assert_called_once_with(self.env, report["state"], result["applied"])
+        self.assertEqual(result["applied"], [{"action": "repair", "result": "repaired"}])
+        self.assertEqual(result["after"], report)
+
+    def test_recover_rejects_invalid_profile_and_unavailable_steps_without_mutation(self):
+        report = recovery_snapshot()
+        with patch.object(ui, "recovery_report", return_value=report), \
+             patch.object(ui, "_finish_recovery") as finish, \
+             patch.object(ui, "install") as install, \
+             patch.object(ui, "_repair_recovery") as repair, \
+             patch.object(ui, "restore_profile") as restore:
+            results = [
+                ui.recover(self.env, apply=True, step="unknown"),
+                ui.recover(self.env, apply=True, step=[]),
+                ui.recover(self.env, apply=True, step="profile"),
+                ui.recover(self.env, apply=True, step="rollback"),
+            ]
+
+        finish.assert_not_called()
+        install.assert_not_called()
+        repair.assert_not_called()
+        restore.assert_not_called()
+        self.assertTrue(all(result["ok"] is False for result in results))
+        self.assertTrue(all(not result["applied"] for result in results))
+        self.assertTrue(all(isinstance(result["errors"][0], str) for result in results))
+
+    def test_recover_explicit_profile_step_restores_and_refreshes_report(self):
+        import shell_profile
+        state_dir = self.home / "profile-state" / "ananta" / "editor"
+        state_dir.mkdir(parents=True)
+        undo = state_dir / "profile-undo.json"
+        env = dict(self.env, XDG_STATE_HOME=str(state_dir.parents[1]))
+        key = next(iter(shell_profile.SHELL_UNDO_KEYS))
+        undo.write_text(json.dumps({"version": 2, "shell": {
+            key: {"before": {"present": False}, "after": "applied"},
+        }}))
+
+        def undo_profile():
+            undo.unlink()
+            return {"ok": True}
+
+        with patch.object(shell_profile, "undo_profile", side_effect=undo_profile) as restore:
+            result = ui.recover(env, apply=True, step="profile")
+
+        restore.assert_called_once_with()
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["applied"], [{"action": "profile", "result": {"ok": True}}])
+        self.assertFalse(result["after"]["steps"]["profile"]["available"])
+
+    def test_profile_recovery_delegates_unsafe_environment_checks_to_restore_profile(self):
+        report = recovery_snapshot({"profile"})
+        cases = [
+            (dict(self.env, MAFU_NESTED="1"), False),
+            (dict(self.env, ANANTA_GUEST="1"), False),
+            (dict(self.env, WAYLAND_SOCKET=""), False),
+            (dict(self.env, ANANTA_LAB_PIN="1"), False),
+            (self.env, True),
+        ]
+        for env, root in cases:
+            root_patch = patch.object(ui.os, "getuid", return_value=0) if root else patch.object(
+                ui.os, "getuid", return_value=os.getuid())
+            with root_patch, patch.object(ui, "recovery_report", return_value=report), \
+                 patch.object(ui, "_profile_environment") as mutate:
+                result = ui.recover(env, apply=True, step="profile")
+
+            mutate.assert_not_called()
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["errors"][0]["action"], "profile")
+
+    def test_full_recovery_never_applies_available_profile_undo(self):
+        report = recovery_snapshot({"profile"})
+        with patch.object(ui, "recovery_report", return_value=report), \
+             patch.object(ui, "restore_profile") as restore:
+            result = ui.recover(self.env, apply=True)
+
+        restore.assert_not_called()
+        self.assertEqual(result["applied"], [])
+        self.assertFalse("after" in result)
 
     def test_recovery_report_does_not_repair_current_portable_autostart(self):
         import portable_config
@@ -869,6 +986,33 @@ class UserInstallTests(unittest.TestCase):
             "hyprland": "hyprland repaired",
         })
 
+    def test_recover_repair_records_hyprland_if_portable_repair_fails(self):
+        import portable_config
+        (self.src / "laboratorio/portable_session.py").write_text("fixture")
+        ui.install("instalar", self.env, self.src, compositor="niri")
+        report = {
+            "ok": True, "error": "", "summary": "before",
+            "state": {"hyprlandRepairable": True, "portableRepairable": ["niri"]},
+            "steps": {
+                name: {"available": name == "repair", "reason": "unavailable"}
+                for name in ("finish", "rollback", "repair", "profile")
+            },
+        }
+
+        with patch.object(ui, "recovery_report", return_value=report), \
+             patch.object(ui, "repair", return_value="hyprland repaired"), \
+             patch.object(portable_config, "configure", side_effect=Conflict("portable failed")):
+            result = ui.recover(self.env, apply=True, step="repair")
+
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["applied"], [
+            {"action": "repair", "result": {"hyprland": "hyprland repaired"}},
+        ])
+        self.assertEqual(result["errors"], [
+            {"action": "repair", "error": "portable failed"},
+        ])
+        self.assertEqual(result["after"], report)
+
     def test_profile_undo_requires_absolute_state_home_or_home(self):
         for env in ({}, {"HOME": str(self.home), "XDG_STATE_HOME": "relative"}):
             with self.subTest(env=env), patch.object(ui.ananta_state, "state_dir") as state_dir:
@@ -896,24 +1040,81 @@ class UserInstallTests(unittest.TestCase):
         with patch.dict(os.environ, self.env, clear=True):
             self.assertEqual(ui.main(["recuperar", "--automatico"]), 2)
 
+    def test_recovery_cli_step_json_and_text_use_after_summary(self):
+        import io
+        before = recovery_snapshot(summary="old summary")
+        after = recovery_snapshot(summary="updated summary")
+        result = {"ok": True, "report": before, "after": after,
+                  "applied": [{"action": "repair", "result": "fixed"}],
+                  "skipped": [], "errors": []}
+        with patch.dict(os.environ, self.env, clear=True), \
+             patch.object(ui, "recover", return_value=result) as recover, \
+             patch("sys.stdout", io.StringIO()) as out:
+            self.assertEqual(ui.main(["recuperar", "--json", "--aplicar", "repair"]), 0)
+            self.assertEqual(json.loads(out.getvalue()), result)
+            self.assertEqual(recover.call_args.kwargs, {"apply": True, "step": "repair"})
+
+            self.assertEqual(ui.main(["recuperar", "--json", "--aplicar", "profile"]), 0)
+            self.assertEqual(recover.call_args.kwargs, {"apply": True, "step": "profile"})
+
+            out.seek(0)
+            out.truncate()
+            self.assertEqual(ui.main(["recuperar", "--apply", "repair"]), 0)
+            self.assertIn("updated summary", out.getvalue())
+            self.assertNotIn("old summary", out.getvalue())
+            self.assertEqual(recover.call_args.kwargs, {"apply": True, "step": "repair"})
+
     def test_profile_undo_is_only_called_by_explicit_valid_restore(self):
         import shell_profile
         state_dir = self.home / "profile-state" / "ananta" / "editor"
         state_dir.mkdir(parents=True)
         undo = state_dir / "profile-undo.json"
         env = dict(self.env, XDG_STATE_HOME=str(state_dir.parents[1]))
-        undo.write_text('{"version":2}')
+        key = next(iter(shell_profile.SHELL_UNDO_KEYS))
+        undo.write_text(json.dumps({"version": 2, "shell": {
+            key: {"before": {"present": False}, "after": "applied"},
+        }}))
         report = ui.recovery_report(env)
         self.assertTrue(report["steps"]["profile"]["available"])
         with patch.object(shell_profile, "undo_profile", return_value={"ok": True}) as undo_profile:
             self.assertEqual(ui.restore_profile(env), {"ok": True})
         undo_profile.assert_called_once_with()
 
-        undo.write_text('{"version":1}')
+        undo.write_text('{"version":2}')
+        malformed = ui.recovery_report(env)
+        self.assertFalse(malformed["steps"]["profile"]["available"])
+        with patch.object(ui, "restore_profile") as restore:
+            result = ui.recover(env, apply=True, step="profile")
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["applied"], [])
+        restore.assert_not_called()
         with patch.object(shell_profile, "undo_profile") as undo_profile:
             with self.assertRaises(Conflict):
                 ui.restore_profile(env)
         undo_profile.assert_not_called()
+
+    def test_mangowc_recovery_finds_managed_config_under_home_config(self):
+        import portable_config
+        (self.src / "laboratorio/portable_session.py").write_text("fixture")
+        xdg_config = self.home / "alternate-xdg-config"
+        env = dict(self.env, XDG_CONFIG_HOME=str(xdg_config))
+        ui.install("instalar", env, self.src, compositor="mangowc")
+        with patch.object(portable_config, "_detect_theme_env", return_value={}):
+            paths = portable_config.configure(env, "mangowc")
+        mango_config = self.home / ".config/mango/config.conf"
+        self.assertEqual(Path(paths[0]), mango_config)
+        self.assertTrue(ui._portable_startup_managed(env, "mangowc", portable_config))
+        mango_config.write_text(
+            portable_config.MANGO_START + "\ninvalid mangowc config\n"
+            + portable_config.MANGO_END + "\n"
+        )
+
+        report = ui.recovery_report(env)
+
+        self.assertTrue(report["ok"], report["error"])
+        self.assertIn("mangowc", report["state"]["portableRepairable"])
+        self.assertTrue(report["steps"]["repair"]["available"])
+        self.assertFalse((xdg_config / "mango/config.conf").exists())
 
     def test_recovery_apply_blocks_ananta_lab_pin(self):
         self.run_cmd()

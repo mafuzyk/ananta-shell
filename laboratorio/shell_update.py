@@ -29,6 +29,7 @@ CHANNEL_BRANCHES = {"stable": "main", "beta": "beta", "nightly": "nightly"}
 DEFAULT_CHANNEL = "stable"
 RELEASE_NOTES_FILE = "RELEASE_NOTES.md"
 NOTES_LIMIT = 8192
+NOTES_READ_LIMIT = 64 * 1024
 REMOTE_RELEASE = (*RELEASE, RELEASE_NOTES_FILE)
 COMMIT = re.compile("[0-9a-f]{40}")
 DIGEST = re.compile("[0-9a-f]{64}")
@@ -240,7 +241,15 @@ def _blobs(folder):
 
 
 def _notes(folder):
+    try:
+        size = int(_git(folder, "cat-file", "-s", f"HEAD:{RELEASE_NOTES_FILE}").strip())
+    except (ValueError, OverflowError) as error:
+        raise UpdateError("invalid") from error
+    if size < 0 or size > NOTES_READ_LIMIT:
+        raise UpdateError("invalid")
     data = _git(folder, "show", f"HEAD:{RELEASE_NOTES_FILE}")
+    if len(data) != size:
+        raise UpdateError("invalid")
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError as error:
@@ -248,7 +257,8 @@ def _notes(folder):
     text = "".join(char for char in text if char in "\t\n\r" or
                    unicodedata.category(char) not in {"Cc", "Cf"})
     raw = text.encode("utf-8")
-    return raw[:NOTES_LIMIT].decode("utf-8", errors="ignore")
+    truncated = len(raw) > NOTES_LIMIT
+    return raw[:NOTES_LIMIT].decode("utf-8", errors="ignore"), truncated
 
 
 def _remote(folder, expected="", channel=DEFAULT_CHANNEL):
@@ -269,8 +279,9 @@ def _remote(folder, expected="", channel=DEFAULT_CHANNEL):
     tree = _git(folder, "ls-tree", "-rz", "HEAD", "--", *REMOTE_RELEASE, "laboratorio")
     files = _manifest(tree)
     label = _label(_git(folder, "show", "HEAD:VERSION"))
-    notes = (_notes(folder) if any(entry.partition(b"\t")[2] == RELEASE_NOTES_FILE.encode()
-                                   for entry in tree.split(b"\0")) else "")
+    notes, notes_truncated = (_notes(folder) if any(
+        entry.partition(b"\t")[2] == RELEASE_NOTES_FILE.encode()
+        for entry in tree.split(b"\0")) else ("", False))
     if expected:
         # A sparse batch avoids fetching the demo video or doing a request per file.
         _git(folder, "sparse-checkout", "set", "--no-cone", *("/" + path for path in RELEASE),
@@ -278,7 +289,7 @@ def _remote(folder, expected="", channel=DEFAULT_CHANNEL):
         _git(folder, "checkout", "--quiet", "--detach", "HEAD")
         if _blobs(folder) != files:
             raise UpdateError("invalid")
-    return commit, label, files, notes
+    return commit, label, files, notes, notes_truncated
 
 
 def _version(folder):
@@ -342,17 +353,17 @@ def request(args, env):
         channel = args[3] if action == "apply" and len(args) == 4 else info["channel"]
         with tempfile.TemporaryDirectory(prefix="ananta-update-") as tmp:
             source = Path(tmp).resolve()
-            commit, version, files, notes = _remote(
+            commit, version, files, notes, notes_truncated = _remote(
                 source, args[2] if action == "apply" else "", channel)
             different = files != _blobs(target)
             if action == "check":
                 return dict(info, revision=commit, remoteVersion=version, different=different,
-                            notes=notes)
+                            notes=notes, notesTruncated=notes_truncated)
             if not different and info["installed"]:
                 raise UpdateError("changed")
             command = "atualizar" if info["installed"] else "instalar"
             user_install.install(command, env, source, expected_state=args[1])
-            return dict(_info(env)[1], notes=notes)
+            return dict(_info(env)[1], notes=notes, notesTruncated=notes_truncated)
     return _info(env)[1]
 
 

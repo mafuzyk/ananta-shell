@@ -65,6 +65,9 @@ class ShellUpdates(unittest.TestCase):
             return (self.branch_sha[self.cloned_branch] + "\n").encode()
         if args[0] == "ls-tree":
             return self.manifest()
+        if args[0] == "cat-file":
+            notes = self.release / "RELEASE_NOTES.md"
+            return f"{notes.stat().st_size}\n".encode()
         if args[0] == "show":
             if args[1] == "HEAD:VERSION":
                 return (self.release / "VERSION").read_bytes()
@@ -113,7 +116,8 @@ class ShellUpdates(unittest.TestCase):
         self.calls.assert_not_called()
         offer = self.ask("check")
         self.assertTrue(offer["different"])
-        self.assertEqual((offer["channel"], offer["notes"]), ("stable", ""))
+        self.assertEqual((offer["channel"], offer["notes"], offer["notesTruncated"]),
+                         ("stable", "", False))
         self.assertEqual(offer["installed"], "")
         self.assertEqual(offer["remoteVersion"], offer["runningVersion"])
         self.assertEqual(list(self.home.iterdir()), [])
@@ -263,18 +267,46 @@ class ShellUpdates(unittest.TestCase):
             update._channel(dict(self.env, XDG_STATE_HOME="relative-state"))
 
     def test_release_notes_are_safe_limited_and_optional(self):
-        with patch.object(update, "_git", return_value=b"<b>release</b>\n\x00\x1b[31m"):
-            self.assertEqual(update._notes(self.tmp), "<b>release</b>\n[31m")
-        with patch.object(update, "_git", return_value=b"x" * update.NOTES_LIMIT):
-            self.assertEqual(len(update._notes(self.tmp).encode()), update.NOTES_LIMIT)
+        raw = b"<b>release</b>\n\x00\x1b[31m"
+
+        def git(_folder, *args):
+            return str(len(raw)).encode() if args[0] == "cat-file" else raw
+
+        with patch.object(update, "_git", side_effect=git):
+            self.assertEqual(update._notes(self.tmp), ("<b>release</b>\n[31m", False))
         with patch.object(update, "_git", side_effect=update.UpdateError("network")):
             with self.assertRaisesRegex(update.UpdateError, "network"):
                 update._notes(self.tmp)
-        with patch.object(update, "_git", return_value=b"x" * (update.NOTES_LIMIT + 100)):
-            self.assertEqual(len(update._notes(self.tmp).encode()), update.NOTES_LIMIT)
-        with patch.object(update, "_git", return_value=b"\xff"):
+
+        def notes_git(raw):
+            return lambda _folder, *args: str(len(raw)).encode() if args[0] == "cat-file" else raw
+
+        exact = b"x" * update.NOTES_LIMIT
+        with patch.object(update, "_git", side_effect=notes_git(exact)):
+            self.assertEqual(update._notes(self.tmp), (exact.decode(), False))
+        over_limit = b"x" * (update.NOTES_LIMIT + 1)
+        with patch.object(update, "_git", side_effect=notes_git(over_limit)):
+            text, truncated = update._notes(self.tmp)
+            self.assertEqual(len(text.encode()), update.NOTES_LIMIT)
+            self.assertTrue(truncated)
+
+        boundary = b"x" * (update.NOTES_LIMIT - 1) + "é".encode()
+        with patch.object(update, "_git", side_effect=notes_git(boundary)):
+            text, truncated = update._notes(self.tmp)
+            self.assertEqual(text, "x" * (update.NOTES_LIMIT - 1))
+            self.assertTrue(truncated)
+        with patch.object(update, "_git", side_effect=notes_git(b"\xff")):
             with self.assertRaisesRegex(update.UpdateError, "invalid"):
                 update._notes(self.tmp)
+
+    def test_release_notes_blob_size_is_checked_before_show(self):
+        with patch.object(update, "_git", return_value=b"65537\n") as git:
+            with self.assertRaises(update.UpdateError):
+                update._notes(self.tmp)
+
+        self.assertEqual(git.call_args_list[0].args[1:],
+                         ("cat-file", "-s", "HEAD:RELEASE_NOTES.md"))
+        self.assertEqual(len(git.call_args_list), 1)
 
     def test_release_notes_file_is_short_bilingual_utf8_text(self):
         notes = Path(__file__).resolve().parents[2] / update.RELEASE_NOTES_FILE
@@ -290,13 +322,26 @@ class ShellUpdates(unittest.TestCase):
         (self.release / update.RELEASE_NOTES_FILE).write_text("<release> Beta\n")
         with patch.object(update, "_channel", return_value="beta"):
             offer = self.ask("check")
-        self.assertEqual((offer["channel"], offer["notes"]), ("beta", "<release> Beta\n"))
-        self.calls.reset_mock()
+        self.assertEqual((offer["channel"], offer["notes"], offer["notesTruncated"]),
+                         ("beta", "<release> Beta\n", False))
         installed = self.ask("apply", offer["key"], offer["revision"], offer["channel"])
+        self.assertFalse(installed["notesTruncated"])
         clone = next(call for call in self.calls.call_args_list
                      if call.args[1] == "clone")
         self.assertEqual(clone.args[clone.args.index("--branch") + 1], "beta")
         self.assertEqual(installed["installed"], deploy.version(self.release))
+
+    def test_check_and_apply_report_sanitized_notes_truncation(self):
+        (self.release / update.RELEASE_NOTES_FILE).write_bytes(
+            b"x" * (update.NOTES_LIMIT + 1)
+        )
+        offer = self.ask("check")
+        self.assertTrue(offer["notesTruncated"])
+        self.assertEqual(len(offer["notes"].encode()), update.NOTES_LIMIT)
+
+        installed = self.ask("apply", offer["key"], offer["revision"])
+        self.assertTrue(installed["notesTruncated"])
+        self.assertEqual(len(installed["notes"].encode()), update.NOTES_LIMIT)
 
     def test_notes_do_not_make_identical_code_different(self):
         self.assertNotIn(update.RELEASE_NOTES_FILE, deploy.RELEASE_FILES)

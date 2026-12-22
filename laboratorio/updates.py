@@ -47,9 +47,9 @@ echoed.
 
 Security gate:
 - Same gate as power_actions.py. Before any binary detection or subprocess,
-  reject MAFU_NESTED or WAYLAND_SOCKET (even empty), editor/lab roles, missing
-  inherited Jay intent and mixed/undeclared Hyprland intent. Only Jay managed
-  or Hyprland attached with ANANTA_DESKTOP=1 passes, then
+  reject MAFU_NESTED, ANANTA_GUEST or WAYLAND_SOCKET (even empty), editor/lab
+  roles, missing inherited Jay intent and mixed/undeclared Hyprland intent.
+  Only Jay managed or Hyprland attached with ANANTA_DESKTOP=1 passes, then
   session_identity.identify(env) must confirm the same backend and role.
 """
 from __future__ import annotations

@@ -688,6 +688,98 @@ test("Recovery UI guards automatic reads, restores focus, and hides diagnostic s
     assert.deepEqual(Array.from(stepsCtx.availableRecoverySteps({ok: false, steps})), [])
 })
 
+test("Recovery UI reads after startup info and does not duplicate automatic recovery reads", () => {
+    const page = read("ShellUpdatePage.qml")
+    const handlers = ["readLocal", "readRecovery", "onBusyChanged"]
+        .map(name => qmlFunction(page, name)).join("\n")
+    const queue = []
+    function setup() {
+        const state = {
+            available: true, recoveryAvailable: true, confirming: false, recoveryConfirming: false,
+            recoveryRead: false, busy: false, recoveryBusy: false,
+            service: {
+                available: true, busy: false, completed: "", failed: "", started: [],
+                start(action) {
+                    if (!this.available || this.busy) return
+                    this.started.push(action)
+                    this.busy = true
+                    this.completed = ""
+                    this.failed = ""
+                    state.busy = true
+                }
+            },
+            recoveryService: {
+                busy: false, calls: 0,
+                read() { this.calls++; return true }
+            }
+        }
+        state.page = state
+        state.Qt = {callLater(fn) { queue.push(fn) }}
+        runInNewContext(handlers, state)
+        state.flush = () => { while (queue.length) queue.shift()() }
+        return state
+    }
+    // Startup: Component.onCompleted queues readLocal then readRecovery. info sets
+    // busy synchronously, so recovery waits for info to complete.
+    let state = setup()
+    state.Qt.callLater(state.readLocal)
+    state.Qt.callLater(state.readRecovery)
+    state.flush()
+    assert.deepEqual(state.service.started, ["info"])
+    assert.equal(state.service.busy, true)
+    assert.equal(state.recoveryService.calls, 0)
+    state.service.busy = false
+    state.busy = false
+    state.service.completed = "info"
+    state.onBusyChanged()
+    state.flush()
+    assert.equal(state.recoveryService.calls, 1)
+    // Failed info also triggers the automatic recovery read.
+    state = setup()
+    state.readLocal()
+    state.service.busy = false
+    state.busy = false
+    state.service.failed = "info"
+    state.onBusyChanged()
+    state.flush()
+    assert.equal(state.recoveryService.calls, 1)
+    // If a recovery read already ran while idle, later info completion does not repeat it.
+    state = setup()
+    state.readRecovery()
+    assert.equal(state.recoveryRead, true)
+    assert.equal(state.recoveryService.calls, 1)
+    state.readLocal()
+    state.service.busy = false
+    state.busy = false
+    state.service.completed = "info"
+    state.onBusyChanged()
+    state.flush()
+    assert.equal(state.recoveryService.calls, 1)
+    // Unavailable recovery never schedules or calls a read.
+    state = setup()
+    state.recoveryAvailable = false
+    state.readLocal()
+    state.service.busy = false
+    state.busy = false
+    state.service.completed = "info"
+    state.onBusyChanged()
+    state.flush()
+    state.readRecovery()
+    assert.equal(state.recoveryService.calls, 0)
+    // State-changing update actions still refresh recovery after the first read.
+    state = setup()
+    state.readRecovery()
+    for (const action of ["check", "apply", "rollback", "pin", "channel"]) {
+        state.service.completed = action
+        state.service.failed = ""
+        state.service.busy = false
+        state.busy = false
+        state.onBusyChanged()
+        state.flush()
+    }
+    assert.equal(state.recoveryService.calls, 6)
+})
+
 test("Recovery UI reports incomplete diagnostics without misleading summaries", () => {
     const page = read("ShellUpdatePage.qml")
     const service = read("RecoveryService.qml")

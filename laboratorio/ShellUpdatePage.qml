@@ -35,6 +35,7 @@ Flickable {
     property string recoveryPending: ""
     property var recoveryTrigger: null
     property bool recoveryFocusSettle: false
+    property bool recoveryRead: false
     readonly property bool recoveryConfirming: recoveryPending !== ""
     readonly property bool recoverySuccess: !recoveryBusy && !recoveryError &&
         ["finish", "rollback", "repair", "profile"].includes(recoveryCompleted)
@@ -64,9 +65,10 @@ Flickable {
     Connections {
         target: page.service
         function onBusyChanged() {
-            if (page.service?.busy) return
+            if (page.service?.busy || !page.recoveryAvailable) return
             const action = page.service?.completed || page.service?.failed
-            if (["check", "apply", "rollback", "pin", "channel"].includes(action))
+            if (["check", "apply", "rollback", "pin", "channel"].includes(action) ||
+                    (action === "info" && !page.recoveryRead))
                 Qt.callLater(page.readRecovery)
         }
     }
@@ -82,8 +84,9 @@ Flickable {
         if (available && !busy && !recoveryBusy) service.start("info")
     }
     function readRecovery(): void {
-        if (recoveryAvailable && !recoveryBusy && !busy && !confirming && !recoveryConfirming)
-            recoveryService.read()
+        if (!recoveryAvailable || recoveryBusy || busy || confirming || recoveryConfirming) return
+        recoveryRead = true
+        recoveryService.read()
     }
     Component.onCompleted: {
         Qt.callLater(readLocal)

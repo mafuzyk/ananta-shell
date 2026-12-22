@@ -125,6 +125,30 @@ function vertical(value) {
     return side === "left" || side === "right"
 }
 
+function finiteNumber(value) {
+    const number = Number(value)
+    return isFinite(number) ? number : 0
+}
+
+// Layer-shell places the surface from its anchored edges, centered on any
+// unanchored axis, and applies margins only to anchored edges.
+function surfaceOrigin(input) {
+    const opts = input && typeof input === "object" ? input : {}
+    const anchors = opts.anchors && typeof opts.anchors === "object" ? opts.anchors : {}
+    const margins = opts.margins && typeof opts.margins === "object" ? opts.margins : {}
+    const screenWidth = finiteNumber(opts.screenWidth)
+    const screenHeight = finiteNumber(opts.screenHeight)
+    const width = finiteNumber(opts.width)
+    const height = finiteNumber(opts.height)
+    const x = anchors.left ? finiteNumber(margins.left) :
+        anchors.right ? screenWidth - width - finiteNumber(margins.right) :
+        (screenWidth - width) / 2
+    const y = anchors.top ? finiteNumber(margins.top) :
+        anchors.bottom ? screenHeight - height - finiteNumber(margins.bottom) :
+        (screenHeight - height) / 2
+    return {x, y}
+}
+
 function pinList(menu) {
     return list(menu).filter(p => p && p.id !== "blank" && p.id !== "apps")
 }

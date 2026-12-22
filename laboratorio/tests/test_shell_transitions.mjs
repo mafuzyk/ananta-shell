@@ -323,6 +323,41 @@ test("dialogs, pickers, menus, tooltips and OSD use interruptible transitions", 
     assert.equal(count(osd, "MotionNumber { prefs: osd.prefs; token: \"elementMove\"; base: LevelReadings.FILL_MS; curveName: \"expressiveFastEffects\" }"), 3)
 })
 
+test("dock context menu adds the dock surface screen origin and keeps clamping/placement", () => {
+    const shell = source("shell.qml")
+    assert.match(shell, /import "DockRules\.js" as DockRules/)
+    const win = between(shell, "id:dockWindow", "implicitWidth:")
+    assert.match(win, /readonly property bool anchorTop:/)
+    assert.match(win, /readonly property bool anchorBottom:/)
+    assert.match(win, /readonly property bool anchorLeft:/)
+    assert.match(win, /readonly property bool anchorRight:/)
+    assert.match(win, /readonly property int marginTop:/)
+    assert.match(win, /readonly property int marginBottom:/)
+    assert.match(win, /readonly property int marginLeft:/)
+    assert.match(win, /readonly property int marginRight:/)
+    assert.match(win, /DockRules\.surfaceOrigin\(\{[\s\S]*?anchors:\{[\s\S]*?screenWidth:monitor\.modelData\.width[\s\S]*?screenHeight:monitor\.modelData\.height[\s\S]*?width:dockWindow\.width[\s\S]*?height:dockWindow\.height/)
+    assert.match(shell, /screenOrigin:dockWindow\.screenOrigin/)
+
+    const host = source("DockHost.qml")
+    assert.match(host, /property var screenOrigin:\s*\(\{x:0,y:0\}\)/)
+    assert.match(host, /screenOrigin:dock\.screenOrigin/)
+    const appDock = source("AppDock.qml")
+    assert.match(appDock, /property var screenOrigin:\s*\(\{x:0,y:0\}\)/)
+    assert.match(appDock, /screenOrigin:dock\.screenOrigin/)
+    const actions = source("DockActions.qml")
+    assert.match(actions, /property var screenOrigin:\s*\(\{x:0,y:0\}\)/)
+
+    const menu = source("DockMenu.qml")
+    assert.match(menu, /readonly property real originX:\s*Number\(actions\.screenOrigin\?\.x\)\s*\|\|\s*0/)
+    assert.match(menu, /readonly property real originY:\s*Number\(actions\.screenOrigin\?\.y\)\s*\|\|\s*0/)
+    const center = between(menu, "readonly property point center:", "readonly property int inset:")
+    assert.match(center, /mapToItem\(null,actions\.origin\.width\/2,actions\.origin\.height\/2\)/)
+    assert.match(center, /point\.x \+ originX/)
+    assert.match(center, /point\.y \+ originY/)
+    assert.match(menu, /x:Math\.round\(Math\.max\(8,Math\.min\(popup\.width-width-8,\s*popup\.vertical \? \(actions\.edge==="left" \? popup\.inset : popup\.width-popup\.inset-width\) : popup\.center\.x-width\/2\)\)\)/)
+    assert.match(menu, /y:Math\.round\(Math\.max\(8,Math\.min\(popup\.height-height-8,\s*popup\.vertical \? popup\.center\.y-height\/2 : \(actions\.edge==="top" \? popup\.inset : popup\.height-popup\.inset-height\)\)\)/)
+})
+
 test("owned QML files have no OutCubic, no new dark error hex and no on-color regressions", () => {
     const allowedHex = {"ThemeLab.qml": 1, "HyprCustomShortcutDialog.qml": 1, "CompositorSettings.qml": 1}
     const allowedOnColor = {"LocalImages.qml": 1, "LevelOsd.qml": 1}

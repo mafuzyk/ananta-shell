@@ -22,7 +22,12 @@ PanelWindow {
     readonly property color ink: Looks.foregroundFor(bg)
     readonly property color highlight: Looks.fitAccent(nativeBar ? actions.prefs.barColors.accent : actions.theme.accent,bg)
     readonly property bool vertical: DockRules.vertical(actions.edge)
-    readonly property point center: actions.origin ? actions.origin.mapToItem(null,actions.origin.width/2,actions.origin.height/2) : Qt.point(0,0)
+    readonly property real originX: Number(actions.screenOrigin?.x) || 0
+    readonly property real originY: Number(actions.screenOrigin?.y) || 0
+    readonly property point center: {
+        const point = actions.origin ? actions.origin.mapToItem(null,actions.origin.width/2,actions.origin.height/2) : Qt.point(0,0)
+        return Qt.point(point.x + originX, point.y + originY)
+    }
     readonly property int inset: Math.max(actions.prefs.spaceAt(actions.edge,actions.output),
         (vertical ? actions.origin?.Window.window?.width : actions.origin?.Window.window?.height) || 0) + 7
     property bool picking:false

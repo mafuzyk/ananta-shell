@@ -23,6 +23,7 @@ Item {
     readonly property var snapshot:hyprland ? (compositor?.snapshot || null) : null
     readonly property var windows:hyprland ? DockWindows.hyprlandWindows(compositor,snapshot) :
         DockRules.list(tools?.windows || [])
+    property var screenOrigin:({x:0,y:0})
     readonly property var activeWindow:hyprland ? DockWindows.activeWindow(windows) : (tools?.active || null)
     readonly property bool focusPermission:hyprland ? DockWindows.hasFocusPermission(compositor) : true
     readonly property bool focusAllowed:hyprland ? DockWindows.canFocus(compositor,tools,host?.guard) : true
@@ -48,6 +49,7 @@ Item {
     property real limit:vertical ? (host.output?.height || 1080) : (host.output?.width || 1080)
 
     // Scroll, hover and smooth-magnification state.
+    property bool surfaceHovered:false
     property int scrollOffset:0
     property bool scrolling:false
     property int hoverIndex:-1
@@ -131,13 +133,17 @@ Item {
     readonly property real panelHeight:Math.max(1,geometry.panel.height)
     readonly property bool canScrollBack:frame.scrollable && frame.before>0
     readonly property bool canScrollForward:frame.scrollable && frame.after>0
-    readonly property bool raised:actions.active || !automatic || hovering.hovered || closing.running
+    readonly property bool raised:actions.active || !automatic || hovering.hovered || surfaceHovered || closing.running
     readonly property var target:hit
     implicitWidth:Math.ceil(panelWidth)
     implicitHeight:Math.ceil(panelHeight)
 
     function animMs(ms:var):int {
         return DockRules.motionMs(prefs?.motion,prefs?.reduceMotion,ms,prefs?.animationSpeed)
+    }
+    function updateClosing():void {
+        if (hovering.hovered || surfaceHovered || !visible) closing.stop()
+        else if (automatic && raised) closing.restart()
     }
     function hoverItem(index:int):void {
         if (!raised) return
@@ -187,8 +193,17 @@ Item {
         if (!target.ok) return target.reason
         return context.focusWindow(target.key,target.generation)
     }
-    onRaisedChanged:if (!raised) resetHover()
+    onRaisedChanged:{
+        if (raised) {
+            surfaceHovered = surfaceHovering.hovered
+            if (hovering.hovered || surfaceHovered) closing.stop()
+        } else {
+            surfaceHovered = false
+            resetHover()
+        }
+    }
     onVisibleChanged:if (!visible) {
+        surfaceHovered = false
         closing.stop()
         scrollSettle.stop()
         scrolling = false
@@ -206,6 +221,18 @@ Item {
         onTriggered:dock.scrolling=false
     }
 
+    // The raised surface covers the resting handle together with its buttons,
+    // so track hover on the root ancestor and let it hold only an already
+    // raised dock. The handle alone reveals the dock while it is collapsed.
+    HoverHandler {
+        id:surfaceHovering
+        onHoveredChanged:{
+            if (!dock.raised) return
+            dock.surfaceHovered = hovered
+            dock.updateClosing()
+        }
+    }
+
     // Input region: full panel when raised, a thin handle on the edge at rest.
     Item {
         id:hit
@@ -216,10 +243,7 @@ Item {
         y:!dock.vertical && dock.edge==="bottom" ? dock.height-height : 0
         HoverHandler {
             id:hovering
-            onHoveredChanged:{
-                if (hovered || !dock.visible) closing.stop()
-                else if (dock.automatic) closing.restart()
-            }
+            onHoveredChanged:dock.updateClosing()
         }
         TapHandler {
             acceptedButtons:Qt.RightButton
@@ -251,6 +275,7 @@ Item {
         id:actions
         objectName:"dock-actions"
         host:dock.host;theme:dock.theme;edge:dock.edge;output:dock.output;pins:dock.pins
+        screenOrigin:dock.screenOrigin
     }
     component ShortcutItem:Controls.AbstractButton {
         id:btn

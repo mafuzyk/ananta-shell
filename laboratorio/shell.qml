@@ -6,6 +6,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import "Looks.js" as Looks
+import "DockRules.js" as DockRules
 
 // O editor, as superfícies do desktop e os serviços do Jay têm ciclos distintos.
 ShellRoot {
@@ -664,11 +665,28 @@ ShellRoot {
                 id:dockWindow
                 screen:monitor.modelData
                 visible:!monitor.fullscreen && options.dockVisible(monitor.modelData)
+                readonly property bool anchorTop:options.dockSide==="top" || (monitor.dockBar && options.dockVertical)
+                readonly property bool anchorBottom:options.dockSide==="bottom" || (monitor.dockBar && options.dockVertical)
+                readonly property bool anchorLeft:options.dockSide==="left" || (monitor.dockBar && !options.dockVertical)
+                readonly property bool anchorRight:options.dockSide==="right" || (monitor.dockBar && !options.dockVertical)
+                readonly property int marginTop:options.dockSide==="top" || options.dockVertical ? offset("top") : 0
+                readonly property int marginLeft:options.dockSide==="left" || !options.dockVertical ? offset("left") : 0
+                readonly property int marginBottom:options.dockSide==="bottom" || options.dockVertical ? offset("bottom") : 0
+                readonly property int marginRight:options.dockSide==="right" || !options.dockVertical ? offset("right") : 0
+                // DockMenu is a fullscreen overlay, so it needs the surface origin on screen.
+                readonly property var screenOrigin:DockRules.surfaceOrigin({
+                    anchors:{top:dockWindow.anchorTop,bottom:dockWindow.anchorBottom,left:dockWindow.anchorLeft,right:dockWindow.anchorRight},
+                    margins:{top:dockWindow.marginTop,bottom:dockWindow.marginBottom,left:dockWindow.marginLeft,right:dockWindow.marginRight},
+                    screenWidth:monitor.modelData.width,
+                    screenHeight:monitor.modelData.height,
+                    width:dockWindow.width,
+                    height:dockWindow.height
+                })
                 anchors {
-                    top:options.dockSide==="top" || (monitor.dockBar && options.dockVertical)
-                    bottom:options.dockSide==="bottom" || (monitor.dockBar && options.dockVertical)
-                    left:options.dockSide==="left" || (monitor.dockBar && !options.dockVertical)
-                    right:options.dockSide==="right" || (monitor.dockBar && !options.dockVertical)
+                    top:anchorTop
+                    bottom:anchorBottom
+                    left:anchorLeft
+                    right:anchorRight
                 }
                 implicitWidth:monitor.dockBar && !options.dockVertical ? 0 : Math.ceil(shortcutDock.implicitWidth)
                 implicitHeight:monitor.dockBar && options.dockVertical ? 0 : Math.ceil(shortcutDock.implicitHeight)
@@ -680,10 +698,10 @@ ShellRoot {
                     return root.session && options.dockInset ? monitor.barSpace : 0
                 }
                 margins {
-                    top:options.dockSide==="top" || options.dockVertical ? offset("top") : 0
-                    left:options.dockSide==="left" || !options.dockVertical ? offset("left") : 0
-                    bottom:options.dockSide==="bottom" || options.dockVertical ? offset("bottom") : 0
-                    right:options.dockSide==="right" || !options.dockVertical ? offset("right") : 0
+                    top:marginTop
+                    left:marginLeft
+                    bottom:marginBottom
+                    right:marginRight
                 }
                 exclusiveZone:monitor.separate || monitor.sharedReservation ? -1 : options.dockInset
                 color:"transparent"
@@ -696,6 +714,7 @@ ShellRoot {
                     visible:dockWindow.visible
                     anchors.fill:parent
                     host:root;theme:lab;output:monitor.modelData
+                    screenOrigin:dockWindow.screenOrigin
                     // Hyprland can resize the layer before Qt replaces the old
                     // buffer. Present the new aspect ratio after the layout.
                     property bool resizing: false

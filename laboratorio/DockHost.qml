@@ -14,6 +14,7 @@ Item {
     required property real limit
     readonly property var prefs:host.profile
     readonly property var setup:prefs && prefs.setup ? prefs.setup : ({})
+    property var screenOrigin:({x:0,y:0})
     readonly property var cfg:DockRules.settings(setup,prefs)
     readonly property bool vertical:DockRules.vertical(prefs.dockSide)
     readonly property string edge:DockRules.edge(prefs.dockSide)
@@ -38,6 +39,7 @@ Item {
         active:dock.allowed && dock.prefs.dockMode!=="off"
         sourceComponent:AppDock {
             host:dock.host;theme:dock.theme;output:dock.output;limit:dock.limit
+            screenOrigin:dock.screenOrigin
         }
     }
 }

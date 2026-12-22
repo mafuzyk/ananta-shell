@@ -31,7 +31,7 @@ test("Qt 6 pure JS compatibility and forbidden primitives guard", () => {
     for (const name of ["settings", "defaults", "pinList", "stripKeys", "defaultsFor", "sameApp",
         "activeOf", "screenNames", "windowOnScreen", "outputAllowed", "buildItems", "magnification",
         "scaleAt", "wheelStep", "itemsPerSpan", "clampOffset", "frame", "layout", "edge", "vertical",
-        "motionMs", "motionSpeed"]) assert.equal(typeof dock[name], "function", name)
+        "surfaceOrigin", "motionMs", "motionSpeed"]) assert.equal(typeof dock[name], "function", name)
     assert.equal(/^\s*\.pragma\b/m.test(source), false)
     assert.equal(/^\s*(?:export|import)\b/m.test(source), false)
     assert.equal(/\beval\s*\(/.test(source), false)
@@ -131,6 +131,56 @@ test("Edges accept four sides and default safely", () => {
     assert.equal(dock.vertical("top"), false)
     assert.equal(dock.vertical("bottom"), false)
     assert.equal(dock.vertical("nope"), false)
+})
+
+test("Dock surface origin mirrors layer-shell anchors and margins on every edge", () => {
+    const screen = {screenWidth: 1920, screenHeight: 1080, width: 400, height: 64}
+    const anchors = (left, right, top, bottom) => ({left, right, top, bottom})
+    const margins = {left: 5, right: 7, top: 11, bottom: 13}
+    // Compact: one edge anchored, centered on the cross axis; only anchored margins count.
+    assert.deepEqual(plain(dock.surfaceOrigin({...screen, anchors: anchors(false, false, false, true), margins})),
+        {x: (1920 - 400) / 2, y: 1080 - 64 - 13})
+    assert.deepEqual(plain(dock.surfaceOrigin({...screen, anchors: anchors(false, false, true, false), margins})),
+        {x: (1920 - 400) / 2, y: 11})
+    assert.deepEqual(plain(dock.surfaceOrigin({...screen, anchors: anchors(true, false, false, false), margins})),
+        {x: 5, y: (1080 - 64) / 2})
+    assert.deepEqual(plain(dock.surfaceOrigin({...screen, anchors: anchors(false, true, false, false), margins})),
+        {x: 1920 - 400 - 7, y: (1080 - 64) / 2})
+    // Full bar: stretched along the anchored edge and flush to its margin.
+    assert.deepEqual(plain(dock.surfaceOrigin({...screen, anchors: anchors(true, true, false, true), margins})),
+        {x: 5, y: 1080 - 64 - 13})
+    assert.deepEqual(plain(dock.surfaceOrigin({...screen, anchors: anchors(true, true, true, false), margins})),
+        {x: 5, y: 11})
+    assert.deepEqual(plain(dock.surfaceOrigin({...screen, anchors: anchors(true, false, true, true), margins})),
+        {x: 5, y: 11})
+    assert.deepEqual(plain(dock.surfaceOrigin({...screen, anchors: anchors(false, true, true, true), margins})),
+        {x: 1920 - 400 - 7, y: 11})
+    // No anchors: centered on both axes, ignoring margins on unanchored axes.
+    assert.deepEqual(plain(dock.surfaceOrigin({...screen, anchors: anchors(false, false, false, false), margins})),
+        {x: (1920 - 400) / 2, y: (1080 - 64) / 2})
+    assert.deepEqual(plain(dock.surfaceOrigin({...screen})), {x: (1920 - 400) / 2, y: (1080 - 64) / 2})
+    // Malformed input stays finite and safe for previews/tests.
+    for (const bad of [null, undefined, {}, "x", {screenWidth: NaN, screenHeight: Infinity, width: -1, height: "bad"}]) {
+        const origin = dock.surfaceOrigin(bad)
+        assert.ok(Number.isFinite(origin.x) && Number.isFinite(origin.y), String(bad))
+    }
+    assert.deepEqual(plain(dock.surfaceOrigin(null)), {x: 0, y: 0})
+})
+
+test("Dock auto-hide tracks pointer hover over the raised surface, not only the resting handle", () => {
+    const appDock = readFileSync(new URL("../AppDock.qml", import.meta.url), "utf8")
+    assert.equal((appDock.match(/HoverHandler\s*\{/g) || []).length, 2, "handle + raised ancestor hover handlers")
+    const surfaceHandler = appDock.indexOf("id:surfaceHovering")
+    const hit = appDock.indexOf("id:hit")
+    assert.ok(surfaceHandler >= 0, "missing surfaceHovering handler")
+    assert.ok(hit > surfaceHandler, "surfaceHovering must live on an ancestor outside hit")
+    assert.match(appDock, /property bool surfaceHovered:\s*false/)
+    assert.match(appDock, /readonly property bool raised:[^\n]*hovering\.hovered[^\n]*surfaceHovered[^\n]*closing\.running/)
+    assert.match(appDock, /function updateClosing\(\):\s*void\s*\{[\s\S]*?hovering\.hovered \|\| surfaceHovered[\s\S]*?automatic && raised[\s\S]*?closing\.restart\(\)/)
+    const surfaceBlock = appDock.slice(surfaceHandler, hit)
+    assert.match(surfaceBlock, /onHoveredChanged:[\s\S]*?if \(!dock\.raised\) return[\s\S]*?dock\.surfaceHovered = hovered[\s\S]*?dock\.updateClosing\(\)/)
+    assert.match(appDock, /onRaisedChanged:\s*\{[\s\S]*?if \(raised\)[\s\S]*?surfaceHovered = surfaceHovering\.hovered[\s\S]*?else \{[\s\S]*?surfaceHovered = false/)
+    assert.match(appDock, /onVisibleChanged:if \(!visible\) \{[\s\S]*?surfaceHovered = false[\s\S]*?closing\.stop\(\)/)
 })
 
 test("Grouping keeps pinned apps first, groups their windows and lists unpinned windows", () => {

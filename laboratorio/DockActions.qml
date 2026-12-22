@@ -11,6 +11,7 @@ Loader {
     required property string edge
     required property var output
     readonly property var prefs: host.profile
+    property var screenOrigin:({x:0,y:0})
     property Item origin: null
     property var pin: null
     property bool pinned: false

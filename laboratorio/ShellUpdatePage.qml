@@ -195,7 +195,7 @@ Flickable {
         focusPolicy: Qt.StrongFocus
         activeFocusOnTab: current || activeFocus
         enabled: page.available && !page.busy && !page.confirming && !!page.info
-        opacity: enabled ? 1 : .46
+        opacity: enabled || offered ? 1 : .46
         Accessible.role: Accessible.RadioButton
         Accessible.name: I18n.t("Canal de atualização") + ": " + name
         Accessible.checkable: true
@@ -345,7 +345,8 @@ Flickable {
         }
         Rectangle {
             objectName: "shell-update-channel-card"
-            visible: page.available && !!page.info && !page.confirming && page.service.error !== "managed"
+            visible: page.available && !!page.info && (!page.confirming || page.pending === "channel") &&
+                page.service.error !== "managed"
             width: column.width
             height: channelBody.implicitHeight + page.pad * 1.6
             radius: page.radius
@@ -432,13 +433,10 @@ Flickable {
                     text: page.notes
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
-                    maximumLineCount: 120
-                    elide: Text.ElideRight
                     font.family: (page.skin || page.theme).family
                     font.pixelSize: page.skin ? 14 : 15
                     color: swatch.ink
                     Accessible.role: Accessible.StaticText
-                    Accessible.name: I18n.t("Notas de lançamento")
                 }
                 Label {
                     objectName: "shell-update-notes-limited"

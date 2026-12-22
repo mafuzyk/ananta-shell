@@ -112,8 +112,7 @@ Scope {
                 service.error = ["git","network","changed","timeout","local","unavailable","managed","nochannel"].includes(reason)
                     ? reason : "invalid"
                 service.failed = action
-                if (service.info && (action === "channel" || action === "check" ||
-                        (action === "apply" && ["git","network","timeout"].includes(reason))))
+                if (service.info && (action === "channel" || action === "check" || action === "apply"))
                     service.info = action === "channel" ? service.info :
                         Object.assign({}, service.info, {revision:"", notes:""})
                 else service.info = null

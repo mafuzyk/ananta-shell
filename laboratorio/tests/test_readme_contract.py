@@ -1,5 +1,6 @@
 """README contract: Stage 3 Jay removal and current storage/theme documentation."""
 from pathlib import Path
+import re
 import unittest
 
 LAB = Path(__file__).resolve().parents[1]
@@ -206,26 +207,26 @@ class ReadmeContract(unittest.TestCase):
 
     def test_update_channels_notes_and_roadmap_are_documented(self):
         pt_markers = (
-            "- [x] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador.",
+            "- [ ] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador.",
+            "ShellUpdateProbe.qml",
+            "RELEASE_NOTES.md",
             "stable",
             "beta",
             "nightly",
-            "`RELEASE_NOTES.md`",
             "8192",
             "update-channel",
             "nochannel",
-            "Português",
         )
         en_markers = (
-            "- [x] Offer stable, beta and nightly update channels with release notes in the updater.",
+            "- [ ] Offer stable, beta and nightly update channels with release notes in the updater.",
+            "ShellUpdateProbe.qml",
+            "RELEASE_NOTES.md",
             "stable",
             "beta",
             "nightly",
-            "`RELEASE_NOTES.md`",
             "8192",
             "update-channel",
             "nochannel",
-            "English",
         )
         for marker in pt_markers:
             self.assertIn(marker, self.pt)
@@ -235,6 +236,34 @@ class ReadmeContract(unittest.TestCase):
             self.assertIn("### 9.", text)  # keep the stable-release roadmap section
             self.assertIn("Rust", text)  # preserve the Rust compositor roadmap marker
             self.assertIn("guia" if text is self.pt else "guided", text)
+
+    def test_update_ui_contract_accessibility_and_offline_rollback(self):
+        page = (LAB / "ShellUpdatePage.qml").read_text(encoding="utf-8")
+        service = (LAB / "ShellUpdateService.qml").read_text(encoding="utf-8")
+        notes = re.search(r'objectName:\s*"shell-update-notes-text"[\s\S]*?\n\s*\}', page)
+        self.assertIsNotNone(notes)
+        self.assertIn("textFormat: Text.PlainText", notes.group(0))
+        self.assertNotIn("Accessible.name", notes.group(0))
+        self.assertNotIn("RichText", page)
+        self.assertNotIn("AutoText", page)
+        self.assertRegex(service, r'action === "channel" \|\| action === "check" \|\|\s*action === "apply"')
+        self.assertIn('{revision:"", notes:""}', service)
+
+    def test_readme_keeps_other_plan_markers(self):
+        for marker in (
+            "- [x] **Perfil de movimento unificado entre compositores",
+            "- [ ] **Fechamento da 1.0 — núcleo Rust de integração com compositores:**",
+            "- [ ] Oferecer recuperação guiada e modo seguro para restaurar uma configuração funcional.",
+            "- [ ] Maturar Hyprland, Niri, MangoWC e labwc para uso diário estável",
+        ):
+            self.assertIn(marker, self.pt)
+        for marker in (
+            "- [x] **Unified cross-compositor motion profile",
+            "- [ ] **1.0 closer — Rust compositor integration core:**",
+            "- [ ] Provide guided recovery and a safe mode to restore a working configuration.",
+            "- [ ] Mature Hyprland, Niri, MangoWC and labwc for stable daily use",
+        ):
+            self.assertIn(marker, self.en)
 
 
 if __name__ == "__main__":

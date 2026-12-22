@@ -293,7 +293,7 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
 - [ ] Reformular o instalador com fluxo guiado e recuperação segura. É pré-requisito para a 1.0 stable.
 - [ ] **Fechamento da 1.0 — núcleo Rust de integração com compositores:** portar identidade da sessão, observação, comandos e aplicação segura de configuração para Rust nos quatro compositores, preservando QML, instalador e testes e mantendo o Python atual como referência de paridade. Plano em `docs/superpowers/plans/2026-12-22-rust-compositor-core.md`.
 - [ ] Definir e implementar o diferencial da 1.0 stable após concluir as pesquisas em andamento; o fechamento da stable permanece fora deste ciclo.
-- [x] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador. *(implementado no atualizador; branches remotas e `RELEASE_NOTES.md` precisam ser publicados)*
+- [ ] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador. *(implementação no atualizador; aguarda execução do ShellUpdateProbe.qml e publicação das branches remotas e do RELEASE_NOTES.md)*
 - [ ] Oferecer recuperação guiada e modo seguro para restaurar uma configuração funcional.
 - [x] Automatizar testes de regressão em CI (GitHub Actions rodando `contrato --puro`, checagens de script e validação do instalador). *(concluído em `main`)*
 - [x] Ampliar o convidado isolado para cobrir `Windows 8.1 Revamped`, atalhos personalizados e apps padrões, e verificar atualizações e estabilidade em Hyprland, Niri, MangoWC e labwc. *(implementado no fixture isolado; rodada nativa opt-in)*

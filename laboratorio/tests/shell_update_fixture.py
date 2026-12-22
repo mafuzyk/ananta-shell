@@ -25,6 +25,8 @@ expected = [
     ["apply", old, head, "beta"],
     ["channel", old, "nightly"],
     ["check"],
+    ["check"],
+    ["apply", old, head, "nightly"],
     ["info"],
 ]
 assert sys.argv[1:] == expected[index], (index, sys.argv)
@@ -33,10 +35,10 @@ with log.open("a") as output:
 if index in (6, 11):
     print(json.dumps(dict(ok=False, reason="network")))
     sys.exit(1)
-if index == 13:
+if index in (13, 15):
     print(json.dumps(dict(ok=False, reason="nochannel")))
     sys.exit(1)
-if index == 14:
+if index == 16:
     print(json.dumps(dict(ok=False, reason="managed")))
     sys.exit(1)
 if index == 9:
@@ -73,6 +75,10 @@ elif index == 10:
 elif index == 12:
     result = dict(ok=True, key=old, installed=old, version="0.1.0-beta.1", running=old,
                   runningVersion="0.1.0-beta.1", previous=new, pin=new, channel="nightly")
+elif index == 14:
+    result = dict(ok=True, key=old, installed=old, version="0.1.0-beta.1", running=old,
+                  runningVersion="0.1.0-beta.1", previous=new, pin=new, channel="nightly",
+                  revision=head, remoteVersion="0.2.0", different=True, notes="")
 else:
     raise AssertionError(index)
 print(json.dumps(result))

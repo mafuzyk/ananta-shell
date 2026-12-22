@@ -231,14 +231,31 @@ ShellRoot {
                 if (test.find(page, "detail").text !==
                     "The selected channel branch doesn’t exist on GitHub. Pick another channel and check again.")
                     return test.fail("nochannel copy")
-                page.readLocal()
+                test.press("check")
                 break
             case 19:
+                if (updater.completed !== "check" || !updater.canInstall ||
+                    updater.info.channel !== "nightly" || !test.find(page, "notes-empty"))
+                    return test.fail("nightly offer")
+                test.press("install")
+                test.press("confirm")
+                break
+            case 20:
+                if (updater.error !== "nochannel" || updater.canInstall || !test.find(page, "rollback") ||
+                    !test.find(page, "notes-error") || !test.find(page, "channel-nightly").current ||
+                    status.text !== "Couldn’t finish the update")
+                    return test.fail("apply missing channel branch rollback")
+                if (test.find(page, "detail").text !==
+                    "The selected channel branch doesn’t exist on GitHub. Pick another channel and check again.")
+                    return test.fail("apply nochannel copy")
+                page.readLocal()
+                break
+            case 21:
                 if (updater.error !== "managed" || test.find(page, "check") || test.find(page, "rollback"))
                     return test.fail("system-managed copy")
                 if (test.find(page, "channel-stable") || test.find(page, "notes-text"))
                     return test.fail("managed hides channels")
-                console.info("PANELS_OK Shell updates channels stable/beta/nightly, PT/EN, notes, check, confirmation, cancel, install, pin, rollback, offline, lock, invalid reply, interrupted download, missing channel branch and system-managed copy")
+                console.info("PANELS_OK Shell updates channels stable/beta/nightly, PT/EN, notes, check, confirmation, cancel, install, pin, rollback, offline, lock, invalid reply, interrupted download, missing channel branch on check and apply, and system-managed copy")
                 stop()
                 Qt.quit()
                 break

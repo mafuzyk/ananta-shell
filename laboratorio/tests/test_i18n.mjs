@@ -688,6 +688,30 @@ test("Recovery UI guards automatic reads, restores focus, and hides diagnostic s
     assert.deepEqual(Array.from(stepsCtx.availableRecoverySteps({ok: false, steps})), [])
 })
 
+test("Recovery UI resolves the step list property instead of shadowing it with a Repeater id", () => {
+    const page = read("ShellUpdatePage.qml")
+    const properties = new Set(Array.from(
+        page.matchAll(/\bproperty\s+(?:[\w.]+(?:\s*<[^>]*>)?\s+)?(\w+)\s*:/g), match => match[1]))
+    const ids = new Set(Array.from(page.matchAll(/\bid:\s*(\w+)/g), match => match[1]))
+    assert.deepEqual(Array.from(properties).filter(name => ids.has(name)), [])
+    const ctx = {
+        recoveryAvailable: true, recoveryBusy: false, recoveryConfirming: false,
+        recoveryError: "", recoverySuccess: false, recoveryEmpty: false,
+        I18n: {t: source => source},
+        recoveryReport: {ok: true, safeMode: "rollback", steps: {
+            rollback: {available: true, reason: "versão anterior"}
+        }}
+    }
+    ctx.page = ctx
+    runInNewContext(qmlFunction(page, "availableRecoverySteps") +
+        "\n" + qmlFunction(page, "recoveryStatus") +
+        "\n" + qmlFunction(page, "recoveryDetailText"), ctx)
+    ctx.recoverySteps = ctx.availableRecoverySteps(ctx.recoveryReport)
+    assert.equal(ctx.recoverySteps.length, 1)
+    assert.equal(ctx.recoveryStatus(), "Recuperação disponível")
+    assert.match(ctx.recoveryDetailText(), /Escolha um passo disponível/)
+})
+
 test("Recovery UI reads after startup info and does not duplicate automatic recovery reads", () => {
     const page = read("ShellUpdatePage.qml")
     const handlers = ["readLocal", "readRecovery", "onBusyChanged"]

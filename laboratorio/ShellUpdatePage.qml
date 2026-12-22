@@ -42,7 +42,7 @@ Flickable {
     readonly property bool recoveryBlocked: !recoveryAvailable || recoveryError === "managed"
     readonly property var recoverySteps: availableRecoverySteps(recoveryReport)
     readonly property bool recoveryEmpty: !recoveryBusy && !recoveryError && !recoverySuccess &&
-        !!recoveryReport && recoveryReport.ok === true && recoverySteps.length === 0
+        !!recoveryReport && recoveryReport.ok === true && page.recoverySteps.length === 0
     readonly property bool recoveryControls: recoveryAvailable && !recoveryBusy && !recoveryBlocked &&
         !busy && !confirming && !recoveryConfirming && recoveryReport?.ok === true && !recoveryError
     readonly property bool confirming: pending !== ""
@@ -285,7 +285,7 @@ Flickable {
             return I18n.t("Diagnóstico incompleto")
         if (recoveryError) return I18n.t("Não foi possível concluir a recuperação")
         if (recoverySuccess) return successHeadline(recoveryCompleted)
-        if (recoveryReport?.ok === true && recoverySteps.length > 0)
+        if (recoveryReport?.ok === true && page.recoverySteps.length > 0)
             return I18n.t("Recuperação disponível")
         if (recoveryReport?.safeMode === "reinstall") return I18n.t("Reinstalação necessária")
         if (recoveryReport?.safeMode === "healthy") return I18n.t("Nada para recuperar")
@@ -412,7 +412,7 @@ Flickable {
             I18n.t("O diagnóstico é somente leitura e não altera arquivos, dados pessoais nem a sessão.") :
             I18n.t("A ação confirmada está sendo aplicada. Nada muda até a resposta do recuperador.")
         if (recoveryError || recoverySuccess || recoveryEmpty) return ""
-        if (recoverySteps.length > 0)
+        if (page.recoverySteps.length > 0)
             return I18n.t("Escolha um passo disponível. O diagnóstico é somente leitura e nada é aplicado sem sua confirmação; seus dados pessoais são preservados.")
         return I18n.t("O diagnóstico é somente leitura e não altera arquivos, dados pessoais nem a sessão.")
     }
@@ -855,7 +855,7 @@ Flickable {
                     spacing: 10
                     visible: page.recoverySteps.length > 0 && !page.recoveryConfirming && !page.recoverySuccess
                     Repeater {
-                        id: recoverySteps
+                        id: recoveryStepList
                         model: page.recoverySteps
                         delegate: Column {
                             id: stepRow

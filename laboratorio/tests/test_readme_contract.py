@@ -207,23 +207,22 @@ class ReadmeContract(unittest.TestCase):
 
     def test_update_channels_notes_and_roadmap_are_documented(self):
         pt_channel = (
-            "- [ ] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador. "
-            "*(implementação no atualizador; ShellUpdateProbe.qml verificado em ambiente offscreen; "
-            "falta publicar as branches remotas beta/nightly e o RELEASE_NOTES.md)*"
+            "- [x] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador. "
+            "*(implementação concluída e verificada em ambiente offscreen; branches remotas `main`/`beta`/`nightly` "
+            "e `RELEASE_NOTES.md` publicados)*"
         )
         en_channel = (
-            "- [ ] Offer stable, beta and nightly update channels with release notes in the updater. "
-            "*(implemented in the updater; ShellUpdateProbe.qml verified in the offscreen environment; "
-            "remote beta/nightly branches and RELEASE_NOTES.md still need to be published)*"
+            "- [x] Offer stable, beta and nightly update channels with release notes in the updater. "
+            "*(implementation complete and verified in the offscreen environment; remote `main`/`beta`/`nightly` "
+            "branches and `RELEASE_NOTES.md` published)*"
         )
         self.assertIn(pt_channel, self.pt)
         self.assertIn(en_channel, self.en)
-        self.assertNotIn("- [x] Oferecer canais de atualização", self.pt)
-        self.assertNotIn("- [x] Offer stable, beta and nightly update channels", self.en)
+        self.assertNotIn("- [ ] Oferecer canais de atualização", self.pt)
+        self.assertNotIn("- [ ] Offer stable, beta and nightly update channels", self.en)
         pt_markers = (
-            "ShellUpdateProbe.qml",
-            "verificado em ambiente offscreen",
-            "falta publicar as branches remotas beta/nightly",
+            "implementação concluída e verificada em ambiente offscreen",
+            "branches remotas `main`/`beta`/`nightly`",
             "RELEASE_NOTES.md",
             "stable",
             "beta",
@@ -236,9 +235,8 @@ class ReadmeContract(unittest.TestCase):
             "nochannel",
         )
         en_markers = (
-            "ShellUpdateProbe.qml",
-            "verified in the offscreen environment",
-            "remote beta/nightly branches",
+            "implementation complete and verified in the offscreen environment",
+            "remote `main`/`beta`/`nightly` branches",
             "RELEASE_NOTES.md",
             "stable",
             "beta",
@@ -278,7 +276,7 @@ class ReadmeContract(unittest.TestCase):
             "- [x] **Perfil de movimento unificado entre compositores",
             "- [ ] **Fechamento da 1.0 — núcleo Rust de integração com compositores:**",
             "- [ ] Maturar Hyprland, Niri, MangoWC e labwc para uso diário estável",
-            "- [ ] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador.",
+            "- [x] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador.",
             "- [x] Oferecer recuperação guiada e modo seguro para restaurar uma configuração funcional.",
             "- [x] Ampliar o convidado isolado para cobrir `Windows 8.1 Revamped`, atalhos personalizados e apps padrões",
         ):
@@ -287,7 +285,7 @@ class ReadmeContract(unittest.TestCase):
             "- [x] **Unified cross-compositor motion profile",
             "- [ ] **1.0 closer — Rust compositor integration core:**",
             "- [ ] Mature Hyprland, Niri, MangoWC and labwc for stable daily use",
-            "- [ ] Offer stable, beta and nightly update channels with release notes in the updater.",
+            "- [x] Offer stable, beta and nightly update channels with release notes in the updater.",
             "- [x] Provide guided recovery and a safe mode to restore a working configuration.",
             "- [x] Extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps",
         ):

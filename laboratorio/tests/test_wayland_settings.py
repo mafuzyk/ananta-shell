@@ -250,3 +250,32 @@ class RepairTests(unittest.TestCase):
                               for field in editor.handle(req, env)['fields']}
                     self.assertEqual(values['ananta_motion_preset'], 'Suave')
 
+    def test_custom_motion_survives_repair_without_previous_backup(self):
+        for backend in ('niri', 'mangowc'):
+            suffixes = ('conf', 'toml') if backend == 'mangowc' else ('kdl',)
+            for suffix in suffixes:
+                with self.subTest(backend=backend, suffix=suffix), \
+                        tempfile.TemporaryDirectory() as home:
+                    env = {'HOME': home}
+                    if backend == 'mangowc' and suffix == 'toml':
+                        mango_dir = Path(home) / '.config/mango'
+                        mango_dir.mkdir(parents=True)
+                        (mango_dir / 'config.toml').write_text(
+                            '[global]\n\n[bind.default]\n')
+                    path = Path(editor.config.configure(
+                        env, backend, motion_preset='gentle')[0])
+                    adapter = editor.provider(backend)
+                    context = dict(filename=path.name, outputs=[])
+                    key = ('animations_window_open_ms' if backend == 'niri'
+                           else 'animation_duration_open')
+                    changed = adapter.render(path.read_text(), {key: 333}, **context)
+                    path.write_text(changed)
+                    self.assertFalse(path.with_name(path.name + '.ananta-previous').exists())
+
+                    editor.config.configure(env, backend)
+
+                    fields = {field['key']: field['value'] for field in
+                              adapter.fields(path.read_text(), **context)}
+                    self.assertEqual(fields['ananta_motion_preset'], 'Personalizado')
+                    self.assertEqual(fields[key], 333)
+

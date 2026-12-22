@@ -26,6 +26,7 @@ COMPOSITORS = ("niri", "mangowc", "labwc")
 ACTIONS = ("menu", "controls", "notices", "settings", "power-menu")
 BACKUP_SUFFIX = ".ananta-backup"
 LIMIT = 1024 * 1024
+_MOTION_PRESET_UNSET = object()
 
 NIRI_SYSTEM_PATHS = (
     "/etc/niri/config.kdl",
@@ -1055,9 +1056,13 @@ def _choose_keys(compositor: str, reserved: set) -> dict[str, str]:
     return chosen
 
 
-def _keep_editor_values(backend, path, old, generated, *, reset_keyboard=False):
+def _keep_editor_values(backend, path, old, generated, *, reset_keyboard=False,
+                        reset_motion=False, preserve_motion=False):
     """Repair regenerates managed blocks, including shortcuts edited in Settings."""
-    if not old or old == generated or not os.path.lexists(path.with_name(path.name + '.ananta-previous')):
+    if not old or old == generated:
+        return generated
+    has_previous = os.path.lexists(path.with_name(path.name + '.ananta-previous'))
+    if not has_previous and not preserve_motion:
         return generated
     from adapters.wayland.settings import provider
     editor = provider(backend)
@@ -1065,15 +1070,44 @@ def _keep_editor_values(backend, path, old, generated, *, reset_keyboard=False):
     current = {f['key']:f['value'] for f in editor.fields(generated, **context)}
     edits = {f['key']:f['value'] for f in editor.fields(old, **context)
              if f['key'] in current and current[f['key']] != f['value']
-             and not (reset_keyboard and f['key'] in ('xkb_rules_layout','xkb_rules_variant','xkb_rules_model'))}
+             and not (reset_keyboard and f['key'] in (
+                 'xkb_rules_layout', 'xkb_rules_variant', 'xkb_rules_model'))
+             and not (reset_motion and _is_motion_field(f['key']))
+             and (has_previous or preserve_motion and _is_motion_field(f['key']))}
     if edits.get('ananta_motion_preset') == 'Personalizado':
         edits.pop('ananta_motion_preset')
     return editor.render(generated, edits, **context) if edits else generated
 
 
+def _is_motion_field(key):
+    return key == 'ananta_motion_preset' or key.startswith('animation')
+
+
+def _active_motion_preset(backend, path, text):
+    if not text:
+        return None
+    from adapters.wayland.settings import provider
+    editor = provider(backend)
+    context = dict(filename=path.name, outputs=[])
+    field = next((item for item in editor.fields(text, **context)
+                  if item['key'] == 'ananta_motion_preset'), None)
+    if field is None:
+        return None
+    return editor.MOTION_PRESET_BY_LABEL.get(field['value'])
+
+
+def _has_managed_motion(backend, text):
+    if not text:
+        return False
+    if backend == 'niri':
+        return NIRI_MOTION_START in text and NIRI_MOTION_END in text
+    block = text.partition(MANGO_START)[2].partition(MANGO_END)[0]
+    return bool(re.search(r'(?m)^\s*(?:animations|animation_[a-z0-9_]+)\s*=', block))
+
+
 def _configure_niri(config_root: Path, home: Path, enable: bool, dry_run: bool,
                     keyboard: tuple[str, str, str] | None,
-                    motion_preset: str | None) -> list[Path]:
+                    motion_preset) -> list[Path]:
     theme_env = _detect_theme_env() if enable else {}
     path = config_root / "niri" / "config.kdl"
     old_raw, old_text, old_mode = _read_regular(path)
@@ -1087,6 +1121,11 @@ def _configure_niri(config_root: Path, home: Path, enable: bool, dry_run: bool,
         changed = _commit_text(path, old_raw, old_text, old_mode, new_text,
                                0o644, dry_run=dry_run, backup=False)
         return [path] if changed else []
+    implicit_motion = motion_preset is _MOTION_PRESET_UNSET
+    preserve_motion = implicit_motion and _has_managed_motion('niri', old_text)
+    if implicit_motion:
+        motion_preset = _active_motion_preset('niri', path, old_text) or 'ananta'
+    reset_motion = motion_preset in PRESET_IDS and not implicit_motion
     stripped = ""
     if old_text is not None and old_text.strip():
         stripped, _found = _remove_blocks(old_text, NIRI_BLOCKS)
@@ -1123,7 +1162,9 @@ def _configure_niri(config_root: Path, home: Path, enable: bool, dry_run: bool,
             f'spawn-at-startup {quote} "start"',
             NIRI_END,
         ])
-    new_text = _keep_editor_values('niri', path, old_text, new_text)
+    new_text = _keep_editor_values(
+        'niri', path, old_text, new_text, reset_motion=reset_motion,
+        preserve_motion=preserve_motion)
     tokens = _kdl_tokens(new_text)
     _niri_binds_spans(tokens)
     changed = _commit_text(path, old_raw, old_text, old_mode, new_text,
@@ -1500,7 +1541,7 @@ def _mango_toml_insert_env(text: str, items: list[tuple[str, str]]) -> str:
 
 def _configure_mangowc(config_root: Path, home: Path, enable: bool, dry_run: bool,
                          keyboard: tuple[str, str, str] | None,
-                         motion_preset: str | None) -> list[Path]:
+                         motion_preset) -> list[Path]:
     theme_env = _detect_theme_env() if enable else {}
     reset_keyboard = keyboard is not None
     conf_path = config_root / "mango" / "config.conf"
@@ -1527,6 +1568,11 @@ def _configure_mangowc(config_root: Path, home: Path, enable: bool, dry_run: boo
         changed = _commit_text(path, old_raw, old_text, old_mode, new_text,
                                0o644, dry_run=dry_run, backup=False)
         return [path] if changed else []
+    implicit_motion = motion_preset is _MOTION_PRESET_UNSET
+    preserve_motion = implicit_motion and _has_managed_motion('mangowc', old_text)
+    if implicit_motion:
+        motion_preset = _active_motion_preset('mangowc', path, old_text) or 'ananta'
+    reset_motion = motion_preset in PRESET_IDS and not implicit_motion
     stripped = ""
     if old_text is not None and old_text.strip():
         stripped, _found = _remove_blocks(old_text, MANGO_BLOCKS)
@@ -1618,7 +1664,9 @@ def _configure_mangowc(config_root: Path, home: Path, enable: bool, dry_run: boo
     if not is_toml and any(len(line) > 500 for line in lines):
         raise ConfigError("Caminho longo demais para a configuração do MangoWC.")
     new_text = _append_managed(base, lines)
-    new_text = _keep_editor_values('mangowc', path, old_text, new_text, reset_keyboard=reset_keyboard)
+    new_text = _keep_editor_values(
+        'mangowc', path, old_text, new_text, reset_keyboard=reset_keyboard,
+        reset_motion=reset_motion, preserve_motion=preserve_motion)
     changed = _commit_text(path, old_raw, old_text, old_mode, new_text,
                            0o644, dry_run=dry_run, backup=True)
     return [path] if changed else []
@@ -1970,6 +2018,8 @@ def _configure_labwc(env: Mapping[str, str], config_root: Path, home: Path,
 
 
 def _validate_motion_preset(preset: object) -> None:
+    if preset is _MOTION_PRESET_UNSET:
+        return
     if preset is None or (isinstance(preset, str) and preset == "custom"):
         return
     if not isinstance(preset, str) or preset not in PRESET_IDS:
@@ -1979,13 +2029,14 @@ def _validate_motion_preset(preset: object) -> None:
 def configure(env: Mapping[str, str], compositor: str, *,
               enable: bool = True, dry_run: bool = False,
               keyboard: str | None = None,
-              motion_preset: str | None = "ananta") -> list[str]:
+              motion_preset=_MOTION_PRESET_UNSET) -> list[str]:
     """Install or remove Ananta autostart/shortcuts for a compositor.
 
     Returns the configuration file paths that were (or, with dry_run, would
     be) modified. Backups are not included in the result. `keyboard` accepts
     the installer presets (br, us, pt and their aliases) or None. `motion_preset`
-    accepts a native preset, `custom`, or None.
+    accepts a native preset, `custom`, or None. If omitted, an existing native
+    preset is kept; new configurations use Ananta.
     """
     if compositor not in COMPOSITORS:
         raise ValueError(f"Compositor inválido: {compositor!r}")

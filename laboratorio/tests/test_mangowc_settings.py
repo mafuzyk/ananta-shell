@@ -234,6 +234,14 @@ class RenderTests(unittest.TestCase):
                         "ananta_motion_preset": label,
                     }, filename=filename, outputs=OUTPUTS), applied)
 
+                    if preset == "reduced":
+                        key = "animation_duration_workspace_overview_move"
+                        self.assertEqual(fields[key]["value"], 0)
+                        if filename == "config.toml":
+                            self.assertIn(f"{key} = 0", applied)
+                        else:
+                            self.assertIn(f"{key}=0", applied)
+
         for filename, initial, disabled in (
             ("config.conf", "# comentário\nanimations=0\n"
              "animation_duration_open=321 # manter comentário\n", "animations=0"),
@@ -287,6 +295,13 @@ class RenderTests(unittest.TestCase):
                 self.assertEqual(by_key(mango.fields(
                     disabled_duration, filename=filename, outputs=OUTPUTS
                 ))["animation_duration_open"]["value"], 333)
+
+    def test_invalid_motion_preset_is_rejected(self):
+        for filename in ("config.conf", "config.toml"):
+            with self.subTest(filename=filename):
+                with self.assertRaises(ValueError):
+                    mango.render("", {"ananta_motion_preset": "invalido"},
+                                 filename=filename, outputs=OUTPUTS)
 
     def test_conf_render_preserves_existing_and_avoids_duplicates(self):
         original = (

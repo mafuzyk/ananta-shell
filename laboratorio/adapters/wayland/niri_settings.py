@@ -961,7 +961,9 @@ def _apply_motion_preset(text, preset):
     if animations is None:
         lines = ["animations {"]
         for name, body in motion:
-            lines.extend("    " + line for line in [f"{name} {{", *body, "}"])
+            lines.append(f"    {name} {{")
+            lines.extend("        " + line for line in body)
+            lines.append("    }")
         lines.append("}")
         return _append_top(text, lines)
 
@@ -971,7 +973,9 @@ def _apply_motion_preset(text, preset):
         children = _need_children(animations, "Seção animations")
         node = _single_child(children, name, "Animação " + name)
         if node is None:
-            text = _insert_child(text, animations, [f"{name} {{", *body, "}"])
+            text = _insert_child(
+                text, animations,
+                [f"{name} {{", *("    " + line for line in body), "}"])
             continue
         for child_name in ("duration-ms", "curve", "spring"):
             root = _parse_document(text)

@@ -191,7 +191,7 @@ SCHEMA = [
            minimum=1, maximum=50000),
     _field("animation_duration_workspace_overview_move", "Efeitos",
            "Duração ao mover na visão de workspaces (ms)", "int", 382,
-           minimum=1, maximum=50000),
+           minimum=0, maximum=50000),
 ]
 for _curve, _default in (
     ("animation_curve_open", "0.46,1.0,0.29,0.99"),

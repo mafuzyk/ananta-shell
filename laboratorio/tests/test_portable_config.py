@@ -836,6 +836,36 @@ class PortableConfigTests(unittest.TestCase):
         self.assertEqual(mango.read_bytes(), after_mango)
         self.assertEqual(backup.read_bytes(), original_mango.encode())
 
+    def test_omitted_motion_preset_preserves_selected_profile_without_previous(self):
+        for compositor in ("niri", "mangowc"):
+            with self.subTest(compositor=compositor):
+                home = self.root / f"repair-{compositor}"
+                home.mkdir()
+                env = {"HOME": str(home)}
+                path = Path(configure_motion(self, env, compositor, "snappy")[0])
+                self.assertFalse(path.with_name(path.name + ".ananta-previous").exists())
+                before = path.read_bytes()
+                self.assertEqual(pc.configure(env, compositor), [])
+                self.assertEqual(path.read_bytes(), before)
+
+    def test_explicit_motion_preset_overrides_old_editor_preset_with_previous(self):
+        for compositor in ("niri", "mangowc"):
+            with self.subTest(compositor=compositor):
+                home = self.root / f"override-{compositor}"
+                home.mkdir()
+                env = {"HOME": str(home)}
+                path = Path(configure_motion(self, env, compositor, "snappy")[0])
+                path.with_name(path.name + ".ananta-previous").write_text("old\n")
+                configure_motion(self, env, compositor, "gentle")
+                text = path.read_text()
+                if compositor == "niri":
+                    self.assertIn("duration-ms 300", text)
+                    self.assertIn("stiffness=260", text)
+                    self.assertNotIn("stiffness=440", text)
+                else:
+                    self.assertIn("animation_duration_open=300", text)
+                    self.assertNotIn("animation_duration_open=170", text)
+
     def test_labwc_ignores_native_motion_preset(self):
         pc.configure(self.env, "labwc")
         paths = [self.config / "labwc/rc.xml", self.config / "labwc/autostart"]

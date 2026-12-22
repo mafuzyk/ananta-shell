@@ -207,7 +207,16 @@ class NiriSettingsTests(unittest.TestCase):
         disabled = self.render(generated, {"animations_enabled": False})
         self.assertEqual(self.values(disabled)["ananta_motion_preset"], "Personalizado")
 
+    def test_invalid_motion_preset_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.render("", {"ananta_motion_preset": "invalido"})
+
     def test_motion_presets_rewrite_all_nodes_and_keep_unrelated_values(self):
+        nested = self.render("", {"ananta_motion_preset": "Ágil"})
+        self.assertIn(
+            '    window-open {\n        duration-ms 170\n'
+            '        curve "cubic-bezier" 0.38 1.21 0.22 1\n    }',
+            nested)
         labels = {
             "ananta": "Ananta (equilibrado)",
             "snappy": "Ágil",

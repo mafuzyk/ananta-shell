@@ -1,6 +1,7 @@
 """Manual Ananta updates. Only the current installer's code runs during a switch."""
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -75,37 +76,49 @@ def _validate_channel(channel):
     return channel
 
 
+def _check_channel_dir(path, create):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        if not create:
+            return False
+        try:
+            path.mkdir(mode=0o700)
+            info = path.lstat()
+        except OSError as error:
+            raise UpdateError("local") from error
+    except OSError as error:
+        raise UpdateError("local") from error
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022):
+        raise UpdateError("invalid")
+    return info
+
+
 def _channel_dir(env, create=False):
     base = ananta_state.state_home(env)
     if not base.is_absolute() or base != base.resolve():
         raise UpdateError("invalid")
+    try:
+        if create:
+            base.mkdir(parents=True, exist_ok=True, mode=0o700)
+    except OSError as error:
+        raise UpdateError("local") from error
+    base_info = _check_channel_dir(base, create)
+    if base_info is None:
+        return None
     directory = base / "ananta"
     if directory != directory.resolve():
         raise UpdateError("invalid")
-    if not base.exists():
-        if not create:
-            return None
-        try:
-            base.mkdir(parents=True, mode=0o700)
-        except OSError as error:
-            raise UpdateError("local") from error
-    try:
-        base_info = base.lstat()
-        if (not stat.S_ISDIR(base_info.st_mode) or base_info.st_uid != os.getuid() or
-                stat.S_IMODE(base_info.st_mode) != 0o700):
-            raise UpdateError("invalid")
-        if directory.is_symlink():
-            raise UpdateError("invalid")
-        if not directory.exists():
-            if not create:
-                return None
-            directory.mkdir(mode=0o700)
-        info = directory.lstat()
-    except OSError as error:
-        raise UpdateError("local") from error
-    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or
-            stat.S_IMODE(info.st_mode) != 0o700):
-        raise UpdateError("invalid")
+    directory_info = _check_channel_dir(directory, create)
+    if directory_info is None:
+        return None
+    if create:
+        for path, info in ((base, base_info), (directory, directory_info)):
+            if stat.S_IMODE(info.st_mode) != 0o700:
+                try:
+                    path.chmod(0o700)
+                except OSError as error:
+                    raise UpdateError("local") from error
     return directory
 
 
@@ -115,18 +128,26 @@ def _channel_path(env, create=False):
 
 
 def _read_channel(path):
-    if not os.path.lexists(path):
-        return DEFAULT_CHANNEL
     try:
-        info = path.lstat()
-        if (path.is_symlink() or not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return DEFAULT_CHANNEL
+    except OSError as error:
+        if error.errno in (errno.ELOOP, errno.EMLINK):
+            raise UpdateError("invalid") from error
+        raise UpdateError("local") from error
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or
                 info.st_nlink != 1 or info.st_size > 32 or stat.S_IMODE(info.st_mode) != 0o600):
             raise UpdateError("invalid")
-        raw = path.read_bytes()
-    except UpdateError:
-        raise
+        raw = os.read(fd, 33)
     except OSError as error:
         raise UpdateError("local") from error
+    finally:
+        os.close(fd)
+    if len(raw) > 32:
+        raise UpdateError("invalid")
     if raw.endswith(b"\n"):
         raw = raw[:-1]
     try:
@@ -252,7 +273,7 @@ def _remote(folder, expected="", channel=DEFAULT_CHANNEL):
                                    for entry in tree.split(b"\0")) else "")
     if expected:
         # A sparse batch avoids fetching the demo video or doing a request per file.
-        _git(folder, "sparse-checkout", "set", "--no-cone", *("/" + path for path in REMOTE_RELEASE),
+        _git(folder, "sparse-checkout", "set", "--no-cone", *("/" + path for path in RELEASE),
              "/laboratorio/", "!/laboratorio/tests/")
         _git(folder, "checkout", "--quiet", "--detach", "HEAD")
         if _blobs(folder) != files:
@@ -313,8 +334,6 @@ def request(args, env):
             raise UpdateError("changed")
         user_install.install("reverter", env, expected_state=args[1], sync_pin=False)
     elif action == "channel":
-        if args[1] != info["key"]:
-            raise UpdateError("changed")
         _set_channel(env, args[1], args[2])
     else:
         if action == "apply" and (not COMMIT.fullmatch(args[2]) or

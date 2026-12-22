@@ -1066,6 +1066,8 @@ def _keep_editor_values(backend, path, old, generated, *, reset_keyboard=False):
     edits = {f['key']:f['value'] for f in editor.fields(old, **context)
              if f['key'] in current and current[f['key']] != f['value']
              and not (reset_keyboard and f['key'] in ('xkb_rules_layout','xkb_rules_variant','xkb_rules_model'))}
+    if edits.get('ananta_motion_preset') == 'Personalizado':
+        edits.pop('ananta_motion_preset')
     return editor.render(generated, edits, **context) if edits else generated
 
 

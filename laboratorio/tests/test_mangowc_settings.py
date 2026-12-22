@@ -12,11 +12,11 @@ import unittest
 
 LAB = Path(__file__).resolve().parents[1]
 ADAPTER = LAB / "adapters/wayland/mangowc_settings.py"
+if str(LAB) not in sys.path:
+    sys.path.insert(0, str(LAB))
 spec = importlib.util.spec_from_file_location("mangowc_settings", ADAPTER)
 mango = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mango)
-if str(LAB) not in sys.path:
-    sys.path.insert(0, str(LAB))
 import portable_config as pc
 
 PREFIX = Path(os.environ.get('ANANTA_TEST_PREFIX', '/usr'))
@@ -81,6 +81,16 @@ class ContractTests(unittest.TestCase):
                 groups = {field["group"] for field in result}
                 self.assertTrue({"Tags", "Layouts", "Regras",
                                  "Efeitos"} <= groups)
+                profile = fields["ananta_motion_preset"]
+                self.assertEqual(profile["type"], "choice")
+                self.assertEqual(profile["group"], "Efeitos")
+                self.assertEqual(profile["label"], "Perfil de movimento da Ananta")
+                self.assertEqual(profile["value"], "Personalizado")
+                self.assertEqual(profile["options"], [
+                    "Personalizado", "Ananta (equilibrado)", "Ágil", "Suave",
+                    "Movimento reduzido",
+                ])
+                self.assertNotIn("ananta_motion_preset", mango.SCHEMA_MAP)
 
     def test_invalid_arguments_raise_value_error_in_portuguese(self):
         for call in (
@@ -174,6 +184,110 @@ class ContractTests(unittest.TestCase):
 
 
 class RenderTests(unittest.TestCase):
+    def test_portable_generated_motion_profiles_are_detected(self):
+        labels = {
+            "ananta": "Ananta (equilibrado)",
+            "snappy": "Ágil",
+            "gentle": "Suave",
+            "reduced": "Movimento reduzido",
+        }
+        for suffix in ("conf", "toml"):
+            for preset, label in labels.items():
+                with self.subTest(suffix=suffix, preset=preset), \
+                        tempfile.TemporaryDirectory() as tmp:
+                    home = Path(tmp) / "home"
+                    mango_dir = home / ".config/mango"
+                    mango_dir.mkdir(parents=True)
+                    if suffix == "toml":
+                        (mango_dir / "config.toml").write_text(
+                            "[global]\n\n[bind.default]\n")
+                    path = Path(pc.configure(
+                        {"HOME": str(home)}, "mangowc", motion_preset=preset)[0])
+                    field = by_key(mango.fields(
+                        path.read_text(), filename=path.name, outputs=OUTPUTS
+                    ))["ananta_motion_preset"]
+                    self.assertEqual(field["value"], label)
+
+    def test_motion_presets_detect_and_apply_in_conf_and_toml(self):
+        labels = {
+            "ananta": "Ananta (equilibrado)",
+            "snappy": "Ágil",
+            "gentle": "Suave",
+            "reduced": "Movimento reduzido",
+        }
+        for filename in ("config.conf", "config.toml"):
+            for preset, label in labels.items():
+                with self.subTest(filename=filename, preset=preset):
+                    applied = mango.render("# comentário preservado\n", {
+                        "ananta_motion_preset": label,
+                    }, filename=filename, outputs=OUTPUTS)
+                    fields = by_key(mango.fields(applied, filename=filename,
+                                                 outputs=OUTPUTS))
+                    self.assertEqual(fields["ananta_motion_preset"]["value"], label)
+                    self.assertEqual(fields["ananta_motion_preset"]["options"],
+                                     list(labels.values()))
+                    self.assertEqual(fields["animation_duration_open"]["value"], {
+                        "ananta": 240, "snappy": 170, "gentle": 300, "reduced": 120,
+                    }[preset])
+                    self.assertIn("# comentário preservado", applied)
+                    self.assertEqual(mango.render(applied, {
+                        "ananta_motion_preset": label,
+                    }, filename=filename, outputs=OUTPUTS), applied)
+
+        for filename, initial, disabled in (
+            ("config.conf", "# comentário\nanimations=0\n"
+             "animation_duration_open=321 # manter comentário\n", "animations=0"),
+            ("config.toml", "# comentário\n[global]\nanimations = false\n"
+             "animation_duration_open = 321 # manter comentário\n",
+             "animations = false"),
+        ):
+            with self.subTest(filename=filename):
+                applied = mango.render(initial, {
+                    "ananta_motion_preset": "Ágil",
+                }, filename=filename, outputs=OUTPUTS)
+                values = by_key(mango.fields(applied, filename=filename,
+                                             outputs=OUTPUTS))
+                self.assertIn(disabled, applied)
+                self.assertIn("# manter comentário", applied)
+                self.assertEqual(values["animations"]["value"], False)
+                self.assertEqual(values["animation_duration_open"]["value"], 170)
+                self.assertEqual(values["ananta_motion_preset"]["value"],
+                                 "Personalizado")
+                overridden = mango.render(initial, {
+                    "ananta_motion_preset": "Suave", "animations": True,
+                }, filename=filename, outputs=OUTPUTS)
+                self.assertTrue(by_key(mango.fields(
+                    overridden, filename=filename, outputs=OUTPUTS))["animations"]["value"])
+                self.assertIn("animation_duration_open", overridden)
+
+    def test_motion_preset_changes_are_overridden_by_individual_fields(self):
+        for filename in ("config.conf", "config.toml"):
+            with self.subTest(filename=filename):
+                applied = mango.render("# comentário preservado\n", {
+                    "ananta_motion_preset": "Ágil",
+                    "animation_duration_open": 333,
+                }, filename=filename, outputs=OUTPUTS)
+                values = by_key(mango.fields(applied, filename=filename,
+                                             outputs=OUTPUTS))
+                self.assertEqual(values["animation_duration_open"]["value"], 333)
+                self.assertEqual(values["ananta_motion_preset"]["value"],
+                                 "Personalizado")
+                self.assertEqual(values["ananta_motion_preset"]["options"], [
+                    "Personalizado", "Ananta (equilibrado)", "Ágil", "Suave",
+                    "Movimento reduzido",
+                ])
+                self.assertEqual(mango.render(applied, {
+                    "ananta_motion_preset": "Personalizado",
+                }, filename=filename, outputs=OUTPUTS), applied)
+
+                disabled_duration = mango.render(applied, {
+                    "ananta_motion_preset": "Suave",
+                    "animation_duration_open": 333,
+                }, filename=filename, outputs=OUTPUTS)
+                self.assertEqual(by_key(mango.fields(
+                    disabled_duration, filename=filename, outputs=OUTPUTS
+                ))["animation_duration_open"]["value"], 333)
+
     def test_conf_render_preserves_existing_and_avoids_duplicates(self):
         original = (
             "# comentário do usuário\n"

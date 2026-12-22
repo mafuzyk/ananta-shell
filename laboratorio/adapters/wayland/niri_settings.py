@@ -9,6 +9,8 @@ from __future__ import annotations
 import math
 import re
 
+from compositor_motion import NIRI_PRESETS, PRESET_IDS, niri_motion
+
 MAX_TEXT = 1024 * 1024
 
 ACTIONS = ("menu", "controls", "notices", "settings", "power-menu")
@@ -46,6 +48,15 @@ ANIMATION_NODES = (
 )
 ANIMATION_KEYS = {key: (node, label) for key, node, _default, label in ANIMATION_NODES}
 DEFAULT_PRESETS = "0.33333, 0.5, 0.66667"
+MOTION_PRESET_LABELS = {
+    "ananta": "Ananta (equilibrado)",
+    "snappy": "Ágil",
+    "gentle": "Suave",
+    "reduced": "Movimento reduzido",
+}
+MOTION_PRESET_BY_LABEL = {label: preset for preset, label in MOTION_PRESET_LABELS.items()}
+MOTION_PRESET_KEY = "ananta_motion_preset"
+MOTION_PRESET_CUSTOM = "Personalizado"
 SHORTCUT_KEYS = {f"shortcut_{action.replace('-', '_')}": action for action in ACTIONS}
 _MODIFIERS = {
     "mod": "super", "super": "super", "logo": "super", "win": "super", "mod4": "super",
@@ -351,6 +362,34 @@ def _float_arg(node, low, high, label):
     return value
 
 
+def _motion_preset(text, animations):
+    if animations is None:
+        return None
+    children = _need_children(animations, "Seção animations")
+    if _single_child(children, "off", "Opção off das animações") is not None:
+        return None
+    nodes = {name: _single_child(children, name, "Animação " + name)
+             for name, _body in NIRI_PRESETS["ananta"]}
+    if any(node is None for node in nodes.values()):
+        return None
+    tokens = _lex(text)
+    actual = {
+        name: tuple((token.kind, token.value) for token in tokens
+                    if node.start <= token.start and token.end <= node.end
+                    and token.kind != "nl")
+        for name, node in nodes.items()
+    }
+    for preset in PRESET_IDS:
+        expected = {}
+        for name, body in niri_motion(preset):
+            source = "\n".join([f"{name} {{", *("    " + line for line in body), "}"])
+            expected[name] = tuple((token.kind, token.value) for token in _lex(source)
+                                   if token.kind != "nl")
+        if actual == expected:
+            return preset
+    return None
+
+
 def _flag_node(node, label):
     if node.args or node.children is not None:
         raise _invalid(f"{label} inválido na configuração do Niri.")
@@ -635,6 +674,15 @@ def _extract_fields(text, outputs):
         fields.append(dict(key=key, group="Animações", label=label, type="int",
                            value=int(durations[key]), min=0, max=5000,
                            hint="Duração em milissegundos (0 a 5000)."))
+    motion_preset = _motion_preset(text, animations)
+    fields.insert(next(index for index, field in enumerate(fields)
+                       if field["key"] == "animations_enabled"), dict(
+        key=MOTION_PRESET_KEY, group="Animações",
+        label="Perfil de movimento da Ananta", type="choice",
+        value=MOTION_PRESET_LABELS[motion_preset] if motion_preset else MOTION_PRESET_CUSTOM,
+        options=([MOTION_PRESET_CUSTOM] if motion_preset is None else [])
+        + list(MOTION_PRESET_LABELS.values()),
+        hint="Curvas e durações nativas do Niri alinhadas ao movimento da shell."))
 
     for name in outputs:
         scale = 1.0
@@ -906,6 +954,44 @@ def _apply_animations_enabled(text, enabled):
     return _insert_child(text, animations, ["off"])
 
 
+def _apply_motion_preset(text, preset):
+    motion = niri_motion(preset)
+    root = _parse_document(text)
+    animations = _single_root(root, "animations", "Seção animations")
+    if animations is None:
+        lines = ["animations {"]
+        for name, body in motion:
+            lines.extend("    " + line for line in [f"{name} {{", *body, "}"])
+        lines.append("}")
+        return _append_top(text, lines)
+
+    for name, body in motion:
+        root = _parse_document(text)
+        animations = _single_root(root, "animations", "Seção animations")
+        children = _need_children(animations, "Seção animations")
+        node = _single_child(children, name, "Animação " + name)
+        if node is None:
+            text = _insert_child(text, animations, [f"{name} {{", *body, "}"])
+            continue
+        for child_name in ("duration-ms", "curve", "spring"):
+            root = _parse_document(text)
+            animations = _single_root(root, "animations", "Seção animations")
+            node = _single_child(_need_children(animations, "Seção animations"),
+                                 name, "Animação " + name)
+            if node is None:
+                break
+            child = _single_child(_need_children(node, "Animação " + name),
+                                  child_name, "Valor de movimento " + name)
+            if child is not None:
+                text = _remove_node(text, child)
+        root = _parse_document(text)
+        animations = _single_root(root, "animations", "Seção animations")
+        node = _single_child(_need_children(animations, "Seção animations"),
+                             name, "Animação " + name)
+        text = _insert_child(text, node, body)
+    return text
+
+
 def _apply_animations_slowdown(text, value):
     root = _parse_document(text)
     animations = _single_root(root, "animations", "Seção animations")
@@ -1067,6 +1153,8 @@ def _valid_value(field, value):
     if any(ord(char) < 32 or ord(char) == 127 for char in value):
         return False
     if kind == "choice":
+        if field["key"] == MOTION_PRESET_KEY and value == MOTION_PRESET_CUSTOM:
+            return True
         return value in field["options"]
     return kind == "text"
 
@@ -1093,6 +1181,13 @@ def render(text, changes, *, filename, outputs):
     for key, value in normalized.items():
         if value != index[key]["value"]:
             effective[key] = value
+    if effective.get(MOTION_PRESET_KEY) == MOTION_PRESET_CUSTOM:
+        del effective[MOTION_PRESET_KEY]
+    if MOTION_PRESET_KEY in effective:
+        for key in ("animations_enabled", "animations_slowdown",
+                    *(item[0] for item in ANIMATION_NODES)):
+            if key in normalized:
+                effective[key] = normalized[key]
     if not effective:
         return text
 
@@ -1151,6 +1246,9 @@ def render(text, changes, *, filename, outputs):
             result = _apply_focus_or_border(result, "border", "Borda das janelas",
                                             bool(enabled), int(width))
 
+    if MOTION_PRESET_KEY in effective:
+        result = _apply_motion_preset(
+            result, MOTION_PRESET_BY_LABEL[effective[MOTION_PRESET_KEY]])
     if "animations_enabled" in effective:
         result = _apply_animations_enabled(result, bool(effective["animations_enabled"]))
     if "animations_slowdown" in effective:

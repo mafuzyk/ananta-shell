@@ -239,9 +239,9 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
 - [x] Abrir cada painel a partir do botão que o acionou e permitir que a animação mude de direção sem saltos. *(concluído em `main`)*
 - [x] Animar abertura e fechamento das janelas, diálogos e apps internos da shell (Ajustes, Studio, Notas, Bloco de notas e popups) e as transições entre abas e páginas. *(concluído em `main`)*
 - [x] Animar as mudanças nas notificações e na dock (incluindo feedback de abertura de apps e indicador de janela ativa), respeitando a opção de reduzir movimentos. *(concluído em `main`)*
-- [ ] **Perfil de movimento unificado entre compositores (sem alterar o código dos compositores):**
+- [x] **Perfil de movimento unificado entre compositores (sem alterar o código dos compositores):** presets Ananta, Ágil, Suave e Movimento reduzido nos editores e nas configurações nativas. *(concluído em `main`)*
   - [x] **Hyprland:** presets de curvas e molas para abrir, fechar e mover aplicativos, áreas de trabalho e camadas (`windowsIn`, `windowsOut`, `windowsMove`, `workspaces`, `layers`) alinhados ao `Motion.js`. *(concluído em `main`)*
-  - [ ] **Niri, MangoWC e labwc:** replicar o mesmo perfil de movimento via configuração nativa (`animations`/springs/`custom-shader`/`layer-rule` no Niri; curvas `cubic-bezier`, `zoom`/`fade` e durações no MangoWC; transições na própria shell via `layer-shell` e configuração em `rc.xml`/`autostart` no labwc) para aproximar ao máximo a experiência entre todos os compositores suportados.
+  - [x] **Niri, MangoWC e labwc:** Niri e MangoWC usam configurações nativas; labwc usa as transições da shell via `layer-shell`, sem campo fictício de animação nativa. *(concluído em `main`)*
 
 ### 5B. Novos compositores (Niri, MangoWC e labwc)
 

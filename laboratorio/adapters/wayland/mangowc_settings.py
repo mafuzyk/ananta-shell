@@ -11,6 +11,8 @@ import math
 import re
 import shlex
 
+from compositor_motion import PRESET_IDS, mango_motion
+
 LAYOUTS = (
     "tile", "scroller", "grid", "monocle", "deck", "center_tile",
     "right_tile", "vertical_scroller", "vertical_tile", "vertical_grid",
@@ -21,6 +23,15 @@ ACTIONS = ("menu", "controls", "notices", "settings", "power-menu")
 MANGO_START = "# >>> ananta-mangowc >>>"
 MANGO_END = "# <<< ananta-mangowc <<<"
 FILENAMES = {"config.conf": "conf", "config.toml": "toml"}
+MOTION_PRESET_LABELS = {
+    "ananta": "Ananta (equilibrado)",
+    "snappy": "Ágil",
+    "gentle": "Suave",
+    "reduced": "Movimento reduzido",
+}
+MOTION_PRESET_BY_LABEL = {label: preset for preset, label in MOTION_PRESET_LABELS.items()}
+MOTION_PRESET_KEY = "ananta_motion_preset"
+MOTION_PRESET_CUSTOM = "Personalizado"
 RULE_TYPES = ("monitor_rule", "tag_rule", "layer_rule", "window_rule",
               "window_rule_once", "device_rule")
 
@@ -1306,6 +1317,31 @@ def _global_fields(doc):
     return result
 
 
+def _motion_preset(doc):
+    values = {field["key"]: field["value"] for field in _global_fields(doc)}
+    if values["animations"] is False:
+        return None
+    for preset in PRESET_IDS:
+        if all(values[key] == _coerce_read(SCHEMA_MAP[key], value)
+               for key, value in mango_motion(preset).items()):
+            return preset
+    return None
+
+
+def _motion_preset_field(doc):
+    preset = _motion_preset(doc)
+    return {
+        "key": MOTION_PRESET_KEY,
+        "group": "Efeitos",
+        "label": "Perfil de movimento da Ananta",
+        "type": "choice",
+        "value": MOTION_PRESET_LABELS[preset] if preset else MOTION_PRESET_CUSTOM,
+        "options": ([MOTION_PRESET_CUSTOM] if preset is None else [])
+        + list(MOTION_PRESET_LABELS.values()),
+        "hint": "Curvas e durações nativas do MangoWC alinhadas ao movimento da shell.",
+    }
+
+
 def _tag_layout_fields(doc, outputs):
     layouts = _rule_effective_tag_layouts(doc, outputs)
     tag_num = 9
@@ -1392,6 +1428,8 @@ def fields(text, *, filename, outputs):
     text = _check_text(text)
     doc = _parse(text, fmt)
     result = _global_fields(doc)
+    result.insert(next(index for index, field in enumerate(result)
+                       if field["key"] == "animations"), _motion_preset_field(doc))
     result.extend(_tag_layout_fields(doc, outputs))
     result.extend(_rule_fields(doc))
     result.extend(_shortcut_fields(doc))
@@ -1991,8 +2029,16 @@ def render(text, changes, *, filename, outputs):
     raw_rule_changes = {}
     new_rule_changes = {}
     shortcut_changes = {}
+    motion_preset = None
 
     for key, value in changes.items():
+        if key == MOTION_PRESET_KEY:
+            if not isinstance(value, str) or (
+                    value != MOTION_PRESET_CUSTOM and value not in MOTION_PRESET_BY_LABEL):
+                _fail("Escolha inválida para Perfil de movimento da Ananta.")
+            if value != MOTION_PRESET_CUSTOM:
+                motion_preset = MOTION_PRESET_BY_LABEL[value]
+            continue
         if key in SCHEMA_MAP:
             spec = SCHEMA_MAP[key]
             schema_changes[key] = _validate_value(spec, value)
@@ -2038,8 +2084,19 @@ def render(text, changes, *, filename, outputs):
         if any(ord(char) < 32 or char == "\x7f" for char in value):
             _fail("Texto de regra inválido no MangoWC.")
 
-    # Aplica opções globais em ordem estável.
+    # Presets alteram apenas valores nativos de movimento; campos individuais vêm depois.
     current = text
+    if motion_preset is not None:
+        motion_values = mango_motion(motion_preset)
+        current_fields = {field["key"]: field["value"] for field in _global_fields(doc)}
+        if current_fields["animations"] is False:
+            motion_values.pop("animations", None)
+        for key, value in motion_values.items():
+            spec = SCHEMA_MAP[key]
+            current = _render_global(current, fmt, key,
+                                     _coerce_read(spec, value))
+
+    # Aplica opções globais em ordem estável.
     for key in SCHEMA_MAP:
         if key in schema_changes:
             current = _render_global(current, fmt, key, schema_changes[key])

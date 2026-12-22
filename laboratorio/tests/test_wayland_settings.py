@@ -126,6 +126,7 @@ class RepairTests(unittest.TestCase):
             with patch.object(editor,'verify'), patch.object(editor,'reload_session',return_value=True):
                 before = editor.handle(req,env)
                 fields = before['fields']
+                self.assertNotIn('ananta_motion_preset', {field['key'] for field in fields})
                 shortcut = next(f for f in fields if f['group']=='Atalhos')
                 focus = next(f for f in fields if f['group']=='Foco' and f['type']=='bool')
                 with self.assertRaisesRegex(ValueError,'XKB'):
@@ -213,4 +214,39 @@ class RepairTests(unittest.TestCase):
             edited = path.read_bytes()
             editor.config.configure(env, 'niri')
             self.assertEqual(edited, path.read_bytes())
+
+    def test_selected_motion_preset_survives_niri_repair(self):
+        with tempfile.TemporaryDirectory() as home:
+            env = {'HOME': home, 'ANANTA_DESKTOP': '1', 'ANANTA_SESSION_BACKEND': 'niri'}
+            path = Path(editor.config.configure(env, 'niri')[0])
+            req = dict(backend='niri', action='read', outputs=[])
+            with patch.object(editor, 'verify'), patch.object(editor, 'validate'), \
+                    patch.object(editor, 'reload_session', return_value=True):
+                before = editor.handle(req, env)
+                editor.handle(dict(req, action='save', revision=before['revision'],
+                                   changes={'ananta_motion_preset': 'Ágil'}), env)
+                editor.config.configure(env, 'niri')
+                values = {field['key']: field['value']
+                          for field in editor.handle(req, env)['fields']}
+                self.assertEqual(values['ananta_motion_preset'], 'Ágil')
+
+    def test_selected_motion_preset_survives_mangowc_repair_in_both_formats(self):
+        for suffix in ('conf', 'toml'):
+            with self.subTest(suffix=suffix), tempfile.TemporaryDirectory() as home:
+                env = {'HOME': home}
+                mango_dir = Path(home) / '.config/mango'
+                mango_dir.mkdir(parents=True)
+                if suffix == 'toml':
+                    (mango_dir / 'config.toml').write_text('[global]\n\n[bind.default]\n')
+                path = Path(editor.config.configure(env, 'mangowc')[0])
+                req = dict(backend='mangowc', action='read', outputs=[])
+                with patch.object(editor, 'verify'), patch.object(editor, 'validate'), \
+                        patch.object(editor, 'reload_session', return_value=True):
+                    before = editor.handle(req, env)
+                    editor.handle(dict(req, action='save', revision=before['revision'],
+                                       changes={'ananta_motion_preset': 'Suave'}), env)
+                    editor.config.configure(env, 'mangowc')
+                    values = {field['key']: field['value']
+                              for field in editor.handle(req, env)['fields']}
+                    self.assertEqual(values['ananta_motion_preset'], 'Suave')
 

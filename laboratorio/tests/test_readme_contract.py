@@ -167,10 +167,16 @@ class ReadmeContract(unittest.TestCase):
             bullet = next((line for line in self.en.splitlines() if line.startswith(prefix)), None)
             self.assertIsNotNone(bullet, prefix)
             self.assertTrue(bullet.endswith("*(completed on `main`)*"), bullet)
-        self.assertIn("- [ ] **Perfil de movimento unificado entre compositores", self.pt)
-        self.assertIn("- [ ] **Unified cross-compositor motion profile", self.en)
-        self.assertIn("  - [ ] **Niri, MangoWC e labwc:**", self.pt)
-        self.assertIn("  - [ ] **Niri, MangoWC and labwc:**", self.en)
+        self.assertIn("- [x] **Perfil de movimento unificado entre compositores", self.pt)
+        self.assertIn("- [x] **Unified cross-compositor motion profile", self.en)
+        self.assertIn("  - [x] **Niri, MangoWC e labwc:**", self.pt)
+        self.assertIn("  - [x] **Niri, MangoWC and labwc:**", self.en)
+        self.assertIn("Niri e MangoWC usam configurações nativas", self.pt)
+        self.assertIn("labwc usa as transições da shell", self.pt)
+        self.assertIn("Niri and MangoWC use native configuration", self.en)
+        self.assertIn("labwc uses shell transitions", self.en)
+        self.assertIn("- [ ] Validar bloqueio, portais e múltiplos monitores em logins físicos.", self.pt)
+        self.assertIn("- [ ] Verify session locking, portals and multi-monitor behavior on physical logins.", self.en)
 
     def test_phase8_themes_are_complete(self):
         pt_prefixes = (

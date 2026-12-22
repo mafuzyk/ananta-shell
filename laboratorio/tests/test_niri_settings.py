@@ -177,6 +177,83 @@ class NiriSettingsTests(unittest.TestCase):
         self.assertNotIn("monitor_DP-1_off", fields)
         self.assertNotIn("monitor_eDP-1_off", fields)
 
+    def test_motion_presets_detect_generated_profiles_and_custom_state(self):
+        labels = {
+            "ananta": "Ananta (equilibrado)",
+            "snappy": "Ágil",
+            "gentle": "Suave",
+            "reduced": "Movimento reduzido",
+        }
+        options = list(labels.values())
+        for preset, label in labels.items():
+            with self.subTest(preset=preset):
+                home = self.tmp / preset
+                home.mkdir()
+                path = Path(pc.configure({"HOME": str(home)}, "niri",
+                                         motion_preset=preset)[0])
+                field = _by_key(self.fields(path.read_text()))["ananta_motion_preset"]
+                self.assertEqual(field["value"], label)
+                self.assertEqual(field["options"], options)
+                self.assertEqual(field["group"], "Animações")
+
+        missing = _by_key(self.fields(""))["ananta_motion_preset"]
+        self.assertEqual(missing["value"], "Personalizado")
+        self.assertEqual(missing["options"], ["Personalizado", *options])
+        generated = self.portable()
+        changed = self.render(generated, {"animations_window_open_ms": 333})
+        changed_field = _by_key(self.fields(changed))["ananta_motion_preset"]
+        self.assertEqual(changed_field["value"], "Personalizado")
+        self.assertEqual(changed_field["options"], ["Personalizado", *options])
+        disabled = self.render(generated, {"animations_enabled": False})
+        self.assertEqual(self.values(disabled)["ananta_motion_preset"], "Personalizado")
+
+    def test_motion_presets_rewrite_all_nodes_and_keep_unrelated_values(self):
+        labels = {
+            "ananta": "Ananta (equilibrado)",
+            "snappy": "Ágil",
+            "gentle": "Suave",
+            "reduced": "Movimento reduzido",
+        }
+        source = self.render("// comentário fora do perfil\n" + self.portable(),
+                             {"animations_window_open_ms": 333})
+        source = source.replace("    window-open {\n",
+                                "    window-open {\n        // comentário do nó\n", 1)
+        for preset, label in labels.items():
+            with self.subTest(preset=preset):
+                rendered = self.render(source, {"ananta_motion_preset": label})
+                self.assertEqual(self.values(rendered)["ananta_motion_preset"], label)
+                self.assertIn("// comentário fora do perfil", rendered)
+                self.assertIn("// comentário do nó", rendered)
+                self.assertIn("// >>> ananta-niri:keys >>>", rendered)
+                self.assertEqual(rendered.count("animations {"), 1)
+                self.assertEqual(self.render(rendered, {"ananta_motion_preset": label}),
+                                 rendered)
+
+        disabled = self.render(source, {
+            "animations_enabled": False,
+            "animations_slowdown": 2.25,
+        })
+        reduced = self.render(disabled, {"ananta_motion_preset": "Suave"})
+        values = self.values(reduced)
+        self.assertFalse(values["animations_enabled"])
+        self.assertEqual(values["animations_slowdown"], 2.25)
+        self.assertEqual(values["ananta_motion_preset"], "Personalizado")
+        self.assertIn("    off", reduced)
+        self.assertEqual(self.render(reduced, {"ananta_motion_preset": "Personalizado"}),
+                         reduced)
+
+        overridden = self.render(source, {
+            "ananta_motion_preset": "Ágil",
+            "animations_window_open_ms": 345,
+        })
+        self.assertEqual(self.values(overridden)["animations_window_open_ms"], 345)
+        self.assertEqual(self.values(overridden)["ananta_motion_preset"], "Personalizado")
+        unchanged_duration = self.render(source, {
+            "ananta_motion_preset": "Ágil",
+            "animations_window_open_ms": 333,
+        })
+        self.assertEqual(self.values(unchanged_duration)["animations_window_open_ms"], 333)
+
     def test_render_columns_and_layout_surges_preserving_user_text(self):
         original = (
             "// comentário do usuário\n"

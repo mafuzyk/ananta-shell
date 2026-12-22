@@ -887,10 +887,21 @@ def _finish_recovery(env, home, apps, base):
 def _repair_recovery(env, state, applied=None):
     compositors = state.get("portableRepairable", [])
     results = {}
+
+    def record_applied():
+        if applied is None:
+            return
+        previous = next(
+            (item for item in applied if item["action"] == "repair"), None
+        )
+        if previous is None:
+            applied.append({"action": "repair", "result": dict(results)})
+        else:
+            previous["result"] = dict(results)
+
     if state.get("hyprlandRepairable") is True:
         results["hyprland"] = repair(env)
-        if applied is not None:
-            applied.append({"action": "repair", "result": dict(results)})
+        record_applied()
     if compositors:
         home = Path(env["HOME"])
         apps = Path(env.get("XDG_DATA_HOME") or home / ".local/share") / "applications"
@@ -905,9 +916,10 @@ def _repair_recovery(env, state, applied=None):
             require(deploy.version(target) == versions[-1],
                     "A versão instalada mudou antes do reparo.")
             import portable_config
-            results["portable"] = {
-                name: portable_config.configure(env, name) for name in compositors
-            }
+            results["portable"] = {}
+            for name in compositors:
+                results["portable"][name] = portable_config.configure(env, name)
+                record_applied()
     if len(results) == 1:
         return next(iter(results.values()))
     return results

@@ -1013,6 +1013,70 @@ class UserInstallTests(unittest.TestCase):
         ])
         self.assertEqual(result["after"], report)
 
+    def test_recover_repair_records_each_portable_result_before_the_next_can_fail(self):
+        import portable_config
+        (self.src / "laboratorio/portable_session.py").write_text("fixture")
+        ui.install("instalar", self.env, self.src, compositor="niri")
+        ui.install("instalar", self.env, self.src, compositor="mangowc")
+        before = recovery_snapshot(
+            {"repair"}, {"portableRepairable": ["niri", "mangowc"]}
+        )
+        after = recovery_snapshot(
+            {"repair"}, {"portableRepairable": ["niri", "mangowc"]},
+            summary="after first portable repair",
+        )
+
+        with patch.object(ui, "recovery_report", side_effect=[before, after]), \
+             patch.object(portable_config, "configure", side_effect=[
+                 ["niri/config.kdl"], Conflict("mangowc failed")
+             ]) as configure:
+            result = ui.recover(self.env, apply=True, step="repair")
+
+        self.assertEqual(
+            [args.args for args in configure.call_args_list],
+            [(self.env, "niri"), (self.env, "mangowc")],
+        )
+        self.assertEqual(result["applied"], [{
+            "action": "repair",
+            "result": {"portable": {"niri": ["niri/config.kdl"]}},
+        }])
+        self.assertEqual(result["errors"], [
+            {"action": "repair", "error": "mangowc failed"},
+        ])
+        self.assertEqual(result["after"], after)
+        self.assertTrue(result["after"]["ok"])
+        self.assertFalse(result["ok"])
+
+    def test_recover_repair_records_both_portable_results_on_success(self):
+        import portable_config
+        (self.src / "laboratorio/portable_session.py").write_text("fixture")
+        ui.install("instalar", self.env, self.src, compositor="niri")
+        ui.install("instalar", self.env, self.src, compositor="mangowc")
+        before = recovery_snapshot(
+            {"repair"}, {"portableRepairable": ["niri", "mangowc"]}
+        )
+        after = recovery_snapshot(
+            {"repair"}, {"portableRepairable": ["niri", "mangowc"]},
+            summary="after both portable repairs",
+        )
+
+        with patch.object(ui, "recovery_report", side_effect=[before, after]), \
+             patch.object(portable_config, "configure", side_effect=[
+                 ["niri/config.kdl"], ["mango/config.conf"]
+             ]) as configure:
+            result = ui.recover(self.env, apply=True, step="repair")
+
+        self.assertEqual(configure.call_count, 2)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["applied"], [{
+            "action": "repair",
+            "result": {
+                "niri": ["niri/config.kdl"],
+                "mangowc": ["mango/config.conf"],
+            },
+        }])
+        self.assertEqual(result["after"], after)
+
     def test_profile_undo_requires_absolute_state_home_or_home(self):
         for env in ({}, {"HOME": str(self.home), "XDG_STATE_HOME": "relative"}):
             with self.subTest(env=env), patch.object(ui.ananta_state, "state_dir") as state_dir:

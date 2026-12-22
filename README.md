@@ -281,6 +281,11 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
 
 ### 9. Stable release
 
+- [ ] Mature Hyprland, Niri, MangoWC and labwc for stable daily use: feature parity, session handling, recovery and updates. Required for 1.0 stable.
+- [ ] Improve keybind responsiveness: immediate feedback with no perceptible delay, lost taps or duplicate firing for Super, taps, chords and custom shortcuts.
+- [ ] Mature the Shell as a whole: consistent, responsive and accessible bar, launcher and open animations across supported styles.
+- [ ] Redesign the installer with a guided flow and safe recovery. Required for 1.0 stable.
+- [ ] Define and implement the 1.0 stable differentiator after the ongoing research; closing the stable release remains out of this cycle.
 - [ ] Offer stable, beta and nightly update channels with release notes in the updater.
 - [ ] Provide guided recovery and a safe mode to restore a working configuration.
 - [x] Automate regression tests in CI (GitHub Actions running `contrato --puro`, script syntax checks and installer validation). *(completed on `main`)*

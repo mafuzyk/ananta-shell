@@ -281,6 +281,11 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
 
 ### 9. Versão estável
 
+- [ ] Maturar Hyprland, Niri, MangoWC e labwc para uso diário estável: paridade de recursos, sessão, recuperação e atualização. É pré-requisito para a 1.0 stable.
+- [ ] Melhorar a responsividade das keybinds: resposta imediata, sem atraso perceptível, perda ou disparo duplicado em Super, toques, combinações e atalhos personalizados.
+- [ ] Amadurecer a Shell como um todo: barra, lançador e animações de abertura consistentes, responsivas e acessíveis nos estilos suportados.
+- [ ] Reformular o instalador com fluxo guiado e recuperação segura. É pré-requisito para a 1.0 stable.
+- [ ] Definir e implementar o diferencial da 1.0 stable após concluir as pesquisas em andamento; o fechamento da stable permanece fora deste ciclo.
 - [ ] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador.
 - [ ] Oferecer recuperação guiada e modo seguro para restaurar uma configuração funcional.
 - [x] Automatizar testes de regressão em CI (GitHub Actions rodando `contrato --puro`, checagens de script e validação do instalador). *(concluído em `main`)*

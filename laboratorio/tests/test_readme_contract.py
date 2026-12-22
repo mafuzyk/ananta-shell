@@ -206,9 +206,24 @@ class ReadmeContract(unittest.TestCase):
             self.assertGreater(art.stat().st_size, 0, name)
 
     def test_update_channels_notes_and_roadmap_are_documented(self):
+        pt_channel = (
+            "- [ ] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador. "
+            "*(implementação no atualizador; ShellUpdateProbe.qml verificado em ambiente offscreen; "
+            "falta publicar as branches remotas beta/nightly e o RELEASE_NOTES.md)*"
+        )
+        en_channel = (
+            "- [ ] Offer stable, beta and nightly update channels with release notes in the updater. "
+            "*(implemented in the updater; ShellUpdateProbe.qml verified in the offscreen environment; "
+            "remote beta/nightly branches and RELEASE_NOTES.md still need to be published)*"
+        )
+        self.assertIn(pt_channel, self.pt)
+        self.assertIn(en_channel, self.en)
+        self.assertNotIn("- [x] Oferecer canais de atualização", self.pt)
+        self.assertNotIn("- [x] Offer stable, beta and nightly update channels", self.en)
         pt_markers = (
-            "- [ ] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador.",
             "ShellUpdateProbe.qml",
+            "verificado em ambiente offscreen",
+            "falta publicar as branches remotas beta/nightly",
             "RELEASE_NOTES.md",
             "stable",
             "beta",
@@ -221,8 +236,9 @@ class ReadmeContract(unittest.TestCase):
             "nochannel",
         )
         en_markers = (
-            "- [ ] Offer stable, beta and nightly update channels with release notes in the updater.",
             "ShellUpdateProbe.qml",
+            "verified in the offscreen environment",
+            "remote beta/nightly branches",
             "RELEASE_NOTES.md",
             "stable",
             "beta",
@@ -263,7 +279,8 @@ class ReadmeContract(unittest.TestCase):
             "- [ ] **Fechamento da 1.0 — núcleo Rust de integração com compositores:**",
             "- [ ] Maturar Hyprland, Niri, MangoWC e labwc para uso diário estável",
             "- [ ] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador.",
-            "- [ ] Oferecer recuperação guiada e modo seguro para restaurar uma configuração funcional.",
+            "- [x] Oferecer recuperação guiada e modo seguro para restaurar uma configuração funcional.",
+            "- [x] Ampliar o convidado isolado para cobrir `Windows 8.1 Revamped`, atalhos personalizados e apps padrões",
         ):
             self.assertIn(marker, self.pt)
         for marker in (
@@ -271,23 +288,24 @@ class ReadmeContract(unittest.TestCase):
             "- [ ] **1.0 closer — Rust compositor integration core:**",
             "- [ ] Mature Hyprland, Niri, MangoWC and labwc for stable daily use",
             "- [ ] Offer stable, beta and nightly update channels with release notes in the updater.",
-            "- [ ] Provide guided recovery and a safe mode to restore a working configuration.",
+            "- [x] Provide guided recovery and a safe mode to restore a working configuration.",
+            "- [x] Extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps",
         ):
             self.assertIn(marker, self.en)
 
     def test_guided_recovery_ui_probe_and_documentation_are_complete(self):
-        pt_prefix = "- [ ] Oferecer recuperação guiada e modo seguro para restaurar uma configuração funcional."
-        en_prefix = "- [ ] Provide guided recovery and a safe mode to restore a working configuration."
-        pt_bullet = next((line for line in self.pt.splitlines() if line.startswith(pt_prefix)), None)
-        en_bullet = next((line for line in self.en.splitlines() if line.startswith(en_prefix)), None)
-        self.assertIsNotNone(pt_bullet, pt_prefix)
-        self.assertIsNotNone(en_bullet, en_prefix)
-        self.assertEqual(pt_bullet, pt_prefix +
-            " *(implementação concluída no backend e na UI; aguarda execução offscreen do RecoveryProbe.qml)*")
-        self.assertEqual(en_bullet, en_prefix +
-            " *(implemented in the backend and UI; pending offscreen execution of RecoveryProbe.qml)*")
-        self.assertNotIn("- [x] Oferecer recuperação guiada", self.pt)
-        self.assertNotIn("- [x] Provide guided recovery", self.en)
+        pt_bullet = (
+            "- [x] Oferecer recuperação guiada e modo seguro para restaurar uma configuração funcional. "
+            "*(implementação concluída e verificada em ambiente offscreen com RecoveryProbe.qml)*"
+        )
+        en_bullet = (
+            "- [x] Provide guided recovery and a safe mode to restore a working configuration. "
+            "*(implementation complete and verified in the offscreen environment with RecoveryProbe.qml)*"
+        )
+        self.assertIn(pt_bullet, self.pt)
+        self.assertIn(en_bullet, self.en)
+        self.assertNotIn("- [ ] Oferecer recuperação guiada", self.pt)
+        self.assertNotIn("- [ ] Provide guided recovery", self.en)
         for marker in (
             "RecoveryProbe.qml",
             "Recuperação guiada",

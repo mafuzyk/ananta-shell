@@ -298,8 +298,8 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
 - [ ] Redesign the installer with a guided flow and safe recovery. Required for 1.0 stable.
 - [ ] **1.0 closer — Rust compositor integration core:** port session identity, observation, commands and safe configuration application to Rust across the four compositors, preserving QML, installer and tests and keeping the current Python backend as the parity reference. Plan: `docs/superpowers/plans/2026-12-22-rust-compositor-core.md`.
 - [ ] Define and implement the 1.0 stable differentiator after the ongoing research; closing the stable release remains out of this cycle.
-- [ ] Offer stable, beta and nightly update channels with release notes in the updater. *(implemented in the updater; pending ShellUpdateProbe.qml execution and publishing remote branches and RELEASE_NOTES.md)*
-- [ ] Provide guided recovery and a safe mode to restore a working configuration. *(implemented in the backend and UI; pending offscreen execution of RecoveryProbe.qml)*
+- [ ] Offer stable, beta and nightly update channels with release notes in the updater. *(implemented in the updater; ShellUpdateProbe.qml verified in the offscreen environment; remote beta/nightly branches and RELEASE_NOTES.md still need to be published)*
+- [x] Provide guided recovery and a safe mode to restore a working configuration. *(implementation complete and verified in the offscreen environment with RecoveryProbe.qml)*
 - [x] Automate regression tests in CI (GitHub Actions running `contrato --puro`, script syntax checks and installer validation). *(completed on `main`)*
 - [x] Extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps, and verify updates and stability across Hyprland, Niri, MangoWC and labwc. *(implemented in the isolated guest fixture; native run opt-in)*
 

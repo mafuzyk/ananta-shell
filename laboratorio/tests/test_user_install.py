@@ -636,6 +636,20 @@ class UserInstallTests(unittest.TestCase):
         self.assertTrue(report["state"]["pinMatch"])
         self.assertFalse(report["steps"]["repair"]["available"])
 
+    def test_recovery_report_does_not_offer_repair_for_disabled_hyprland_autostart(self):
+        self.run_cmd()
+        with patch.object(ui.deploy, "inspect_compositor_target", return_value={
+            "compositor": "hyprland", "mode": "hyprland.conf", "path": "",
+            "has_block": False, "backup_supported": True,
+            "preserved_shortcuts": 0, "managed_shortcuts": 0,
+        }), patch.object(ui.deploy, "standalone_autostart_status", return_value="") as status:
+            report = ui.recovery_report(self.env)
+
+        status.assert_called_once()
+        self.assertFalse(report["state"]["configRepairable"])
+        self.assertFalse(report["steps"]["repair"]["available"])
+        self.assertEqual(report["safeMode"], "healthy")
+
     def test_recovery_report_handles_symlinked_state_and_malformed_journal(self):
         self.base.mkdir(parents=True)
         target = self.home / "foreign-state"
@@ -658,7 +672,8 @@ class UserInstallTests(unittest.TestCase):
             "compositor": "hyprland", "mode": "hyprland.conf", "path": "",
             "has_block": False, "backup_supported": True,
             "preserved_shortcuts": 0, "managed_shortcuts": 0,
-        }), patch.object(ui, "configure_session", return_value="configured") as configure:
+        }), patch.object(ui.deploy, "standalone_autostart_status", return_value="conf"), \
+             patch.object(ui, "configure_session", return_value="configured") as configure:
             before = self.tracked.read_bytes()
             result = ui.recover(self.env, apply=False)
 
@@ -674,7 +689,8 @@ class UserInstallTests(unittest.TestCase):
             "compositor": "hyprland", "mode": "hyprland.conf", "path": "",
             "has_block": False, "backup_supported": True,
             "preserved_shortcuts": 0, "managed_shortcuts": 0,
-        }), patch.object(ui, "configure_session") as configure:
+        }), patch.object(ui.deploy, "standalone_autostart_status", return_value="conf"), \
+             patch.object(ui, "configure_session") as configure:
             result = ui.recover(nested, apply=True)
 
         configure.assert_not_called()
@@ -687,7 +703,8 @@ class UserInstallTests(unittest.TestCase):
             "compositor": "hyprland", "mode": "hyprland.conf", "path": "",
             "has_block": False, "backup_supported": True,
             "preserved_shortcuts": 0, "managed_shortcuts": 0,
-        }), patch.object(ui, "configure_session", return_value="configured") as configure:
+        }), patch.object(ui.deploy, "standalone_autostart_status", return_value="conf"), \
+             patch.object(ui, "configure_session", return_value="configured") as configure:
             result = ui.recover(self.env, apply=True)
 
         configure.assert_called_once()
@@ -703,6 +720,60 @@ class UserInstallTests(unittest.TestCase):
         finish.assert_called_once_with(self.home, self.apps, self.base)
         self.assertEqual(result["applied"][0]["action"], "finish")
 
+    def test_recover_records_skipped_steps_when_finish_fails(self):
+        self.run_cmd()
+        state = self.tracked.read_bytes()
+        (self.base / "pendente.json").write_text(json.dumps([state.decode(), state.decode()]))
+
+        with patch.object(ui, "_recover", side_effect=Conflict("conflict")):
+            result = ui.recover(self.env, apply=True)
+
+        self.assertEqual(result["applied"], [])
+        self.assertEqual(result["errors"][0]["action"], "finish")
+        self.assertEqual(
+            {item["action"] for item in result["skipped"]},
+            {"rollback", "repair", "profile"},
+        )
+
+    def test_recover_records_skipped_steps_when_report_after_finish_fails(self):
+        self.run_cmd()
+        state = self.tracked.read_bytes()
+        (self.base / "pendente.json").write_text(json.dumps([state.decode(), state.decode()]))
+
+        def corrupt_after_finish(home, apps, base):
+            (base / "pendente.json").unlink()
+            self.tracked.write_text("invalid state")
+
+        with patch.object(ui, "_recover", side_effect=corrupt_after_finish):
+            result = ui.recover(self.env, apply=True)
+
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["applied"][0]["action"], "finish")
+        self.assertEqual(
+            {item["action"] for item in result["skipped"]},
+            {"rollback", "repair", "profile"},
+        )
+
+    def test_finish_validates_required_directories_before_recover(self):
+        events = []
+        real_directory = ui._directory
+
+        def directory(path):
+            events.append(path)
+            real_directory(path)
+
+        def finish(home, apps, base):
+            events.append("recover")
+
+        with patch.object(ui, "_directory", side_effect=directory), \
+             patch.object(ui, "_recover", side_effect=finish):
+            ui._finish_recovery(self.env, self.home, self.apps, self.base)
+
+        self.assertEqual(events, [
+            self.home / ".local/bin", self.apps,
+            self.base / "releases", "recover",
+        ])
+
     def test_recover_rolls_back_only_when_a_valid_previous_release_exists(self):
         self.run_cmd()
         (self.src / "VERSION").write_text("2")
@@ -716,15 +787,96 @@ class UserInstallTests(unittest.TestCase):
         install.assert_called_once_with("reverter", self.env)
         self.assertEqual(result["applied"][0]["action"], "rollback")
 
-    def test_recover_repairs_only_registered_portable_compositors(self):
+    def test_recover_does_not_reenable_unconfigured_portable_compositor(self):
+        import portable_config
         (self.src / "laboratorio/portable_session.py").write_text("fixture")
         ui.install("instalar", self.env, self.src, compositor="niri")
 
-        with patch("portable_config.configure", return_value=["niri.conf"]) as configure:
+        with patch.object(portable_config, "configure", wraps=portable_config.configure) as configure:
             result = ui.recover(self.env, apply=True)
 
-        configure.assert_called_once_with(self.env, "niri")
-        self.assertEqual(result["applied"][0]["action"], "repair")
+        configure.assert_not_called()
+        self.assertEqual(result["applied"], [])
+        self.assertEqual(result["report"]["safeMode"], "healthy")
+
+    def test_recovery_report_does_not_repair_current_portable_autostart(self):
+        import portable_config
+        (self.src / "laboratorio/portable_session.py").write_text("fixture")
+        ui.install("instalar", self.env, self.src, compositor="niri")
+        with patch.object(portable_config, "_detect_theme_env", return_value={}):
+            paths = portable_config.configure(self.env, "niri")
+        before = Path(paths[0]).read_bytes()
+
+        with patch.object(portable_config, "_detect_theme_env", return_value={}):
+            report = ui.recovery_report(self.env)
+
+        self.assertFalse(report["steps"]["repair"]["available"])
+        self.assertEqual(report["safeMode"], "healthy")
+        self.assertEqual(Path(paths[0]).read_bytes(), before)
+
+    def test_recovery_report_preserves_portable_config_without_autostart_marker(self):
+        import portable_config
+        (self.src / "laboratorio/portable_session.py").write_text("fixture")
+        ui.install("instalar", self.env, self.src, compositor="niri")
+        config = self.home / ".config/niri/config.kdl"
+        config.parent.mkdir(parents=True)
+        original = (
+            portable_config.NIRI_KEYS_START + "\n"
+            "// retained Ananta shortcuts\n"
+            + portable_config.NIRI_KEYS_END + "\n"
+        )
+        config.write_text(original)
+        before = config.read_bytes()
+
+        report = ui.recovery_report(self.env)
+
+        self.assertFalse(report["steps"]["repair"]["available"])
+        self.assertEqual(report["safeMode"], "healthy")
+        self.assertEqual(config.read_bytes(), before)
+
+    def test_recover_applies_portable_and_hyprland_repairs_together(self):
+        import portable_config
+        (self.src / "laboratorio/portable_session.py").write_text("fixture")
+        ui.install("instalar", self.env, self.src, compositor="niri")
+        managed_config = self.home / ".config/niri/config.kdl"
+        managed_config.parent.mkdir(parents=True)
+        managed_config.write_text(
+            portable_config.NIRI_START + "\n"
+            "spawn-at-startup \"old-ananta\" \"start\"\n"
+            + portable_config.NIRI_END + "\n"
+        )
+
+        def portable_dry_run(env, compositor, *, enable=True, dry_run=False, **_kwargs):
+            return ["niri/config.kdl"] if dry_run else ["niri/config.kdl"]
+
+        with patch.object(ui.deploy, "inspect_compositor_target", return_value={
+            "compositor": "hyprland", "mode": "systemd", "path": "",
+            "has_block": False, "backup_supported": False,
+            "preserved_shortcuts": 0, "managed_shortcuts": 0,
+        }), patch.object(ui.deploy, "standalone_autostart_status", return_value="pin"), \
+             patch.object(ui.deploy, "login_pin", return_value="a" * 64), \
+             patch.object(ui, "repair", return_value="hyprland repaired") as repair, \
+             patch.object(portable_config, "configure", side_effect=portable_dry_run) as configure:
+            result = ui.recover(self.env, apply=True)
+
+        repair.assert_called_once_with(self.env)
+        configure.assert_any_call(self.env, "niri", enable=False, dry_run=True)
+        configure.assert_any_call(self.env, "niri", enable=True, dry_run=True)
+        configure.assert_any_call(self.env, "niri")
+        applied = result["applied"][0]["result"]
+        self.assertEqual(applied, {
+            "portable": {"niri": ["niri/config.kdl"]},
+            "hyprland": "hyprland repaired",
+        })
+
+    def test_profile_undo_requires_absolute_state_home_or_home(self):
+        for env in ({}, {"HOME": str(self.home), "XDG_STATE_HOME": "relative"}):
+            with self.subTest(env=env), patch.object(ui.ananta_state, "state_dir") as state_dir:
+                available, reason = ui._profile_undo_status(env)
+
+            self.assertFalse(available)
+            self.assertTrue(reason)
+            state_dir.assert_not_called()
 
     def test_recovery_cli_prints_json_for_preview_and_apply(self):
         import io
@@ -762,6 +914,16 @@ class UserInstallTests(unittest.TestCase):
             with self.assertRaises(Conflict):
                 ui.restore_profile(env)
         undo_profile.assert_not_called()
+
+    def test_recovery_apply_blocks_ananta_lab_pin(self):
+        self.run_cmd()
+        env = dict(self.env, ANANTA_LAB_PIN="test-pin")
+        with patch.object(ui, "repair") as repair:
+            result = ui.recover(env, apply=True)
+
+        repair.assert_not_called()
+        self.assertEqual(result["applied"], [])
+        self.assertTrue(result["errors"])
 
 
 class LauncherScriptTests(unittest.TestCase):

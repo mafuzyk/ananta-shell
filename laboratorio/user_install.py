@@ -534,6 +534,13 @@ def repair(
 
 
 def _profile_undo_status(env):
+    xdg_state = env.get("XDG_STATE_HOME") if hasattr(env, "get") else None
+    home = env.get("HOME") if hasattr(env, "get") else None
+    if xdg_state:
+        if not isinstance(xdg_state, str) or not os.path.isabs(xdg_state):
+            return False, "XDG_STATE_HOME precisa ser absoluto para verificar o backup de perfil."
+    elif not isinstance(home, str) or not os.path.isabs(home):
+        return False, "HOME precisa ser absoluto para verificar o backup de perfil."
     try:
         path = ananta_state.state_dir(env) / "profile-undo.json"
         if not os.path.lexists(path):
@@ -570,6 +577,30 @@ def _journal_status(base, home, apps, current):
     return True, True, ""
 
 
+def _portable_startup_managed(env, compositor, config):
+    home = Path(env.get("HOME") or "")
+    require(home.is_absolute(), "HOME precisa ser absoluto para inspecionar o compositor.")
+    raw_config = env.get("XDG_CONFIG_HOME")
+    root = Path(raw_config) if isinstance(raw_config, str) and os.path.isabs(raw_config) else home / ".config"
+    if compositor == "niri":
+        path, markers = root / "niri/config.kdl", ((config.NIRI_START, config.NIRI_END),)
+    elif compositor == "mangowc":
+        root = root / "mango"
+        conf, toml = root / "config.conf", root / "config.toml"
+        path = conf if os.path.lexists(conf) else toml
+        markers = ((config.MANGO_START, config.MANGO_END),)
+    else:
+        path = root / "labwc/autostart"
+        markers = ((config.LABWC_AUTOSTART_START, config.LABWC_AUTOSTART_END),)
+    if not os.path.lexists(path):
+        return False
+    raw = deploy._read_owned_regular(
+        path, "Configuração de compositor ausente.", "Configuração indireta ou insegura."
+    )[2]
+    text = raw.decode("utf-8")
+    return config._remove_blocks(text, markers)[1]
+
+
 def recovery_report(env) -> dict:
     """Inspect installation recovery options without creating or changing files."""
     state = {
@@ -582,8 +613,10 @@ def recovery_report(env) -> dict:
         "pinMatch": True,
         "compositorMode": "systemd",
         "configRepairable": False,
+        "hyprlandRepairable": False,
         "profileUndoAvailable": False,
         "compositors": [],
+        "portableRepairable": [],
     }
     errors = []
     versions = []
@@ -639,9 +672,17 @@ def recovery_report(env) -> dict:
     try:
         target = deploy.inspect_compositor_target(env)
         state["compositorMode"] = target.get("mode", "systemd")
-        state["configRepairable"] = bool(
-            target.get("backup_supported") and state["compositorMode"] != "end4"
-        ) or bool(state["compositors"])
+        if state["installed"] and state["currentVersionOk"]:
+            status = deploy.standalone_autostart_status(env, versions[-1])
+            state["hyprlandRepairable"] = status in {"conf", "lua", "pin"}
+            if state["compositors"]:
+                import portable_config
+                for name in state["compositors"]:
+                    if not _portable_startup_managed(env, name, portable_config):
+                        continue
+                    managed = portable_config.configure(env, name, enable=False, dry_run=True)
+                    if managed and portable_config.configure(env, name, enable=True, dry_run=True):
+                        state["portableRepairable"].append(name)
     except (Conflict, OSError, ValueError, TypeError, AttributeError) as exc:
         errors.append(str(exc))
 
@@ -649,9 +690,15 @@ def recovery_report(env) -> dict:
         pin = deploy.login_pin(env)
         state["pin"] = pin
         state["pinMatch"] = not pin or (state["installed"] and pin == versions[-1])
+        if pin and state["installed"] and state["currentVersionOk"] and not state["pinMatch"]:
+            state["hyprlandRepairable"] = True
     except (Conflict, OSError, ValueError, TypeError, KeyError) as exc:
         errors.append(str(exc))
         state["pinMatch"] = False
+
+    state["configRepairable"] = (
+        state["hyprlandRepairable"] or bool(state["portableRepairable"])
+    )
 
     profile_available, profile_reason = _profile_undo_status(env)
     state["profileUndoAvailable"] = profile_available
@@ -692,7 +739,9 @@ def restore_profile(env):
 
 
 def _recovery_environment_safe(env):
-    return not any(key in env for key in ("MAFU_NESTED", "ANANTA_GUEST", "WAYLAND_SOCKET"))
+    return not any(key in env for key in (
+        "MAFU_NESTED", "ANANTA_GUEST", "WAYLAND_SOCKET", "ANANTA_LAB_PIN",
+    ))
 
 
 def recover(env, *, apply=False) -> dict:
@@ -738,12 +787,20 @@ def recover(env, *, apply=False) -> dict:
         base = home / ".local/share/ananta/hyprland"
         if not run("finish", lambda: _finish_recovery(env, home, apps, base)):
             result["ok"] = False
+            result["skipped"] = [
+                {"action": name, "reason": step["reason"]}
+                for name, step in report["steps"].items() if name != "finish"
+            ]
             return result
         report = recovery_report(env)
         result["after"] = report
         if not report["ok"]:
             result["ok"] = False
             result["errors"].append(report["error"] or "O relatório após a finalização é inválido.")
+            result["skipped"] = [
+                {"action": name, "reason": step["reason"]}
+                for name, step in report["steps"].items() if name != "finish"
+            ]
             return result
 
     if report["steps"]["rollback"]["available"]:
@@ -768,12 +825,17 @@ def recover(env, *, apply=False) -> dict:
 def _finish_recovery(env, home, apps, base):
     with deploy._storage_lock(env) as locked_base:
         require(locked_base == base, "A instalação mudou antes da recuperação.")
+        for path in (home / ".local/bin", apps, base / "releases"):
+            _directory(path)
         _recover(home, apps, base)
     return "finalizado"
 
 
 def _repair_recovery(env, state):
-    compositors = state.get("compositors", [])
+    compositors = state.get("portableRepairable", [])
+    results = {}
+    if state.get("hyprlandRepairable") is True:
+        results["hyprland"] = repair(env)
     if compositors:
         home = Path(env["HOME"])
         apps = Path(env.get("XDG_DATA_HOME") or home / ".local/share") / "applications"
@@ -788,8 +850,12 @@ def _repair_recovery(env, state):
             require(deploy.version(target) == versions[-1],
                     "A versão instalada mudou antes do reparo.")
             import portable_config
-            return {name: portable_config.configure(env, name) for name in compositors}
-    return repair(env)
+            results["portable"] = {
+                name: portable_config.configure(env, name) for name in compositors
+            }
+    if len(results) == 1:
+        return next(iter(results.values()))
+    return results
 
 
 def main(argv):

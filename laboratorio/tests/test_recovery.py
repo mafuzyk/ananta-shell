@@ -39,6 +39,17 @@ class RecoveryPlanTests(unittest.TestCase):
         self.assertFalse(report["steps"]["finish"]["available"])
         self.assertIn("inválido", report["steps"]["finish"]["reason"].lower())
 
+    def test_pending_safe_mode_follows_journal_validity_not_installation(self):
+        initial_install = self.plan(pending=True, installed=False, journalValid=True)
+        invalid_journal = self.plan(pending=True, installed=True, journalValid=False)
+        invalid_with_profile = self.plan(
+            pending=True, installed=True, journalValid=False, profileUndoAvailable=True
+        )
+
+        self.assertEqual(initial_install["safeMode"], "repair")
+        self.assertEqual(invalid_journal["safeMode"], "reinstall")
+        self.assertEqual(invalid_with_profile["safeMode"], "editor")
+
     def test_broken_current_release_offers_rollback_only_with_previous_release(self):
         rollback = self.plan(currentVersionOk=False, previous="b" * 64)
         reinstall = self.plan(currentVersionOk=False)
@@ -53,11 +64,15 @@ class RecoveryPlanTests(unittest.TestCase):
         repair = self.plan(configRepairable=True, compositorMode="hyprland.conf")
         broken = self.plan(configRepairable=True, currentVersionOk=False, previous="b" * 64)
         end4 = self.plan(configRepairable=True, compositorMode="end4")
+        portable_end4 = self.plan(
+            compositorMode="end4", portableRepairable=["niri"]
+        )
 
         self.assertEqual(repair["safeMode"], "repair")
         self.assertTrue(repair["steps"]["repair"]["available"])
         self.assertFalse(broken["steps"]["repair"]["available"])
         self.assertFalse(end4["steps"]["repair"]["available"])
+        self.assertTrue(portable_end4["steps"]["repair"]["available"])
 
     def test_stale_pin_is_repairable_and_profile_undo_selects_editor(self):
         stale_pin = self.plan(pin="a" * 64, pinMatch=False)

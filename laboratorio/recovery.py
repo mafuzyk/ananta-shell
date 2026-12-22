@@ -16,6 +16,7 @@ def plan(state: dict) -> dict:
     mode = state.get("compositorMode")
     mode = mode.lower() if isinstance(mode, str) else ""
     profile_available = state.get("profileUndoAvailable") is True
+    portable_repair = bool(state.get("portableRepairable"))
 
     finish_available = pending and journal_valid
     rollback_available = not pending and installed and not current_ok and previous
@@ -23,8 +24,10 @@ def plan(state: dict) -> dict:
         not pending
         and installed
         and current_ok
-        and mode != "end4"
-        and (state.get("configRepairable") is True or pin_mismatch)
+        and (
+            portable_repair
+            or (mode != "end4" and (state.get("configRepairable") is True or pin_mismatch))
+        )
     )
 
     steps = {
@@ -79,7 +82,9 @@ def plan(state: dict) -> dict:
     }
 
     if pending:
-        safe_mode = "repair" if installed else "reinstall"
+        safe_mode = (
+            "repair" if journal_valid else "editor" if profile_available else "reinstall"
+        )
     elif not installed:
         safe_mode = "editor" if profile_available else "reinstall"
     elif not current_ok:

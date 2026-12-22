@@ -17,6 +17,11 @@ import tempfile
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import quoteattr
 
+try:
+    from .compositor_motion import PRESET_IDS, mango_motion, niri_motion
+except ImportError:
+    from compositor_motion import PRESET_IDS, mango_motion, niri_motion
+
 COMPOSITORS = ("niri", "mangowc", "labwc")
 ACTIONS = ("menu", "controls", "notices", "settings", "power-menu")
 BACKUP_SUFFIX = ".ananta-backup"
@@ -197,83 +202,9 @@ LABWC_DEFAULT_KEYS = (
     "XF86MonBrightnessUp", "XF86MonBrightnessDown",
 )
 
-# Material 3 Expressive values from Motion.js (Ananta preset).
-# Niri uses individual animation nodes; values already present stay untouched.
-NIRI_MOTION = (
-    ("workspace-switch", (
-        "duration-ms 340",
-        'curve "cubic-bezier" 0.38 1.21 0.22 1',
-    )),
-    ("window-open", (
-        "duration-ms 240",
-        'curve "cubic-bezier" 0.38 1.21 0.22 1',
-    )),
-    ("window-close", (
-        "duration-ms 180",
-        'curve "cubic-bezier" 0.3 0 0.8 0.15',
-    )),
-    ("horizontal-view-movement", (
-        "spring damping-ratio=0.868 stiffness=340 epsilon=0.0001",
-    )),
-    ("window-movement", (
-        "spring damping-ratio=0.868 stiffness=340 epsilon=0.0001",
-    )),
-    ("window-resize", (
-        "spring damping-ratio=0.868 stiffness=340 epsilon=0.0001",
-    )),
-    ("overview-open-close", (
-        "duration-ms 300",
-        'curve "cubic-bezier" 0.38 1.21 0.22 1',
-    )),
-    ("screenshot-ui-open", (
-        "duration-ms 190",
-        'curve "cubic-bezier" 0.34 0.8 0.34 1',
-    )),
-    ("config-notification-open-close", (
-        "duration-ms 220",
-        'curve "cubic-bezier" 0.05 0.7 0.1 1',
-    )),
-    ("exit-confirmation-open-close", (
-        "duration-ms 160",
-        'curve "cubic-bezier" 0.3 0 0.8 0.15',
-    )),
-    ("recent-windows-close", (
-        "duration-ms 140",
-        'curve "cubic-bezier" 0.3 0 0.8 0.15',
-    )),
-)
-
-# MangoWC conf/TOML motion keys, aligned with the same Ananta preset.
-MANGO_MOTION = {
-    "animations": 1,
-    "layer_animations": 1,
-    "animation_type_open": "zoom",
-    "animation_type_close": "zoom",
-    "animation_fade_in": 1,
-    "animation_fade_out": 1,
-    "tag_animation_direction": 1,
-    "zoom_initial_ratio": 0.86,
-    "zoom_end_ratio": 1.0,
-    "fade_in_begin_opacity": 0.0,
-    "fade_out_begin_opacity": 1.0,
-    "animation_duration_move": 360,
-    "animation_duration_open": 240,
-    "animation_duration_tag": 340,
-    "animation_duration_close": 180,
-    "animation_duration_workspace_overview_open": 220,
-    "animation_duration_workspace_overview_close": 160,
-    "animation_duration_workspace_overview_move": 360,
-    "animation_curve_open": [0.38, 1.21, 0.22, 1],
-    "animation_curve_move": [0.32, 0.72, 0, 1],
-    "animation_curve_tag": [0.38, 1.21, 0.22, 1],
-    "animation_curve_close": [0.3, 0, 0.8, 0.15],
-    "animation_curve_focus": [0.34, 0.8, 0.34, 1],
-    "animation_curve_opacity_fade_out": [0.3, 0, 0.8, 0.15],
-    "animation_curve_opacity_fade_in": [0.34, 0.8, 0.34, 1],
-    "animation_curve_workspace_overview_open": [0.05, 0.7, 0.1, 1],
-    "animation_curve_workspace_overview_close": [0.3, 0, 0.8, 0.15],
-    "animation_curve_workspace_overview_move": [0.32, 0.72, 0, 1],
-}
+# Compatibility aliases for existing callers; the shared module owns the data.
+NIRI_MOTION = niri_motion("ananta")
+MANGO_MOTION = mango_motion("ananta")
 
 
 class ConfigError(ValueError):
@@ -813,13 +744,15 @@ def _niri_direct_names(tokens: list[_Tok], start: int, end: int) -> set[str]:
     return names
 
 
-def _niri_insert_motion(text: str) -> str:
+def _niri_insert_motion(text: str, motion: tuple | None = NIRI_MOTION) -> str:
+    if motion is None:
+        return text
     tokens = _kdl_tokens(text)
     spans = _niri_find_nodes(tokens, 0, len(tokens), "animations")
     if len(spans) > 1:
         raise ConfigError("Mais de uma seção animations no Niri; configuração ambígua.")
     entries = []
-    for name, body in NIRI_MOTION:
+    for name, body in motion:
         lines = [f"{name} {{"]
         lines.extend(f"    {line}" for line in body)
         lines.append("}")
@@ -1137,7 +1070,8 @@ def _keep_editor_values(backend, path, old, generated, *, reset_keyboard=False):
 
 
 def _configure_niri(config_root: Path, home: Path, enable: bool, dry_run: bool,
-                    keyboard: tuple[str, str, str] | None) -> list[Path]:
+                    keyboard: tuple[str, str, str] | None,
+                    motion_preset: str | None) -> list[Path]:
     theme_env = _detect_theme_env() if enable else {}
     path = config_root / "niri" / "config.kdl"
     old_raw, old_text, old_mode = _read_regular(path)
@@ -1165,7 +1099,9 @@ def _configure_niri(config_root: Path, home: Path, enable: bool, dry_run: bool,
         system = _read_system_template(NIRI_SYSTEM_PATHS)
         base = _niri_ensure_base(system if system and system.strip() else NIRI_BASE)
     launcher = _launcher(home, "niri")
-    new_text = _niri_insert_motion(base)
+    motion = (niri_motion(motion_preset)
+              if motion_preset is not None and motion_preset != "custom" else None)
+    new_text = _niri_insert_motion(base, motion)
     new_text = _niri_insert_keyboard(new_text, keyboard)
     new_text = _niri_insert_env(new_text, theme_env)
     if keyboard and NIRI_KEYBOARD_START in new_text:
@@ -1346,12 +1282,15 @@ def _toml_literal(value) -> str:
     raise ConfigError("Valor TOML inválido.")
 
 
-def _mango_motion_values(existing_keys: set[str], existing_values: dict[str, str]):
+def _mango_motion_values(existing_keys: set[str], existing_values: dict[str, str],
+                         motion: Mapping | None = MANGO_MOTION):
     if "animations" in existing_keys:
         value = existing_values.get("animations", "").strip().strip('"\'')
         if value.lower() in ("0", "false"):
             return {}
-    return {key: value for key, value in MANGO_MOTION.items()
+    if motion is None:
+        return {}
+    return {key: value for key, value in motion.items()
             if key not in existing_keys}
 
 
@@ -1558,7 +1497,8 @@ def _mango_toml_insert_env(text: str, items: list[tuple[str, str]]) -> str:
 
 
 def _configure_mangowc(config_root: Path, home: Path, enable: bool, dry_run: bool,
-                        keyboard: tuple[str, str, str] | None) -> list[Path]:
+                         keyboard: tuple[str, str, str] | None,
+                         motion_preset: str | None) -> list[Path]:
     theme_env = _detect_theme_env() if enable else {}
     reset_keyboard = keyboard is not None
     conf_path = config_root / "mango" / "config.conf"
@@ -1623,7 +1563,9 @@ def _configure_mangowc(config_root: Path, home: Path, enable: bool, dry_run: boo
         existing_keys, existing_values = _mango_conf_keys(base)
         need_startup = not _mango_has_startup(base, launcher)
     chosen = _choose_keys("mangowc", reserved)
-    motion = _mango_motion_values(existing_keys, existing_values)
+    motion_values = (mango_motion(motion_preset)
+                     if motion_preset is not None and motion_preset != "custom" else None)
+    motion = _mango_motion_values(existing_keys, existing_values, motion_values)
     keyboard_values = _mango_keyboard_values(keyboard, existing_keys)
     global_lines = []
     if need_startup:
@@ -2025,17 +1967,27 @@ def _configure_labwc(env: Mapping[str, str], config_root: Path, home: Path,
     return changed_paths
 
 
+def _validate_motion_preset(preset: object) -> None:
+    if preset is None or (isinstance(preset, str) and preset == "custom"):
+        return
+    if not isinstance(preset, str) or preset not in PRESET_IDS:
+        raise ConfigError("Perfil de movimento inválido.")
+
+
 def configure(env: Mapping[str, str], compositor: str, *,
               enable: bool = True, dry_run: bool = False,
-              keyboard: str | None = None) -> list[str]:
+              keyboard: str | None = None,
+              motion_preset: str | None = "ananta") -> list[str]:
     """Install or remove Ananta autostart/shortcuts for a compositor.
 
     Returns the configuration file paths that were (or, with dry_run, would
     be) modified. Backups are not included in the result. `keyboard` accepts
-    the installer presets (br, us, pt and their aliases) or None.
+    the installer presets (br, us, pt and their aliases) or None. `motion_preset`
+    accepts a native preset, `custom`, or None.
     """
     if compositor not in COMPOSITORS:
         raise ValueError(f"Compositor inválido: {compositor!r}")
+    _validate_motion_preset(motion_preset)
     if not isinstance(enable, bool) or not isinstance(dry_run, bool):
         raise TypeError("enable e dry_run precisam ser booleanos.")
     if not isinstance(env, Mapping):
@@ -2055,9 +2007,12 @@ def configure(env: Mapping[str, str], compositor: str, *,
         _checked_dir(config_root)
     launcher = _launcher(home, compositor)
     if compositor == "niri":
-        changed = _configure_niri(config_root, home, enable, dry_run, preset)
+        changed = _configure_niri(config_root, home, enable, dry_run, preset,
+                                  motion_preset)
     elif compositor == "mangowc":
-        changed = _configure_mangowc(home / '.config', home, enable, dry_run, preset)
+        changed = _configure_mangowc(home / '.config', home, enable, dry_run, preset,
+                                     motion_preset)
     else:
+        # labwc has no native window animation settings; shell motion handles it.
         changed = _configure_labwc(env, config_root, home, launcher, enable, dry_run, preset)
     return [str(path) for path in changed]

@@ -26,6 +26,13 @@ THEME_ENV = {
 }
 
 
+def configure_motion(test, env, compositor, preset):
+    try:
+        return pc.configure(env, compositor, motion_preset=preset)
+    except TypeError as error:
+        test.fail(f"configure ainda não aceita motion_preset: {error}")
+
+
 class PortableConfigTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -698,6 +705,144 @@ class PortableConfigTests(unittest.TestCase):
                 before = path.read_bytes()
                 self.assertEqual(pc.configure(self.env, compositor, enable=False), [])
                 self.assertEqual(path.read_bytes(), before)
+
+    def test_native_motion_presets_generate_niri_and_mangowc_conf_and_toml(self):
+        expected_niri = {
+            "ananta": ('duration-ms 240', 'curve "cubic-bezier" 0.38 1.21 0.22 1'),
+            "snappy": ('duration-ms 170', 'spring damping-ratio=0.906 stiffness=440 epsilon=0.0001'),
+            "gentle": ('duration-ms 300', 'spring damping-ratio=0.868 stiffness=260 epsilon=0.0001'),
+            "reduced": ('duration-ms 120', 'duration-ms 0'),
+        }
+        mango_values = {
+            "ananta": ("zoom", 240, "0.86", "0.38,1.21,0.22,1"),
+            "snappy": ("zoom", 170, "0.9", "0.38,1.21,0.22,1"),
+            "gentle": ("zoom", 300, "0.92", "0.05,0.7,0.1,1"),
+            "reduced": ("fade", 120, "1.0", "0.34,0.8,0.34,1"),
+        }
+        for profile, niri_lines in expected_niri.items():
+            for compositor in ("niri", "mangowc"):
+                formats = ("conf", "toml") if compositor == "mangowc" else ("kdl",)
+                for format_name in formats:
+                    with self.subTest(profile=profile, compositor=compositor,
+                                      format=format_name):
+                        home = self.root / f"{profile}-{compositor}-{format_name}"
+                        home.mkdir()
+                        env = {"HOME": str(home)}
+                        config = home / ".config"
+                        if format_name == "toml":
+                            mango = config / "mango"
+                            mango.mkdir(parents=True)
+                            (mango / "config.toml").write_text(
+                                '[global]\n\n[bind.default]\n"SUPER+x" = "spawn,foo"\n')
+                        paths = configure_motion(self, env, compositor, profile)
+                        path = Path(paths[0])
+                        text = path.read_text()
+                        if compositor == "niri":
+                            self.assertIn("animations {", text)
+                            self.assertIn(niri_lines[0], text)
+                            self.assertIn(niri_lines[1], text)
+                            if profile == "reduced":
+                                self.assertIn('curve "linear"', text)
+                        else:
+                            mango_type, duration, ratio, curve = mango_values[profile]
+                            if format_name == "toml":
+                                self.assertIn(f'animation_type_open = "{mango_type}"', text)
+                                self.assertIn(f"animation_duration_open = {duration}", text)
+                                self.assertIn(f"zoom_initial_ratio = {ratio}", text)
+                                self.assertIn(f"animation_curve_open = [{curve.replace(',', ', ')}]", text)
+                                if profile != "ananta":
+                                    self.assertIn("animation_duration_focus = 0", text)
+                            else:
+                                self.assertIn(f"animation_type_open={mango_type}", text)
+                                self.assertIn(f"animation_duration_open={duration}", text)
+                                self.assertIn(f"zoom_initial_ratio={ratio}", text)
+                                self.assertIn(f"animation_curve_open={curve}", text)
+                                if profile != "ananta":
+                                    self.assertIn("animation_duration_focus=0", text)
+                        before = path.read_bytes()
+                        self.assertEqual(configure_motion(self, env, compositor, profile), [])
+                        self.assertEqual(path.read_bytes(), before)
+
+    def test_custom_and_none_do_not_inject_native_motion(self):
+        for compositor in ("niri", "mangowc"):
+            for profile in ("custom", None):
+                with self.subTest(compositor=compositor, profile=profile):
+                    home = self.root / f"custom-{compositor}-{profile}"
+                    home.mkdir()
+                    env = {"HOME": str(home)}
+                    path = Path(configure_motion(self, env, compositor, profile)[0])
+                    text = path.read_text()
+                    if compositor == "niri":
+                        self.assertNotIn("animations {", text)
+                        self.assertNotIn(pc.NIRI_MOTION_START, text)
+                    else:
+                        self.assertNotIn("animation_duration_", text)
+                        self.assertNotIn("animation_curve_", text)
+
+    def test_invalid_motion_preset_fails_before_creating_home_or_config(self):
+        for compositor in pc.COMPOSITORS:
+            for profile in ("bad", 5, []):
+                with self.subTest(compositor=compositor, profile=profile):
+                    home = self.root / f"invalid-{compositor}-{type(profile).__name__}"
+                    with self.assertRaises(pc.ConfigError) as raised:
+                        configure_motion(self, {"HOME": str(home)}, compositor, profile)
+                    self.assertIn("perfil", str(raised.exception).lower())
+                    self.assertFalse(home.exists())
+
+    def test_non_default_presets_preserve_global_animation_off(self):
+        niri = self.config / "niri/config.kdl"
+        niri.parent.mkdir(parents=True)
+        niri.write_text('binds { Mod+T { spawn "foot"; } }\nanimations { off }\n')
+        configure_motion(self, self.env, "niri", "snappy")
+        self.assertIn("animations { off }", niri.read_text())
+        self.assertNotIn("window-open", niri.read_text())
+
+        mango = self.config / "mango/config.conf"
+        mango.parent.mkdir(parents=True)
+        mango.write_text("bind=Alt,Return,spawn,foot\nbind=SUPER,m,quit\nanimations=0\n")
+        configure_motion(self, self.env, "mangowc", "reduced")
+        self.assertIn("animations=0", mango.read_text())
+        self.assertNotIn("animation_duration_open", mango.read_text())
+        self.assertNotIn("animation_curve_open", mango.read_text())
+
+    def test_existing_motion_and_backup_are_preserved_for_non_default_profile(self):
+        niri = self.config / "niri/config.kdl"
+        niri.parent.mkdir(parents=True)
+        original_niri = (
+            '// user\nbinds { Mod+T { spawn "foot"; } }\n'
+            'animations { window-open { duration-ms 999; curve "linear"; } }\n')
+        niri.write_text(original_niri)
+        configure_motion(self, self.env, "niri", "gentle")
+        after_niri = niri.read_bytes()
+        backup = niri.with_name("config.kdl.ananta-backup")
+        self.assertEqual(backup.read_bytes(), original_niri.encode())
+        self.assertIn("duration-ms 999", after_niri.decode())
+        self.assertNotIn("duration-ms 300", after_niri.decode())
+        self.assertEqual(configure_motion(self, self.env, "niri", "gentle"), [])
+        self.assertEqual(niri.read_bytes(), after_niri)
+        self.assertEqual(backup.read_bytes(), original_niri.encode())
+
+        mango = self.config / "mango/config.conf"
+        mango.parent.mkdir(parents=True)
+        original_mango = "bind=Alt,Return,spawn,foot\nanimation_duration_open=777\n"
+        mango.write_text(original_mango)
+        configure_motion(self, self.env, "mangowc", "snappy")
+        after_mango = mango.read_bytes()
+        backup = mango.with_name("config.conf.ananta-backup")
+        self.assertEqual(backup.read_bytes(), original_mango.encode())
+        self.assertIn(b"animation_duration_open=777", after_mango)
+        self.assertNotIn(b"animation_duration_open=170", after_mango)
+        self.assertEqual(configure_motion(self, self.env, "mangowc", "snappy"), [])
+        self.assertEqual(mango.read_bytes(), after_mango)
+        self.assertEqual(backup.read_bytes(), original_mango.encode())
+
+    def test_labwc_ignores_native_motion_preset(self):
+        pc.configure(self.env, "labwc")
+        paths = [self.config / "labwc/rc.xml", self.config / "labwc/autostart"]
+        before = [path.read_bytes() for path in paths]
+        self.assertEqual(configure_motion(self, self.env, "labwc", "reduced"), [])
+        self.assertEqual([path.read_bytes() for path in paths], before)
+        self.assertNotIn(b"animation", before[0].lower())
 
 
 _OPTIONAL_USR = Path(os.environ.get("ANANTA_TEST_PREFIX", "/usr"))

@@ -65,12 +65,16 @@ class ReadmeContract(unittest.TestCase):
             self.assertTrue(bullet.endswith("*(completed on `main`)*"), bullet)
         for marker in (
             "- [x] Automatizar testes de regressão em CI (GitHub Actions rodando `contrato --puro`, checagens de script e validação do instalador). *(concluído em `main`)*",
-            "- [ ] Ampliar o convidado isolado para cobrir `Windows 8.1 Revamped`, atalhos personalizados e apps padrões, e verificar atualizações e estabilidade em Hyprland, Niri, MangoWC e labwc.",
+            "- [x] Ampliar o convidado isolado para cobrir `Windows 8.1 Revamped`, atalhos personalizados e apps padrões, e verificar atualizações e estabilidade em Hyprland, Niri, MangoWC e labwc. *(implementado no fixture isolado; rodada nativa opt-in)*",
+            "A rodada nativa é opt-in: exige `ANANTA_TEST_PREFIX` e infraestrutura isolada",
+            "- [ ] Validar bloqueio, portais e múltiplos monitores em logins físicos.",
         ):
             self.assertIn(marker, self.pt)
         for marker in (
             "- [x] Automate regression tests in CI (GitHub Actions running `contrato --puro`, script syntax checks and installer validation). *(completed on `main`)*",
-            "- [ ] Extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps, and verify updates and stability across Hyprland, Niri, MangoWC and labwc.",
+            "- [x] Extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps, and verify updates and stability across Hyprland, Niri, MangoWC and labwc. *(implemented in the isolated guest fixture; native run opt-in)*",
+            "Native runs are opt-in: they require `ANANTA_TEST_PREFIX` and isolated infrastructure",
+            "- [ ] Verify session locking, portals and multi-monitor behavior on physical logins.",
         ):
             self.assertIn(marker, self.en)
         self.assertLess(self.pt.index("### 5B. Novos compositores (Niri, MangoWC e labwc)"), self.pt.index("### 6."))

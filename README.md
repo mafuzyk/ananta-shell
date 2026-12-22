@@ -198,6 +198,8 @@ To run the contracts without `systemd-run`, cgroup or GPU:
 python3 testar-portabilidade.py contrato --puro
 ```
 
+The isolated guest also covers Windows 8.1 Revamped (`lookId=system:windows81`), custom shortcuts and default applications in disposable state. Native runs are opt-in: they require `ANANTA_TEST_PREFIX` and isolated infrastructure, and report `unavailable` with a reason when a compositor, prefix or display is missing. The guest blocks updates when `MAFU_NESTED`, `ANANTA_GUEST` or `WAYLAND_SOCKET` is present; physical login and remote updates remain outside the guest.
+
 For hardware issues, include the compositor, distribution, monitor setup and output of `./ananta-hyprland doctor` in your report. Check the output for personal paths before sharing it.
 
 </details>
@@ -290,7 +292,7 @@ Jay is not yet mature enough for the daily-driver experience and tight integrati
 - [ ] Offer stable, beta and nightly update channels with release notes in the updater.
 - [ ] Provide guided recovery and a safe mode to restore a working configuration.
 - [x] Automate regression tests in CI (GitHub Actions running `contrato --puro`, script syntax checks and installer validation). *(completed on `main`)*
-- [ ] Extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps, and verify updates and stability across Hyprland, Niri, MangoWC and labwc.
+- [x] Extend the isolated guest suite to cover `Windows 8.1 Revamped`, custom shortcuts and default apps, and verify updates and stability across Hyprland, Niri, MangoWC and labwc. *(implemented in the isolated guest fixture; native run opt-in)*
 
 ## Credits and license
 

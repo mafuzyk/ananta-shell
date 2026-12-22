@@ -62,6 +62,15 @@
         }
         return null
     }
+    function findNode(node:var, predicate:var):var {
+        if (!node?.visible) return null
+        if (predicate(node)) return node
+        for (const child of node.children || []) {
+            const found=findNode(child,predicate)
+            if (found) return found
+        }
+        return null
+    }
     property int windowReplies: 0
     property int areaReplies: 0
     property string windowResult: ""
@@ -77,6 +86,10 @@
     property var trackedStrip: null
     property Item trackedPill: null
     property bool travelled: false
+    property string guestShortcutState: ""
+    property string guestDefaultAppState: ""
+    readonly property bool guestUpdateBlocked:
+        ["MAFU_NESTED", "ANANTA_GUEST", "WAYLAND_SOCKET"].some(key => !!Quickshell.env(key))
     Connections {
         // Width can change twice within a binding evaluation. Sample only drawn frames.
         target: root.trackedPill?.Window.window ?? null
@@ -193,10 +206,74 @@
                 screenGap:p.barScreenGap, windowGap:p.barWindowGap,
                 depth:p.barDepth, reservation:p.barReservation,
                 mixed:m.canApply && !m.selected?.hasJay && !m.applyJay,
-                undo:m.canUndo && !m.undoBlocked, editable:m.active
+                undo:m.canUndo && !m.undoBlocked, editable:m.active,
+                metro:p.lookId==="system:windows81" && p.barTheme==="fluent" &&
+                    p.settingsTheme==="fluent" && p.settingsSkin==="fluent" &&
+                    !!root.probeButton(root.testBar,"bar-button-settings"),
+                customShortcut:!!h?.customShortcuts?.find(c=>c.id==="custom_guest"),
+                customShortcutState:root.guestShortcutState,
+                defaultAppSelected:p.defaultApps?.browser==="guest-browser.desktop",
+                defaultAppState:root.guestDefaultAppState,
+                updateBlocked:root.guestUpdateBlocked
             })
         }
         function step(name:string):bool {
+            if (name==="windows81" || name==="metro" || name==="system:windows81") {
+                root.profile.lookId="system:windows81"
+                root.profile.barTheme="fluent"
+                root.profile.settingsTheme="fluent"
+                return root.profile.lookId==="system:windows81" && root.profile.barTheme==="fluent" &&
+                    root.profile.settingsTheme==="fluent"
+            }
+            if (name==="custom-shortcut-editor") {
+                return root.hit(root.probeButton(root.testBar,"bar-button-settings"))
+            }
+            if (name==="custom-shortcut-group") {
+                return root.hit(root.probeButton(lab,"native-group-shortcuts"))
+            }
+            if (name==="custom-shortcut-add") {
+                const editor=lab.nativeEditor
+                if (!editor?.hyprland || !editor.ready || editor.group.id!=="shortcuts") return false
+                editor.saveCustomShortcut({id:"custom_guest",label:"Guest shortcut",key:"ctrl-alt-F8",
+                    kind:"action",target:"menu"})
+                root.guestShortcutState="added"
+                return true
+            }
+            if (name==="custom-shortcut-edit") {
+                const editor=lab.nativeEditor
+                if (!editor?.customShortcuts?.some(c=>c.id==="custom_guest")) return false
+                editor.saveCustomShortcut({id:"custom_guest",label:"Guest shortcut edited",key:"ctrl-alt-F8",
+                    kind:"action",target:"menu"})
+                root.guestShortcutState="edited"
+                return true
+            }
+            if (name==="custom-shortcut-remove") {
+                const editor=lab.nativeEditor
+                if (!editor?.customShortcuts?.some(c=>c.id==="custom_guest")) return false
+                editor.removeCustomShortcut("custom_guest")
+                root.guestShortcutState="removed"
+                return true
+            }
+            if (name==="default-apps") {
+                return root.hit(root.probeButton(lab,"native-group-apps"))
+            }
+            if (name==="default-apps-select") {
+                const row=findNode(lab,node=>node.modelData?.id==="browser")
+                const alter=row && findNode(row,node=>node.text===I18n.t("Alterar"))
+                if (!alter || !root.profile.apps?.some(a=>a.name==="Guest Browser")) return false
+                if (root.hit(alter)) {
+                    return true
+                }
+                return false
+            }
+            if (name==="default-apps-picker-select") {
+                const app=findNode(lab.Controls.Overlay.overlay,node=>node.modelData?.name==="Guest Browser")
+                if (app && root.hit(app)) {
+                    root.guestDefaultAppState="selected"
+                    return true
+                }
+                return false
+            }
             if (name==="watch-pill") {
                 root.trackedPill = root.probeButton(root.testBar,"workspace-indicator")
                 root.travelled = false

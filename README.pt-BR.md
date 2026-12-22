@@ -198,6 +198,8 @@ Para rodar os contratos sem `systemd-run`, cgroup ou GPU:
 python3 testar-portabilidade.py contrato --puro
 ```
 
+O convidado isolado também cobre Windows 8.1 Revamped (`lookId=system:windows81`), atalhos personalizados e aplicativos padrões em estado descartável. A rodada nativa é opt-in: exige `ANANTA_TEST_PREFIX` e infraestrutura isolada, e registra `unavailable` com o motivo quando um compositor, prefixo ou display não está disponível. O convidado bloqueia atualizações com `MAFU_NESTED`, `ANANTA_GUEST` ou `WAYLAND_SOCKET`; login físico e atualização remota continuam fora do convidado.
+
 Ao relatar problemas de hardware, informe o compositor, a distribuição, a configuração dos monitores e a saída de `./ananta-hyprland doctor`. Confira se há caminhos pessoais antes de publicar.
 
 </details>
@@ -290,7 +292,7 @@ O Jay ainda não oferece a maturidade necessária para o nível de uso diário e
 - [ ] Oferecer canais de atualização estável, beta e nightly com notas de lançamento no atualizador.
 - [ ] Oferecer recuperação guiada e modo seguro para restaurar uma configuração funcional.
 - [x] Automatizar testes de regressão em CI (GitHub Actions rodando `contrato --puro`, checagens de script e validação do instalador). *(concluído em `main`)*
-- [ ] Ampliar o convidado isolado para cobrir `Windows 8.1 Revamped`, atalhos personalizados e apps padrões, e verificar atualizações e estabilidade em Hyprland, Niri, MangoWC e labwc.
+- [x] Ampliar o convidado isolado para cobrir `Windows 8.1 Revamped`, atalhos personalizados e apps padrões, e verificar atualizações e estabilidade em Hyprland, Niri, MangoWC e labwc. *(implementado no fixture isolado; rodada nativa opt-in)*
 
 ## Créditos e licença
 

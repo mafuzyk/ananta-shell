@@ -3,6 +3,7 @@ from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import struct
 import subprocess as sp
@@ -15,6 +16,11 @@ BASE = Path("/opt/ananta")
 LAB = BASE / "laboratorio"
 PROOF = Path("/proof")
 FHD = (1920, 1080)
+UPDATE_GATES = ("MAFU_NESTED", "ANANTA_GUEST", "WAYLAND_SOCKET")
+XDG_STUBS = ("xdg-mime", "xdg-settings")
+SAFE_ACTIONS = frozenset(("menu", "search", "terminal", "files", "browser"))
+SAFE_APP = re.compile(r"^[A-Za-z0-9._:@+-]{1,160}(?:\.desktop)?$")
+WINDOWS81_LOOK = "system:windows81"
 CONF = """
 hl.monitor({output="WAYLAND-1",mode="1920x1080@60",position="0x0",scale=1})
 hl.monitor({output="WAYLAND-2",mode="1920x1080@60",position="1920x0",scale=1.25})
@@ -33,6 +39,131 @@ BUS = """
     <policy context="default"><allow send_destination="*"/><allow own="*"/><allow receive_sender="*"/></policy>
 </busconfig>
 """
+
+
+def probe_scenarios():
+    """Describe the guest-only probe cases without reading a host or session."""
+    return {
+        "windows81": {
+            "lookId": WINDOWS81_LOOK, "barTheme": "fluent",
+            "settingsTheme": "fluent", "verify": "metro",
+        },
+        "shortcuts": {"safeKinds": ("action", "app"), "lifecycle": ("add", "edit", "remove")},
+        "default_apps": {"stubTools": XDG_STUBS, "state": "shell.json"},
+        "updates": {"gates": UPDATE_GATES},
+    }
+
+
+def update_gate(env):
+    """Return the first marker that blocks update work in a guest."""
+    return next((marker for marker in UPDATE_GATES if marker in env), None)
+
+
+def safe_custom_shortcut(kind, target):
+    """Build a non-shell custom shortcut fixture accepted by the editor."""
+    if kind not in ("action", "app") or not isinstance(target, str) or not SAFE_APP.fullmatch(target):
+        raise ValueError("atalho de convidado inválido")
+    if kind == "action" and target not in SAFE_ACTIONS:
+        raise ValueError("ação de convidado não permitida")
+    if ".." in target:
+        raise ValueError("atalho de convidado inválido")
+    return {
+        "id": "custom_guest", "label": "Guest shortcut", "key": "ctrl-alt-F8",
+        "kind": kind, "target": target,
+    }
+
+
+def custom_shortcut_lifecycle(initial=()):
+    """Model add/edit/remove while retaining the disposable persisted value."""
+    added = [dict(item) for item in initial]
+    if not added:
+        added = [safe_custom_shortcut("action", "menu")]
+    edited = [dict(added[0], label="Guest shortcut edited")]
+    return {"added": added, "edited": edited, "removed": [], "persisted": edited}
+
+
+def default_app_fixture(category, desktop):
+    """Return one safe default-app selection for the disposable guest."""
+    if category not in {"browser", "files", "editor", "images", "media"}:
+        raise ValueError("categoria de aplicativo inválida")
+    if not isinstance(desktop, str) or not SAFE_APP.fullmatch(desktop) or not desktop.endswith(".desktop"):
+        raise ValueError("desktop de aplicativo inválido")
+    return {category: desktop}
+
+
+def default_apps_use_stubs(tools):
+    """Accept only the two private XDG helper names, never host paths."""
+    return tuple(tools) == XDG_STUBS
+
+
+def _write_guest_xdg_stubs():
+    """Create private XDG tools and a Python shim inside the disposable guest."""
+    stub_dir = ROOT / "bin"
+    stub_dir.mkdir()
+    state = ROOT / "state" / "xdg-defaults.json"
+    state.write_text("{}")
+    mime = """#!/usr/bin/python3
+import json, sys
+from pathlib import Path
+state=Path(%r)
+mapping={"x-scheme-handler/http":"browser","x-scheme-handler/https":"browser","text/html":"browser","inode/directory":"files","text/plain":"editor","image/png":"images","audio/mpeg":"media"}
+data=json.loads(state.read_text()) if state.exists() else {}
+if sys.argv[1:3] == ["query", "default"] and len(sys.argv) == 4:
+    print(data.get(mapping.get(sys.argv[3], ""), ""))
+elif sys.argv[1:2] == ["default"] and len(sys.argv) == 4:
+    data[mapping.get(sys.argv[3], "")] = sys.argv[2]
+    state.write_text(json.dumps(data))
+else:
+    raise SystemExit(2)
+""" % state
+    settings = """#!/usr/bin/python3
+import json, sys
+from pathlib import Path
+state=Path(%r)
+data=json.loads(state.read_text()) if state.exists() else {}
+if sys.argv[1:3] == ["get", "default-web-browser"]:
+    print(data.get("browser", ""))
+elif sys.argv[1:3] == ["set", "default-web-browser"] and len(sys.argv) == 4:
+    data["browser"] = sys.argv[3]
+    state.write_text(json.dumps(data))
+else:
+    raise SystemExit(2)
+""" % state
+    for name, script in (("xdg-mime", mime), ("xdg-settings", settings)):
+        path = stub_dir / name
+        path.write_text(script)
+        path.chmod(0o700)
+    python = stub_dir / "guest-python"
+    python.write_text("\n".join((
+        "#!/usr/bin/python3",
+        "import json, os, subprocess, sys",
+        "from pathlib import Path",
+        "stub=Path(os.environ[\"ANANTA_XDG_STUB_DIR\"])",
+        "def call(name, *args):",
+        "    return subprocess.run([str(stub/name), *args], text=True, capture_output=True, check=False).stdout.strip()",
+        "if len(sys.argv) >= 4 and sys.argv[2].endswith(\"default_apps.py\"):",
+        "    request=json.loads(sys.argv[3])",
+        "    if request.get(\"op\") == \"read\":",
+        "        xdg={}",
+        "        browser=call(\"xdg-settings\", \"get\", \"default-web-browser\")",
+        "        for category, mime in ((\"browser\", \"text/html\"), (\"files\", \"inode/directory\"), (\"editor\", \"text/plain\")):",
+        "            value=browser if category == \"browser\" else call(\"xdg-mime\", \"query\", \"default\", mime)",
+        "            if value: xdg[category]=value",
+        "        print(json.dumps({\"ok\": True, \"available\": True, \"xdg\": xdg}))",
+        "    elif request.get(\"op\") == \"set\":",
+        "        category=request.get(\"category\"); desktop=request.get(\"desktop\")",
+        "        if category == \"browser\": call(\"xdg-settings\", \"set\", \"default-web-browser\", desktop)",
+        "        mime={\"browser\":(\"x-scheme-handler/http\", \"x-scheme-handler/https\", \"text/html\"), \"files\":(\"inode/directory\",), \"editor\":(\"text/plain\",), \"images\":(\"image/png\",), \"media\":(\"audio/mpeg\",)}.get(category, ())",
+        "        for item in mime: call(\"xdg-mime\", \"default\", desktop, item)",
+        "        print(json.dumps({\"ok\": True, \"available\": True, \"xdg\": {category: desktop}}))",
+        "    else:",
+        "        print(json.dumps({\"ok\": False, \"error\": \"invalid\"}))",
+        "else:",
+        "    os.execv(\"/usr/bin/python3\", [\"/usr/bin/python3\", *sys.argv[1:]])",
+        "",
+    )))
+    python.chmod(0o700)
+    return stub_dir, python
 
 
 def require(ok, why):
@@ -73,12 +204,20 @@ def environment(node):
     Path("/etc/dbus.conf").write_text(BUS)
     for folder in ("home","state","data","cache","config"):
         (ROOT/folder).mkdir()
+    applications = ROOT/"data"/"applications"
+    applications.mkdir()
+    (applications/"guest-browser.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Guest Browser\nExec=true\nCategories=Network;WebBrowser;\n"
+    )
+    xdg_stub_dir, guest_python = _write_guest_xdg_stubs()
     os.environ.update(USER="sample", LOGNAME="sample", HOME=str(home), XDG_RUNTIME_DIR=str(ROOT),
         XDG_DATA_HOME=str(ROOT/"data"), XDG_CONFIG_HOME=str(ROOT/"config"), XDG_CACHE_HOME=str(ROOT/"cache"),
         XDG_STATE_HOME=str(ROOT/"state"), XDG_SESSION_TYPE="wayland", LANG="C.UTF-8", LC_ALL="C.UTF-8",
         QT_QPA_PLATFORM="wayland", QT_QUICK_CONTROLS_STYLE="Basic", GSETTINGS_BACKEND="memory",
         NO_AT_BRIDGE="1", QML_DISABLE_DISK_CACHE="1", LP_NUM_THREADS="1", DBUS_SYSTEM_BUS_ADDRESS="unix:path=/run/no-system",
-        KWIN_RENDER_NODES=node, KWIN_DRM_NO_DIRECT_SCANOUT="1", XKB_CONFIG_ROOT="/usr/share/X11/xkb")
+        KWIN_RENDER_NODES=node, KWIN_DRM_NO_DIRECT_SCANOUT="1", XKB_CONFIG_ROOT="/usr/share/X11/xkb",
+        ANANTA_XDG_STUB_DIR=str(xdg_stub_dir), ANANTA_PYTHON=str(guest_python),
+        PATH=str(xdg_stub_dir)+":/usr/bin:/bin")
     os.environ["DBUS_SESSION_BUS_ADDRESS"] = sp.check_output(
         ["dbus-daemon","--fork","--config-file=/etc/dbus.conf","--print-address=1"],text=True,timeout=4).strip()
 
@@ -310,6 +449,62 @@ def check_fields(wait, step):
     step("native-group-windows")
     wait(group="windows",dirty=0)
     print("[ok] Desfoque Aurora, campos contextuais e desfazer sem aplicar o rascunho.")
+
+
+def new_guest_scenarios(wait, step):
+    """Run the new guest-only scenarios against disposable state and helpers."""
+    scenarios = probe_scenarios()
+    require(update_gate(os.environ) == "MAFU_NESTED" and os.environ.get("ANANTA_GUEST") == "1",
+            "Gate de atualização ausente no convidado.")
+    shortcut = safe_custom_shortcut(scenarios["shortcuts"]["safeKinds"][0], "menu")
+    shortcut_states = custom_shortcut_lifecycle([shortcut])
+    default_app = default_app_fixture("browser", "guest-browser.desktop")
+    require(default_apps_use_stubs(scenarios["default_apps"]["stubTools"]),
+            "Ferramentas XDG não são stubs privados.")
+    step(scenarios["windows81"]["verify"])
+    wait(metro=True, updateBlocked=True)
+    step("gear")
+    wait(expanded=True, overlay=True)
+    step("hyprland-tab")
+    wait(native=True, failed=False)
+    step("custom-shortcut-group")
+    wait(native=True, group="shortcuts")
+    step("custom-shortcut-add")
+    wait(customShortcut=True, customShortcutState="added")
+    step("native-save")
+    wait(native=True, last="save", customShortcut=True, failed=False)
+    bound = next((row for row in observe("binds")
+                  if row.get("description") == "Ananta · custom_guest" and
+                  row.get("dispatcher") == "HL.Dispatcher(global)" and row.get("key") == "F8"), None)
+    require(bound is not None, "Atalho personalizado não gerou bind no compositor privado.")
+    step("custom-shortcut-edit")
+    wait(customShortcut=True, customShortcutState="edited")
+    step("native-save")
+    wait(native=True, last="save", customShortcut=True, failed=False)
+    saved = json.loads((ROOT/"state/ananta/hyprland.json").read_text())
+    require(saved["customShortcuts"] == shortcut_states["edited"],
+            "Atalho personalizado não persistiu no estado descartável.")
+    step("custom-shortcut-remove")
+    wait(customShortcut=False, customShortcutState="removed")
+    step("native-save")
+    wait(native=True, last="save", customShortcut=False, failed=False)
+    removed = json.loads((ROOT/"state/ananta/hyprland.json").read_text())
+    require("customShortcuts" not in removed, "Remoção do atalho não persistiu.")
+    step("default-apps")
+    wait(native=True, group="apps")
+    step("default-apps-select")
+    step("default-apps-picker-select")
+    wait(defaultAppSelected=True, defaultAppState="selected")
+    shell = json.loads((ROOT/"state/ananta/editor/shell.json").read_text())
+    require(shell.get("defaultApps", {}).get("browser") == "guest-browser.desktop" and
+            default_app == {"browser": "guest-browser.desktop"},
+            "Aplicativo padrão não persistiu no shell.json descartável.")
+    xdg_file = ROOT/"state/xdg-defaults.json"
+    until("XDG stub privado", shell, lambda: json.loads(xdg_file.read_text()).get("browser") ==
+          "guest-browser.desktop")
+    step("close")
+    wait(expanded=False)
+    print("[ok] Metro/Fluent, atalho personalizado e app padrão passaram no convidado isolado.")
 
 
 def differential(stack, output, hypr, shell, owner, wait, step):
@@ -752,9 +947,10 @@ def validate(stack, instance, output, hypr, delta=False, video=False):
             wait(overview=True,listed=2,spaces=2,second=False)
             step("all")
             wait(overview=True,listed=3)
-            for skin in ("fluent","yaru","breeze","apple","material"):
+            for skin in ("fluent","yaru","breeze","apple","material",WINDOWS81_LOOK):
                 step(skin)
-                wait(overview=True,listed=3,skin=skin)
+                wait(overview=True,listed=3,skin="fluent" if skin==WINDOWS81_LOOK else skin,
+                     metro=skin==WINDOWS81_LOOK)
                 if skin!="material":
                     shot(skin)
             step("close")
@@ -784,9 +980,11 @@ def validate(stack, instance, output, hypr, delta=False, video=False):
     step("option-keyboard_layout-br")
     wait(dirty=2,retainedDraft=True)
     shot("teclado")
-    for skin in ("fluent","yaru","breeze","apple","material"):
+    for skin in ("fluent","yaru","breeze","apple","material",WINDOWS81_LOOK):
         step(skin)
-        wait(native=True,group="keyboard",dirty=2,retainedDraft=True,skin=skin,other=True)
+        wait(native=True,group="keyboard",dirty=2,retainedDraft=True,
+             skin="fluent" if skin==WINDOWS81_LOOK else skin, other=True,
+             metro=skin==WINDOWS81_LOOK)
         if skin!="material":
             shot("hypr-"+skin)
     step("native-group-effects")
@@ -1038,6 +1236,7 @@ def validate(stack, instance, output, hypr, delta=False, video=False):
     require((ROOT/"config/hyprland.lua").read_text()==CONF, "Configuração base foi modificada.")
     check_log()
     print("[ok] Canal retirado → modelos vazios, editor local utilizável. Nenhum TOML gravado.")
+    new_guest_scenarios(wait, step)
 
 
 def check_log():

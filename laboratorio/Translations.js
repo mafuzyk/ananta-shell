@@ -345,7 +345,6 @@ const en = {
     "Nada para recuperar. A instalação está íntegra e seus dados pessoais estão preservados.": "Nothing to recover. The installation is intact and your personal data is preserved.",
     "Não há uma instalação íntegra para recuperar. Reinstale a Ananta pelo instalador; seus dados pessoais serão preservados.": "There is no intact installation to recover. Reinstall Ananta with the installer; your personal data will be preserved.",
     "Nenhum passo seguro está disponível para o estado atual.": "No safe step is available for the current state.",
-    "A restauração do último perfil exige a chamada explícita restore_profile(); nenhum dado pessoal foi alterado.": "Restoring the last profile requires an explicit restore_profile() call; no personal data was changed.",
     "A resposta do recuperador não passou na validação estrita. Nada foi alterado.": "The recovery tool reply failed strict validation. Nothing was changed.",
     "A recuperação não foi concluída. O plano anterior continua visível e nada foi apagado.": "Recovery didn’t finish. The previous plan stays visible and nothing was deleted.",
     "O recuperador não aplicou o passo pedido. O plano atualizado continua visível; nada foi apagado.": "The recovery tool didn’t apply the requested step. The updated plan stays visible; nothing was deleted.",

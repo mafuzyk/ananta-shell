@@ -124,7 +124,9 @@ ShellRoot {
                 if (!updater.canInstall || updater.info.channel !== "beta" ||
                     status.text !== "Atualização disponível" || !notes ||
                     notes.textFormat !== Text.PlainText || notes.text.indexOf("<b>Beta</b>") < 0 ||
-                    notes.text.indexOf("<script>") < 0) return test.fail("check notes")
+                    notes.text.indexOf("<script>") < 0 ||
+                    updater.info.notesTruncated !== false || test.find(page, "notes-limited"))
+                    return test.fail("check notes")
                 if (test.find(page, "detail").text.indexOf("beta") < 0) return test.fail("offer channel")
                 test.shot("offer")
                 test.press("install")
@@ -248,14 +250,26 @@ ShellRoot {
                 if (test.find(page, "detail").text !==
                     "The selected channel branch doesn’t exist on GitHub. Pick another channel and check again.")
                     return test.fail("apply nochannel copy")
-                page.readLocal()
+                test.press("check")
                 break
             case 21:
+                if (updater.completed !== "check" || !updater.canInstall ||
+                    updater.info.channel !== "nightly" || updater.info.notesTruncated !== true ||
+                    !test.find(page, "notes-limited") || test.find(page, "notes-empty") ||
+                    !test.find(page, "notes-text") ||
+                    test.find(page, "notes-text").text !== "Notas resumidas do canal noturno." ||
+                    test.find(page, "notes-limited").text !== "Notes limited to 8192 bytes.")
+                    return test.fail("truncated notes flag")
+                test.shot("truncated-notes")
+                page.readLocal()
+                break
+            case 22:
                 if (updater.error !== "managed" || test.find(page, "check") || test.find(page, "rollback"))
                     return test.fail("system-managed copy")
-                if (test.find(page, "channel-stable") || test.find(page, "notes-text"))
+                if (test.find(page, "channel-stable") || test.find(page, "notes-text") ||
+                    test.find(page, "notes-limited"))
                     return test.fail("managed hides channels")
-                console.info("PANELS_OK Shell updates channels stable/beta/nightly, PT/EN, notes, check, confirmation, cancel, install, pin, rollback, offline, lock, invalid reply, interrupted download, missing channel branch on check and apply, and system-managed copy")
+                console.info("PANELS_OK Shell updates channels stable/beta/nightly, PT/EN, notes with truncation flag, check, confirmation, cancel, install, pin, rollback, offline, lock, invalid reply, interrupted download, missing channel branch on check and apply, and system-managed copy")
                 stop()
                 Qt.quit()
                 break

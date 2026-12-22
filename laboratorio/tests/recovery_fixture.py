@@ -10,11 +10,16 @@ log = Path(__file__).with_name("recovery-requests")
 calls = log.read_text().splitlines() if log.exists() else []
 index = len(calls)
 read = ["recuperar", "--json"]
-apply = ["recuperar", "--json", "--aplicar"]
-expected = [read, apply, read, read, read, read, apply, read]
+
+
+def apply(step):
+    return ["recuperar", "--json", "--aplicar", step]
+
+
+expected = [read, apply("rollback"), read, read, read, apply("profile"), read, apply("repair"), read]
 assert sys.argv[1:] == expected[index], (index, sys.argv)
 with log.open("a") as output:
-    print(sys.argv[1:], file=output)
+    print(json.dumps(sys.argv[1:]), file=output)
 
 
 def step(available, reason):
@@ -64,11 +69,12 @@ rollback_steps = {
     "repair": step(False, "A versão instalada precisa ser restaurada antes de reparar a sessão."),
     "profile": step(False, no_profile),
 }
+profile_reason = "Há uma restauração de perfil disponível; ela exige uma chamada explícita."
 profile_steps = {
     "finish": step(False, no_pending),
-    "rollback": step(False, "Instale a Ananta antes de voltar a uma versão anterior."),
-    "repair": step(False, "Instale a Ananta antes de reparar a configuração da sessão."),
-    "profile": step(True, "Há uma restauração de perfil disponível; ela exige uma chamada explícita."),
+    "rollback": step(False, "A versão atual está íntegra; não é necessário voltar."),
+    "repair": step(False, "Não foi encontrada uma configuração segura para reparar."),
+    "profile": step(True, profile_reason),
 }
 repair_steps = {
     "finish": step(False, no_pending),
@@ -86,8 +92,7 @@ healthy_report = make_report(
     summary="A instalação está íntegra e não precisa de recuperação.",
 )
 profile_report = make_report(
-    steps=profile_steps, safeMode="editor", installed=False, currentVersionOk=False,
-    profileUndoAvailable=True,
+    steps=profile_steps, safeMode="editor", profileUndoAvailable=True,
     summary="O perfil tem uma restauração disponível; os dados pessoais serão preservados.",
 )
 repair_report = make_report(
@@ -99,7 +104,7 @@ repair_report = make_report(
 if index == 3:
     print('{"ok":true}')
     sys.exit(0)
-if index == 7:
+if index == 8:
     print(json.dumps({"ok": False, "reason": "managed"}))
     sys.exit(1)
 if index == 0:
@@ -123,8 +128,22 @@ elif index == 2:
 elif index == 4:
     result = profile_report
 elif index == 5:
-    result = repair_report
+    time.sleep(.25)
+    result = {
+        "ok": True,
+        "report": profile_report,
+        "after": healthy_report,
+        "applied": [{"action": "profile", "result": {"ok": True}}],
+        "skipped": [
+            {"action": "finish", "reason": no_pending},
+            {"action": "rollback", "reason": profile_steps["rollback"]["reason"]},
+            {"action": "repair", "reason": profile_steps["repair"]["reason"]},
+        ],
+        "errors": [],
+    }
 elif index == 6:
+    result = repair_report
+elif index == 7:
     time.sleep(.25)
     result = {
         "ok": True,

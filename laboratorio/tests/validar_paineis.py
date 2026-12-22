@@ -401,13 +401,23 @@ time.sleep(20)
             assert "appIconTheme" not in state.get("tuning",{})
             return
         if os.environ.get("ANANTA_UPDATES_TEST")=="1":
-            assert len((app / "shell-update-requests").read_text().splitlines()) == 17
+            assert len((app / "shell-update-requests").read_text().splitlines()) == 18
             assert (app/"count").read_text()=="44"  # four per panel, one late worker, three edge cases
             return
         if os.environ.get("ANANTA_RECOVERY_TEST") == "1":
             requests = (app / "recovery-requests").read_text().splitlines()
-            assert len(requests) == 8, requests
-            assert requests.count('["recuperar", "--json", "--aplicar"]') == 2, requests
+            expected = [
+                '["recuperar", "--json"]',
+                '["recuperar", "--json", "--aplicar", "rollback"]',
+                '["recuperar", "--json"]',
+                '["recuperar", "--json"]',
+                '["recuperar", "--json"]',
+                '["recuperar", "--json", "--aplicar", "profile"]',
+                '["recuperar", "--json"]',
+                '["recuperar", "--json", "--aplicar", "repair"]',
+                '["recuperar", "--json"]',
+            ]
+            assert requests == expected, requests
             assert (folder / "Café com maçã #1.txt").read_text() == "Private fixture — a contents match must never occur"
             return
         if short or any(os.environ.get(f"ANANTA_{mode}_TEST")=="1"

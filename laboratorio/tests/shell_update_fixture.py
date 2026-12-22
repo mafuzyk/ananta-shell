@@ -27,6 +27,7 @@ expected = [
     ["check"],
     ["check"],
     ["apply", old, head, "nightly"],
+    ["check"],
     ["info"],
 ]
 assert sys.argv[1:] == expected[index], (index, sys.argv)
@@ -38,7 +39,7 @@ if index in (6, 11):
 if index in (13, 15):
     print(json.dumps(dict(ok=False, reason="nochannel")))
     sys.exit(1)
-if index == 16:
+if index == 17:
     print(json.dumps(dict(ok=False, reason="managed")))
     sys.exit(1)
 if index == 9:
@@ -53,11 +54,12 @@ elif index == 1:
 elif index == 2:
     result = dict(ok=True, key=old, installed=old, version="0.1.0-beta.1", running=old,
                   runningVersion="0.1.0-beta.1", previous="", pin=old, channel="beta",
-                  revision=head, remoteVersion="0.2.0", different=True, notes=notes)
+                  revision=head, remoteVersion="0.2.0", different=True, notes=notes,
+                  notesTruncated=False)
 elif index == 3:
     result = dict(ok=True, key=new, installed=new, version="0.2.0", running=old,
                   runningVersion="0.1.0-beta.1", previous=old, pin=old, channel="beta",
-                  notes=notes)
+                  notes=notes, notesTruncated=False)
 elif index == 4:
     result = dict(ok=True, key=new, installed=new, version="0.2.0", running=old,
                   runningVersion="0.1.0-beta.1", previous=old, pin=new, channel="beta")
@@ -67,18 +69,26 @@ elif index in (5, 8):
 elif index == 7:
     result = dict(ok=True, key=old, installed=old, version="0.1.0-beta.1", running=old,
                   runningVersion="0.1.0-beta.1", previous=new, pin=new, channel="beta",
-                  revision=head, remoteVersion="0.2.0", different=False, notes="")
+                  revision=head, remoteVersion="0.2.0", different=False, notes="",
+                  notesTruncated=False)
 elif index == 10:
     result = dict(ok=True, key=old, installed=old, version="0.1.0-beta.1", running=old,
                   runningVersion="0.1.0-beta.1", previous=new, pin=new, channel="beta",
-                  revision=head, remoteVersion="0.2.0", different=True, notes="")
+                  revision=head, remoteVersion="0.2.0", different=True, notes="",
+                  notesTruncated=False)
 elif index == 12:
     result = dict(ok=True, key=old, installed=old, version="0.1.0-beta.1", running=old,
                   runningVersion="0.1.0-beta.1", previous=new, pin=new, channel="nightly")
 elif index == 14:
     result = dict(ok=True, key=old, installed=old, version="0.1.0-beta.1", running=old,
                   runningVersion="0.1.0-beta.1", previous=new, pin=new, channel="nightly",
-                  revision=head, remoteVersion="0.2.0", different=True, notes="")
+                  revision=head, remoteVersion="0.2.0", different=True, notes="",
+                  notesTruncated=False)
+elif index == 16:
+    result = dict(ok=True, key=old, installed=old, version="0.1.0-beta.1", running=old,
+                  runningVersion="0.1.0-beta.1", previous=new, pin=new, channel="nightly",
+                  revision=head, remoteVersion="0.2.0", different=True,
+                  notes="Notas resumidas do canal noturno.", notesTruncated=True)
 else:
     raise AssertionError(index)
 print(json.dumps(result))

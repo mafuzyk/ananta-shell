@@ -56,11 +56,12 @@ Scope {
         if (!isObject(data) || typeof data.ok !== "boolean") return false
         if (!validReport(data.report)) return false
         if (data.after !== undefined && !validReport(data.after)) return false
-        const bounded = (value, max) => (typeof value === "string" || Array.isArray(value) ||
-            isObject(value)) ? JSON.stringify(value).length <= max : value !== undefined
-        if (!Array.isArray(data.applied) || data.applied.length > 8 ||
+        const bounded = value => (typeof value === "string" || Array.isArray(value) || isObject(value)) &&
+            JSON.stringify(value).length <= 2048
+        if (!Array.isArray(data.applied) || data.applied.length > 1 ||
                 !data.applied.every(item => isObject(item) && stepKeys.includes(item.action) &&
-                    bounded(item.result, 2048))) return false
+                    bounded(item.result))) return false
+        if (data.ok === true && data.applied.length > 0 && data.after === undefined) return false
         if (!Array.isArray(data.skipped) || data.skipped.length > 8 ||
                 !data.skipped.every(item => isObject(item) && stepKeys.includes(item.action) &&
                     typeof item.reason === "string" && item.reason.length > 0 &&
@@ -73,8 +74,12 @@ Scope {
                     item.error.length <= 2048)
     }
 
+    function validApplyForStep(data: var, step: string): bool {
+        return validApplyResult(data) && data.applied.every(item => item.action === step)
+    }
+
     function effectiveError(data: var): string {
-        const reasons = ["python", "unavailable", "managed", "nested", "invalid"]
+        const reasons = ["python", "unavailable", "managed", "nested", "invalid", "failed"]
         const reason = data?.reason
         if (typeof reason === "string" && reasons.includes(reason)) return reason
         const value = item => typeof item === "string" ? item : ""
@@ -103,9 +108,7 @@ Scope {
         if (!keys.includes(step)) return false
         const current = report
         if (!current || current.ok !== true || current.steps?.[step]?.available !== true) return false
-        // Profile undo is only done by an explicit restore_profile() call.
-        if (step === "profile") return false
-        launch(step, ["recuperar", "--json", "--aplicar"])
+        launch(step, ["recuperar", "--json", "--aplicar", step])
         return true
     }
 
@@ -159,32 +162,23 @@ Scope {
                     service.error = signal === 0 && code === 1 && data?.ok === false
                         ? (service.effectiveError(data) || "failed") : "invalid"
                 }
-            } else if (signal === 0 && (code === 0 || code === 1) && service.validApplyResult(data)) {
+            } else if (signal === 0 && (code === 0 || code === 1) && service.validApplyForStep(data, step)) {
                 if (data.ok === true && code === 0) {
-                    const next = data.after !== undefined ? data.after : data.report
-                    if (next.ok === true) {
-                        service.report = next
-                        const applied = data.applied.some(item => item.action === step)
-                        const skipped = data.skipped.find(item => item.action === step)
-                        if (applied) {
+                    if (data.applied.length === 1) {
+                        if (data.after?.ok === true) {
+                            service.report = data.after
                             service.completed = step
                             service.error = ""
                             service.failed = ""
-                        } else if (step === "profile" ||
-                                (typeof skipped?.reason === "string" &&
-                                    skipped.reason.indexOf("restauração de perfil") >= 0)) {
-                            service.completed = ""
-                            service.error = "explicit"
-                            service.failed = step
                         } else {
-                            service.completed = ""
-                            service.error = "skipped"
                             service.failed = step
+                            service.completed = ""
+                            service.error = "failed"
                         }
                     } else {
                         service.failed = step
                         service.completed = ""
-                        service.error = "failed"
+                        service.error = "skipped"
                     }
                 } else {
                     service.failed = step
@@ -194,7 +188,8 @@ Scope {
             } else {
                 service.failed = step
                 service.completed = ""
-                service.error = signal === 0 && code === 1 && data?.ok === false
+                service.error = signal === 0 && code === 1 && data?.ok === false &&
+                    !service.validApplyResult(data)
                     ? (service.effectiveError(data) || "failed") : "invalid"
             }
             service.operation = ""

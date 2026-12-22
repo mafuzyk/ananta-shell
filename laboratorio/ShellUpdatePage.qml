@@ -70,7 +70,7 @@ Flickable {
         readonly property color muted: Qt.alpha(ink, .78)
     }
     function readLocal(): void {
-        if (available && !busy) service.start("info")
+        if (available && !busy && !recoveryBusy) service.start("info")
     }
     function readRecovery(): void {
         if (recoveryAvailable && !recoveryBusy) recoveryService.read()
@@ -100,14 +100,14 @@ Flickable {
         return I18n.t("Recebe versões testadas no canal estável. Hoje usa a branch main.")
     }
     function ask(action: string): void {
-        if (!available || busy || confirming || recoveryConfirming) return
+        if (!available || busy || recoveryBusy || confirming || recoveryConfirming) return
         pending = action
         pendingChannel = ""
         contentY = 0
         cancel.forceActiveFocus()
     }
     function askChannel(name: string): void {
-        if (!available || busy || confirming || recoveryConfirming || !info?.key ||
+        if (!available || busy || recoveryBusy || confirming || recoveryConfirming || !info?.key ||
                 !service?.channels.includes(name) || name === channel) return
         pending = "channel"
         pendingChannel = name
@@ -122,7 +122,7 @@ Flickable {
     function recoveryStepReady(step: string): bool {
         return recoveryAvailable && !recoveryBusy && !recoveryBlocked && !busy && !confirming &&
             !recoveryError && recoveryReport?.ok === true &&
-            ["finish", "rollback", "repair"].includes(step) &&
+            ["finish", "rollback", "repair", "profile"].includes(step) &&
             recoveryReport?.steps?.[step]?.available === true
     }
     function askRecovery(step: string, source: var): void {
@@ -352,8 +352,6 @@ Flickable {
             return I18n.t("A recuperação não está disponível neste contexto. Abra os ajustes na sua sessão ou no editor local.")
         case "nested":
             return I18n.t("A recuperação não roda em ambiente convidado ou aninhado. Nada foi alterado.")
-        case "explicit":
-            return I18n.t("A restauração do último perfil exige a chamada explícita restore_profile(); nenhum dado pessoal foi alterado.")
         case "skipped":
             return I18n.t("O recuperador não aplicou o passo pedido. O plano atualizado continua visível; nada foi apagado.")
         case "invalid":
@@ -391,7 +389,7 @@ Flickable {
         roundness: page.skin ? page.skin.corner : 22
         height: 42
         title: text
-        enabled: page.available && !page.busy && !page.recoveryConfirming
+        enabled: page.available && !page.busy && !page.recoveryBusy && !page.recoveryConfirming
         focusPolicy: Qt.StrongFocus
         Rectangle {
             anchors.fill: parent
@@ -420,7 +418,8 @@ Flickable {
         hoverEnabled: true
         focusPolicy: Qt.StrongFocus
         activeFocusOnTab: current || activeFocus
-        enabled: page.available && !page.busy && !page.confirming && !page.recoveryConfirming && !!page.info
+        enabled: page.available && !page.busy && !page.recoveryBusy && !page.confirming &&
+            !page.recoveryConfirming && !!page.info
         opacity: enabled || offered ? 1 : .46
         Accessible.role: Accessible.RadioButton
         Accessible.name: I18n.t("Canal de atualização") + ": " + name
@@ -803,23 +802,13 @@ Flickable {
                             Action {
                                 id: stepAction
                                 objectName: "recovery-step-" + stepRow.modelData.key
-                                visible: stepRow.modelData.key !== "profile"
                                 width: stepRow.width
                                 glyph: page.stepGlyph(stepRow.modelData.key)
                                 outline: true
                                 text: page.stepLabel(stepRow.modelData.key)
                                 enabled: page.recoveryControls &&
-                                    page.recoveryReport?.steps?.[stepRow.modelData.key]?.available === true &&
-                                    stepRow.modelData.key !== "profile"
+                                    page.recoveryReport?.steps?.[stepRow.modelData.key]?.available === true
                                 onClicked: page.askRecovery(stepRow.modelData.key, stepAction)
-                            }
-                            Label {
-                                objectName: "recovery-step-profile"
-                                visible: stepRow.modelData.key === "profile"
-                                width: stepRow.width
-                                weight: 620
-                                text: page.stepLabel(stepRow.modelData.key)
-                                Accessible.role: Accessible.StaticText
                             }
                             Label {
                                 objectName: "recovery-reason-" + stepRow.modelData.key

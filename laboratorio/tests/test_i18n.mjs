@@ -429,7 +429,7 @@ test("Guided recovery protocol validates strict responses and keeps read-only co
     assert.match(qmlFunction(source, "read"), /"recuperar"/)
     assert.match(qmlFunction(source, "read"), /"--json"/)
     const ctx = {}
-    for (const name of ["parseBounded", "validReport", "validApplyResult"]) {
+    for (const name of ["parseBounded", "validReport", "validApplyResult", "validApplyForStep", "effectiveError"]) {
         runInNewContext(qmlFunction(source, name), ctx)
     }
     const state = {
@@ -473,14 +473,171 @@ test("Guided recovery protocol validates strict responses and keeps read-only co
         skipped: [], errors: []
     }
     assert.equal(ctx.validApplyResult(applied), true)
+    assert.equal(ctx.validApplyForStep(applied, "rollback"), true)
+    assert.equal(ctx.validApplyForStep(applied, "repair"), false)
     assert.equal(ctx.validApplyResult({...applied, applied: [{action: "bogus", result: 1}]}), false)
     assert.equal(ctx.validApplyResult({...applied, applied: [{action: "rollback", result: "x".repeat(4096)}]}), false)
+    assert.equal(ctx.validApplyResult({...applied, applied: [{action: "rollback", result: null}]}), false)
+    assert.equal(ctx.validApplyResult({...applied, applied: [{action: "rollback", result: true}]}), false)
+    assert.equal(ctx.validApplyResult({...applied, applied: [{action: "rollback", result: 42}]}), false)
+    assert.equal(ctx.validApplyResult({...applied, applied: [{action: "rollback", result: {value: 1}}]}), true)
+    assert.equal(ctx.validApplyResult({...applied, applied: [{action: "rollback", result: ["x"]}]}), true)
+    assert.equal(ctx.validApplyResult({...applied,
+        applied: [{action: "rollback", result: "a"}, {action: "repair", result: "b"}]}), false)
     assert.equal(ctx.validApplyResult({...applied, skipped: [{action: "profile", reason: "x".repeat(4096)}]}), false)
     assert.equal(ctx.validApplyResult({...applied, skipped: [{action: "profile", reason: ""}]}), false)
     assert.equal(ctx.validApplyResult({...applied, errors: ["x".repeat(4096)]}), false)
     assert.equal(ctx.validApplyResult({...applied, errors: [{action: "bogus", error: "x"}]}), false)
+    assert.equal(ctx.validApplyResult({...applied, errors: [{action: "rollback", error: ""}]}), false)
+    assert.equal(ctx.validApplyResult({...applied, errors: [null]}), false)
     assert.equal(ctx.validApplyResult({...applied, report: null}), false)
     assert.equal(ctx.validApplyResult({...applied, after: {}}), false)
+    const withoutAfter = {...applied}
+    delete withoutAfter.after
+    assert.equal(ctx.validApplyResult(withoutAfter), false)
+    assert.equal(ctx.validApplyForStep({...withoutAfter}, "rollback"), false)
+    // Failure replies carry no after/applied; the minimal error envelope is
+    // not a complete apply report and must be rejected by the strict validator.
+    const failed = {ok: false, report, applied: [], skipped: [], errors: ["unavailable"]}
+    assert.equal(ctx.validApplyResult(failed), true)
+    assert.equal(ctx.validApplyForStep(failed, "rollback"), true)
+    assert.equal(ctx.validApplyResult({ok: false, reason: "managed"}), false)
+    assert.equal(ctx.validApplyResult({...applied, warnings: []}), true)
+    for (const reason of ["python", "unavailable", "managed", "nested", "invalid", "failed"])
+        assert.equal(ctx.effectiveError({ok: false, reason}), reason)
+    assert.equal(ctx.effectiveError({ok: false, reason: "unknown"}), "")
+    assert.equal(ctx.effectiveError({ok: false, error: "gerenciado pelo sistema"}), "managed")
+    assert.equal(ctx.effectiveError({ok: false, errors: [{action: "rollback", error: "aninhado"}]}), "nested")
+})
+
+test("Guided recovery apply sends one explicit step and uses the returned after report", () => {
+    const source = read("RecoveryService.qml")
+    const steps = {
+        finish: {available: false, reason: "sem atualização"},
+        rollback: {available: true, reason: "versão anterior"},
+        repair: {available: true, reason: "reparo"},
+        profile: {available: true, reason: "perfil"}
+    }
+    const report = {ok: true, steps, safeMode: "rollback", summary: "resumo", error: ""}
+    const launches = []
+    const ctx = {
+        busy: false,
+        report,
+        blocked: () => false,
+        launch(action, args) { launches.push([action, args]) }
+    }
+    runInNewContext(qmlFunction(source, "apply"), ctx)
+    assert.equal(ctx.apply("rollback"), true)
+    assert.equal(ctx.apply("profile"), true)
+    assert.equal(ctx.apply("repair"), true)
+    assert.deepEqual(JSON.parse(JSON.stringify(launches)), [
+        ["rollback", ["recuperar", "--json", "--aplicar", "rollback"]],
+        ["profile", ["recuperar", "--json", "--aplicar", "profile"]],
+        ["repair", ["recuperar", "--json", "--aplicar", "repair"]]
+    ])
+    assert.equal(ctx.apply("finish"), false)
+    assert.equal(ctx.apply("bogus"), false)
+    ctx.busy = true
+    assert.equal(ctx.apply("repair"), false)
+    assert.equal(launches.length, 3)
+    assert.match(source, /validApplyForStep\(/)
+    assert.match(source, /service\.report = data\.after/)
+    assert.doesNotMatch(source, /data\.after !== undefined \? data\.after : data\.report/)
+    assert.doesNotMatch(source, /error = "explicit"/)
+})
+
+test("Recovery UI blocks update actions during recovery and makes profile actionable", () => {
+    const page = read("ShellUpdatePage.qml")
+    const actionBlock = page.slice(page.indexOf("component Action:"), page.indexOf("component ChannelOption:"))
+    const channelBlock = page.slice(page.indexOf("component ChannelOption:"), page.indexOf("Column {"))
+    assert.match(actionBlock, /enabled:[\s\S]*?!page\.recoveryBusy/)
+    assert.match(actionBlock, /enabled:[\s\S]*?!page\.recoveryConfirming/)
+    assert.match(channelBlock, /enabled:[\s\S]*?!page\.recoveryBusy/)
+    assert.match(channelBlock, /enabled:[\s\S]*?!page\.recoveryConfirming/)
+    assert.doesNotMatch(page, /key !== "profile"/)
+    assert.doesNotMatch(page, /objectName:\s*"recovery-step-profile"/)
+    const ctx = {
+        available: true, busy: false, confirming: false, recoveryConfirming: false, recoveryBusy: true,
+        pending: "", pendingChannel: "", contentY: 0, channel: "stable", info: {key: "a".repeat(64)},
+        service: {channels: ["stable", "beta", "nightly"], started: [], start(action) { this.started.push(action) }},
+        cancel: {focused: 0, forceActiveFocus() { this.focused++ }}
+    }
+    runInNewContext(qmlFunction(page, "ask") + "\n" + qmlFunction(page, "askChannel") +
+        "\n" + qmlFunction(page, "readLocal"), ctx)
+    ctx.ask("apply")
+    ctx.askChannel("beta")
+    ctx.readLocal()
+    assert.equal(ctx.pending, "")
+    assert.equal(ctx.pendingChannel, "")
+    assert.deepEqual(ctx.service.started, [])
+    ctx.recoveryBusy = false
+    ctx.ask("apply")
+    assert.equal(ctx.pending, "apply")
+    ctx.pending = ""
+    ctx.askChannel("beta")
+    assert.equal(ctx.pendingChannel, "beta")
+    ctx.pending = ""
+    ctx.pendingChannel = ""
+    ctx.readLocal()
+    assert.deepEqual(ctx.service.started, ["info"])
+    const ready = {
+        recoveryAvailable: true, recoveryBusy: false, recoveryBlocked: false, busy: false,
+        confirming: false, recoveryError: "",
+        recoveryReport: {ok: true, steps: {
+            finish: {available: true}, rollback: {available: true},
+            repair: {available: true}, profile: {available: true}
+        }}
+    }
+    runInNewContext(qmlFunction(page, "recoveryStepReady"), ready)
+    for (const key of ["finish", "rollback", "repair", "profile"])
+        assert.equal(ready.recoveryStepReady(key), true, key)
+    assert.equal(ready.recoveryStepReady("unknown"), false)
+    ready.recoveryBusy = true
+    assert.equal(ready.recoveryStepReady("profile"), false)
+    ready.recoveryBusy = false
+    ready.busy = true
+    assert.equal(ready.recoveryStepReady("profile"), false)
+})
+
+test("Update service uses notesTruncated flag and validates optional boolean", () => {
+    const source = read("ShellUpdateService.qml")
+    assert.match(source, /readonly property bool notesLimited:\s*info\?\.notesTruncated === true/)
+    assert.doesNotMatch(source, /notesLimited:[^\n]*utf8Length/)
+    assert.match(source, /\{revision:"", notes:"", notesTruncated:false\}/)
+    const ctx = {channels: ["stable", "beta", "nightly"], operation: "check"}
+    for (const name of ["channelValid", "utf8Length", "notesValid", "valid"]) {
+        runInNewContext(qmlFunction(source, name), ctx)
+    }
+    const digest = "a".repeat(64)
+    const offer = {
+        ok: true, key: digest, running: digest, installed: digest, previous: "",
+        pin: digest, version: "0.1.0", runningVersion: "0.1.0", channel: "beta",
+        revision: "c".repeat(40), remoteVersion: "0.2.0", different: true,
+        notes: "notas", notesTruncated: false
+    }
+    assert.equal(ctx.valid(offer), true)
+    assert.equal(ctx.valid({...offer, notesTruncated: true}), true)
+    const noFlag = {...offer}
+    delete noFlag.notesTruncated
+    assert.equal(ctx.valid(noFlag), true)
+    assert.equal(ctx.valid({...offer, notesTruncated: "true"}), false)
+    assert.equal(ctx.valid({...offer, notesTruncated: 1}), false)
+    assert.equal(ctx.valid({...offer, notes: "é".repeat(4096)}), true)
+    assert.equal(ctx.valid({...offer, notes: "a".repeat(8193)}), false)
+    const applied = {...offer}
+    delete applied.revision
+    delete applied.remoteVersion
+    delete applied.different
+    ctx.operation = "apply"
+    assert.equal(ctx.valid(applied), true)
+    assert.equal(ctx.valid({...applied, notesTruncated: true}), true)
+    assert.equal(ctx.valid({...applied, notesTruncated: "yes"}), false)
+    const info = {...applied}
+    delete info.notes
+    delete info.notesTruncated
+    ctx.operation = "info"
+    assert.equal(ctx.valid(info), true)
+    assert.equal(ctx.valid({...info, notesTruncated: "no"}), false)
 })
 
 test("Guided recovery copy and backend reasons translate to English", () => {

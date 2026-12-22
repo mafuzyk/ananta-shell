@@ -15,8 +15,7 @@ Scope {
         channelValid(info?.channel)
     readonly property bool canPin: !!info?.installed && !!info.pin && info.pin !== "unknown" &&
         info.pin !== info.installed
-    readonly property bool notesLimited: typeof info?.notes === "string" && info.notes.length > 0 &&
-        utf8Length(info.notes) >= 8192
+    readonly property bool notesLimited: info?.notesTruncated === true
     property string operation: ""
     property string completed: ""
     property string error: ""
@@ -72,10 +71,12 @@ Scope {
         const label = value => typeof value === "string" && /^(?:[0-9][a-zA-Z0-9.+-]{0,63})?$/.test(value)
         const notes = data?.notes
         const notesOk = notes === undefined || notesValid(notes)
+        const truncatedOk = data?.notesTruncated === undefined || typeof data?.notesTruncated === "boolean"
         return data?.ok === true && hash(data.key) && hash(data.running) &&
             (data.installed === "" || hash(data.installed)) && (data.previous === "" || hash(data.previous)) &&
             (data.pin === "" || data.pin === "unknown" || hash(data.pin)) &&
-            label(data.version) && label(data.runningVersion) && channelValid(data.channel) && notesOk &&
+            label(data.version) && label(data.runningVersion) && channelValid(data.channel) &&
+            notesOk && truncatedOk &&
             (operation === "check" ?
                 typeof data.revision === "string" && /^[0-9a-f]{40}$/.test(data.revision) &&
                 label(data.remoteVersion) && !!data.remoteVersion && typeof data.different === "boolean" &&
@@ -114,7 +115,7 @@ Scope {
                 service.failed = action
                 if (service.info && (action === "channel" || action === "check" || action === "apply"))
                     service.info = action === "channel" ? service.info :
-                        Object.assign({}, service.info, {revision:"", notes:""})
+                        Object.assign({}, service.info, {revision:"", notes:"", notesTruncated:false})
                 else service.info = null
             }
             service.changingChannel = ""
